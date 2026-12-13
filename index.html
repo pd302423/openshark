@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Game Review</title>
+<meta name="description" content="Review your chess games with Stockfish on your own computer: move ratings, accuracy, coach notes, live engine lines, a saved library and stats.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&text=%E2%99%94%E2%99%95%E2%99%96%E2%99%97%E2%99%98%E2%99%99%E2%99%9A%E2%99%9B%E2%99%9C%E2%99%9D%E2%99%9E%E2%99%9F&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" integrity="sha512-xRllwz2gdZciIB+AkEbeq+gVhX8VB8XsfqeFbUh+SzHlN96dEduwtTuVuc2u9EROlmW9+yhRlxjif66ORpsgVA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<div id="app">
+<header class="top">
+  <a class="brand" href="#review"><span class="logo" aria-hidden="true">♞</span><span>Game Review</span></a>
+  <nav class="tnav" aria-label="Views">
+    <a href="#review" data-v="review">Review</a>
+    <a href="#library" data-v="library">Library <span class="cnt" id="libN"></span></a>
+    <a href="#stats" data-v="stats">Stats</a>
+  </nav>
+  <div class="grow"></div>
+  <button class="pri" id="bImport" type="button" aria-label="Import games"><span class="hide-sm">Import games</span><span class="show-sm">Import</span></button>
+  <button class="icon" id="bSettings" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.6a7 7 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.6a7 7 0 0 0 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
+</header>
+<p id="bootErr" class="card boot-err" hidden>The chess library could not load. It comes from cdnjs.cloudflare.com, so check your internet connection and reload.</p>
+
+<main id="vReview" class="view rv" aria-label="Review">
+  <section class="bcol" aria-label="Board">
+    <div class="pbar" id="pTop"></div>
+    <div class="bwrap"><div class="evb" id="evb" aria-hidden="true"><i></i><span></span></div><div id="board" role="application" aria-label="Chess board. Drag a piece, or click it and then a square, to try a move. Right-click squares to draw arrows."></div></div>
+    <div class="pbar" id="pBot"></div>
+    <div class="nav">
+      <button id="nFirst" type="button" aria-label="Start of game (Home)"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM19.4 6.4 18 5l-7 7 7 7 1.4-1.4L13.8 12z"/></svg></button>
+      <button id="nPrev" type="button" aria-label="Previous move (left arrow)"><svg viewBox="0 0 24 24"><path d="M15.4 6.4 14 5l-7 7 7 7 1.4-1.4L9.8 12z"/></svg></button>
+      <button id="nNext" type="button" aria-label="Next move (right arrow)"><svg viewBox="0 0 24 24"><path d="M8.6 17.6 10 19l7-7-7-7-1.4 1.4 5.6 5.6z"/></svg></button>
+      <button id="nLast" type="button" aria-label="End of game (End)"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4.6 17.6 6 19l7-7-7-7-1.4 1.4 5.6 5.6z"/></svg></button>
+      <button id="nFlip" type="button" aria-label="Flip board (F)"><svg viewBox="0 0 24 24"><path d="M7 3 3 7l4 4V8h11V6H7zM17 13v3H6v2h11v3l4-4z"/></svg></button>
+      <button id="nLive" type="button" aria-label="Live engine lines (L)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 13h2l3-7 4 13 3-9 2 3h4v2h-5l-1-1.5-3 9-4-13-2 4.5H3z"/></svg></button>
+    </div>
+  </section>
+  <section class="panel" aria-label="Review panel">
+    <div class="rhead" id="rvHead"></div>
+    <div class="gbox" id="graphBox"><svg id="graph" role="img" aria-label="Evaluation graph. The light area is White's winning chances. Click to jump to a move."></svg><div class="tip" id="graphTip" hidden></div></div>
+    <div class="ptabs" role="tablist"><button type="button" role="tab" data-t="report">Report</button><button type="button" role="tab" data-t="analysis">Analysis</button></div>
+    <div class="tabc" id="report" role="tabpanel"></div>
+    <div class="tabc" id="analysis" role="tabpanel" hidden>
+      <div class="coach" id="coach" aria-live="polite"></div>
+      <div class="live" id="live"></div>
+      <div class="moves" id="moves" aria-label="Moves"></div>
+    </div>
+  </section>
+</main>
+
+<main id="vLibrary" class="view lib" hidden aria-label="Library">
+  <div class="vh"><h1>Library</h1><span class="mu" id="libCount"></span></div>
+  <div class="card lib-tools">
+    <input type="search" id="libQ" placeholder="Search players, openings, dates" aria-label="Search games">
+    <select id="libColor" aria-label="Your colour"><option value="">Any colour</option><option value="w">You had White</option><option value="b">You had Black</option></select>
+    <select id="libResult" aria-label="Result"><option value="">Any result</option><option value="w">Won</option><option value="d">Drawn</option><option value="l">Lost</option></select>
+    <select id="libSpeed" aria-label="Time control"><option value="">Any time control</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="classical">Classical</option><option value="daily">Daily</option></select>
+    <select id="libAn" aria-label="Analysed"><option value="">Analysed or not</option><option value="yes">Analysed</option><option value="no">Not analysed</option></select>
+  </div>
+  <div class="card lib-batch">
+    <div><b>Batch analysis</b> <span class="mu" id="libBatchSt"></span></div>
+    <div class="fr">
+      <label class="inl">Analyse the latest <select id="libBatchN"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option><option value="0">all</option></select> unanalysed games in this list at</label>
+      <select id="libBatchP" aria-label="Depth"><option value="quick">Quick depth</option><option value="standard" selected>Standard depth</option><option value="deep">Deep depth</option></select>
+      <button type="button" class="pri" id="libBatchGo">Start</button><button type="button" id="libBatchStop" hidden>Stop</button>
+    </div>
+  </div>
+  <div id="libList" class="lib-list" role="table" aria-label="Saved games"></div>
+  <div class="lib-foot"><button type="button" id="libExport">Export library</button><label class="btn">Import a library file<input type="file" id="libImportFile" accept=".json,application/json" hidden></label><button type="button" id="libClear" class="danger">Delete all games</button></div>
+</main>
+
+<main id="vStats" class="view st" hidden aria-label="Stats">
+  <div class="vh"><h1>Stats</h1><div class="grow"></div><div class="stf" id="stF"></div></div>
+  <div id="statsBody"></div>
+</main>
+</div>
+
+<dialog id="dImport" aria-labelledby="impT">
+  <div class="dlg">
+    <div class="dh"><h2 id="impT">Import games</h2><button type="button" id="impX" class="icon" aria-label="Close">✕</button></div>
+    <div class="seg" role="group" aria-label="Where from"><button type="button" data-i="pgn">Paste PGN</button><button type="button" data-i="chesscom">chess.com</button><button type="button" data-i="lichess">lichess</button></div>
+    <div id="impPgnP">
+      <p class="mu">Paste one or more games, or open a .pgn file. On chess.com or lichess, open a game, choose Share or Export, and copy the PGN. You can also drop a file anywhere on the page.</p>
+      <textarea id="pgnIn" spellcheck="false" aria-label="PGN text" placeholder='[White "you"]&#10;[Black "opponent"]&#10;1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5'></textarea>
+      <div class="fr"><label class="btn" for="pgnFile">Open .pgn file</label><input type="file" id="pgnFile" accept=".pgn,.txt,text/plain,application/x-chess-pgn" hidden><span class="mu" id="pgnInfo"></span></div>
+      <label>Analyse at<select id="impPreset"><option value="quick">Quick depth</option><option value="standard">Standard depth</option><option value="deep">Deep depth</option></select></label>
+    </div>
+    <div id="impSiteP" hidden>
+      <p class="mu">Your games come straight from <span id="impSiteName">chess.com</span>’s public data and are saved in this browser. Then analyse them from the library.</p>
+      <div class="fr2"><label>Username<input type="text" id="impUser" autocomplete="off" spellcheck="false"></label>
+      <label>Games from<select id="impPeriod"><option value="1">This month</option><option value="3" selected>Last 3 months</option><option value="12">Last 12 months</option><option value="0">All time</option></select></label></div>
+      <label class="sw"><input type="checkbox" id="impMe" checked><span></span>This is me (stats and board side follow this account)</label>
+    </div>
+    <p class="err" id="impErr" role="alert"></p>
+    <div class="pg" id="impPg" hidden><i></i></div><p class="mu sm" id="impProg" aria-live="polite"></p>
+    <div class="fr"><button type="button" class="pri" id="impGo">Import</button><button type="button" id="impStop" hidden>Stop</button></div>
+  </div>
+</dialog>
+
+<dialog id="dSettings" aria-labelledby="setT">
+  <div class="dlg wide">
+    <div class="dh"><h2 id="setT">Settings</h2><button type="button" id="setX" class="icon" aria-label="Close">✕</button></div>
+    <div id="setBody"></div>
+  </div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

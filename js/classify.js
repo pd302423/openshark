@@ -1,0 +1,191 @@
+// Move ratings, accuracy, centipawn loss, game phases, time use and the per-game summary kept for stats.
+import { C, sc, Wof, Wstm, Ww, cpW, see, flipF, sqOf, VAL } from './chessx.js';
+import { why } from './coach.js';
+import { BK, bookKey } from './book.js';
+import { hdrOpening, tcOf } from './pgn.js';
+
+export const CL = {
+  brilliant: { n: 'Brilliant', s: '!!', c: '#1fb5a8', t: '#fff' },
+  great: { n: 'Great', s: '!', c: '#5b8fe0', t: '#fff' },
+  best: { n: 'Best', s: '★', c: '#76b947', t: '#14210a' },
+  excellent: { n: 'Excellent', s: '✓✓', c: '#9acb63', t: '#14210a' },
+  good: { n: 'Good', s: '✓', c: '#a6b493', t: '#1b2212' },
+  book: { n: 'Book', s: '≡', c: '#b08e68', t: '#fff' },
+  inaccuracy: { n: 'Inaccuracy', s: '?!', c: '#f0c540', t: '#2b2100' },
+  mistake: { n: 'Mistake', s: '?', c: '#f2913d', t: '#2a1300' },
+  miss: { n: 'Miss', s: '✕', c: '#ec6a5c', t: '#fff' },
+  blunder: { n: 'Blunder', s: '??', c: '#d9433b', t: '#fff' },
+  forced: { n: 'Forced', s: '→', c: '#8d8a84', t: '#fff' },
+};
+export const ORD = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+export const BAD = { inaccuracy: 1, mistake: 1, miss: 1, blunder: 1 };
+export const KEY = { mistake: 1, miss: 1, blunder: 1 };
+export const LISTED = { brilliant: 1, great: 1, book: 1, inaccuracy: 1, mistake: 1, miss: 1, blunder: 1 };
+export const FINE = { best: 1, brilliant: 1, great: 1, book: 1, forced: 1 };
+export const art = c => /^[aeiou]/i.test(CL[c].n) ? 'an' : 'a';
+
+// Is the move a real sacrifice? (a piece can be taken and the exchange loses material)
+export function sac(x) {
+  const { m, f, fa } = x; if (m.piece === 'p' || m.piece === 'k') return false;
+  const g = see(fa, m.to);
+  if ((m.captured ? VAL[m.captured] : 0) - Math.max(0, g) <= -2) { x.sacP = m.piece; return true; }
+  const c0 = C(f); if (c0.in_check()) return false;
+  const fl = flipF(f), ca = C(fa), got = m.captured ? VAL[m.captured] : 0;
+  for (const q of sqOf(fa, m.color)) {
+    if (q === m.to) continue; const p = ca.get(q); if (!p || VAL[p.type] < 3) continue;
+    if (got - see(fa, q) > -2) continue;
+    if (fl && see(fl, q) >= 2) continue;
+    x.sacP = p.type; return true;
+  }
+  return false;
+}
+
+// x = { f, fa, m, a0 (engine before), a1 (engine after), book, bn, prev, recap }
+export function rate(x) {
+  const { f, fa, m, a0, a1 } = x;
+  const s1 = sc(a0[0]), Wb = Wof(s1), Wa = 1 - Wstm(a1, fa); x.Wb = Wb; x.Wa = Wa; x.loss = Math.max(0, Wb - Wa);
+  if (x.book) return 'book';
+  const c = C(f); if (c.moves().length === 1) return 'forced';
+  const loss = x.loss, best = (a0[1] || '').split(' ')[0];
+  const s2 = a0[2] != null ? sc(a0[2]) : null, W2 = s2 ? Wof(s2) : null;
+  const sA = a1 ? sc(a1[0]) : null;
+  // the only move that forces mate counts as brilliant even when other moves also win
+  const onlyMate = s1.mate > 0 && !(s2 && s2.mate > 0);
+  if (loss < 0.02 && Wa >= 0.5 && (W2 == null || W2 < 0.9 || onlyMate) && !x.recap && sac(x)) return 'brilliant';
+  if (m.uci === best) {
+    if (W2 != null && Wb - W2 >= 0.15 && Wb >= 0.3 && !c.in_check() && !x.recap && !(m.captured && see(f, m.to) >= 2)) return 'great';
+    return 'best';
+  }
+  if (s1.mate > 0) {
+    const still = sA && sA.mate != null && sA.mate < 0;
+    if (still) { const d = -sA.mate - (s1.mate - 1); if (d > 0) return d <= 2 ? 'excellent' : 'good'; }
+    else if (loss >= 0.05 && Wa >= 0.6) return 'miss';
+  }
+  if (loss <= 0.002) return 'best';
+  if (loss >= 0.10 && x.prev && x.prev.loss >= 0.10 && Wa >= x.prev.before - 0.02) return 'miss';
+  return loss < 0.02 ? 'excellent' : loss < 0.05 ? 'good' : loss < 0.10 ? 'inaccuracy' : loss < 0.20 ? 'mistake' : 'blunder';
+}
+
+export function bookOf(g) {
+  g.book = []; let inB = !g.H.FEN, bn = ''; const sans = [];
+  g.moves.forEach((m, i) => { if (!inB) return; sans.push(m.san); const k = bookKey(sans); if (BK.has(k)) { bn = BK.get(k); g.book[i] = bn; } else inB = false; });
+  g.bookN = g.book.filter(Boolean).length;
+  g.open = hdrOpening(g.H) || bn;
+}
+export function rateK(g, k) {
+  const a0 = g.an[k], a1 = g.an[k + 1]; if (a0 === undefined || a1 === undefined || a0 === null) return;
+  const m = g.moves[k];
+  const x = { f: g.fens[k], fa: g.fens[k + 1], m, a0, a1, book: !!g.book[k], bn: g.book[k], prev: null, recap: k > 0 && !!g.moves[k - 1].captured && !!m.captured && m.to === g.moves[k - 1].to };
+  if (k > 0 && g.loss[k - 1] != null && g.an[k - 1]) x.prev = { loss: g.loss[k - 1], before: 1 - Wof(sc(g.an[k - 1][0])) };
+  g.cls[k] = rate(x); g.loss[k] = x.loss; g.ctx[k] = x;
+}
+
+const wmean = xs => { if (!xs.length) return null; const wm = xs.reduce((s, [a, w]) => s + a * w, 0) / xs.reduce((s, [, w]) => s + w, 0); const hm = xs.length / xs.reduce((s, [a]) => s + 1 / Math.max(a, 1), 0); return (wm + hm) / 2; };
+// Lichess accuracy: per-move accuracy from the drop in win chance, averaged with volatility weights.
+export function accuracy(g) {
+  const n = g.moves.length, W = []; g.acc = null; g.mAcc = [];
+  for (let i = 0; i <= n; i++) { const w = Ww(g, i); if (w == null) return; W.push(w * 100); }
+  const ws = Math.max(2, Math.min(8, Math.floor(W.length / 10))), wins = [];
+  for (let i = 0; i < Math.min(ws, W.length) - 2; i++) wins.push(W.slice(0, ws));
+  for (let i = 0; i + ws <= W.length; i++) wins.push(W.slice(i, i + ws));
+  const sd = a => { const mu = a.reduce((s, v) => s + v, 0) / a.length; return Math.sqrt(a.reduce((s, v) => s + (v - mu) ** 2, 0) / a.length); };
+  const r = { w: [], b: [] };
+  for (let k = 0; k < n; k++) {
+    const col = g.moves[k].color, be = col === 'w' ? W[k] : 100 - W[k], af = col === 'w' ? W[k + 1] : 100 - W[k + 1];
+    let a = af >= be ? 100 : 103.1668100711649 * Math.exp(-0.04354415386753951 * (be - af)) - 3.166924740191411 + 1;
+    a = Math.max(0, Math.min(100, a));
+    const p = [a, Math.max(0.5, Math.min(12, sd(wins[k] || [50])))];
+    g.mAcc[k] = p; r[col].push(p);
+  }
+  g.acc = { w: wmean(r.w), b: wmean(r.b) };
+}
+export function acpl(g) {
+  const s = { w: [0, 0], b: [0, 0] }; g.cpl = [];
+  for (let k = 0; k < g.moves.length; k++) {
+    const a = cpW(g, k), b = cpW(g, k + 1); if (a == null || b == null) continue;
+    const col = g.moves[k].color, l = Math.max(0, col === 'w' ? a - b : b - a);
+    g.cpl[k] = l; s[col][0] += l; s[col][1]++;
+  }
+  g.acpl = { w: s.w[1] ? Math.round(s.w[0] / s.w[1]) : null, b: s.b[1] ? Math.round(s.b[0] / s.b[1]) : null };
+}
+// Phases as lichess divides them: middlegame when pieces leave the back ranks or trades begin, endgame at 6 or fewer pieces.
+const minorsMajors = f => { let n = 0; for (const ch of f.split(' ')[0]) if ('nbrqNBRQ'.includes(ch)) n++; return n; };
+const sparse = f => { const r = f.split(' ')[0].split('/'), cnt = (s, up) => [...s].filter(ch => /[a-z]/i.test(ch) && (ch === ch.toUpperCase()) === up).length; return cnt(r[7], true) < 4 || cnt(r[0], false) < 4; };
+export const PHASES = ['Opening', 'Middlegame', 'Endgame'];
+export function phases(g) {
+  let mg = -1, eg = -1;
+  for (let i = 0; i < g.fens.length; i++) {
+    const f = g.fens[i], n = minorsMajors(f);
+    if (mg < 0 && (n <= 10 || sparse(f))) mg = i;
+    if (n <= 6) { eg = i; break; }
+  }
+  if (eg < 0) eg = g.fens.length;
+  if (mg < 0 || mg > eg) mg = eg;
+  g.ph = { mg, eg };
+  const xs = { w: [[], [], []], b: [[], [], []] };
+  (g.mAcc || []).forEach((p, k) => { if (p) xs[g.moves[k].color][phaseOf(g, k)].push(p); });
+  g.phAcc = g.mAcc && g.mAcc.length ? { w: xs.w.map(wmean), b: xs.b.map(wmean) } : null;
+}
+export const phaseOf = (g, k) => k < g.ph.mg ? 0 : k < g.ph.eg ? 1 : 2;
+
+// Clock use from %clk comments.
+export function timeUse(g) {
+  if (!g.moves.some(m => m.clk != null)) { g.time = null; return; }
+  const tc = tcOf(g.H.TimeControl), base = tc && !tc.daily ? tc.base : null, inc = (tc && tc.inc) || 0;
+  const thr = base ? Math.round(Math.min(30, Math.max(5, base * 0.1))) : 30;
+  const T = { thr, base, inc, think: [], w: { used: 0, n: 0, max: 0, maxK: -1, low: 0, lowBad: 0 }, b: { used: 0, n: 0, max: 0, maxK: -1, low: 0, lowBad: 0 } };
+  const last = { w: base, b: base };
+  g.moves.forEach((m, k) => {
+    const s = m.color; if (m.clk == null) return;
+    const before = last[s];
+    if (before != null) {
+      const t = Math.max(0, before - m.clk + inc), o = T[s];
+      o.used += t; o.n++; T.think[k] = t;
+      if (t > o.max) { o.max = t; o.maxK = k; }
+      if (before < thr) { o.low++; if (g.cls && KEY[g.cls[k]]) o.lowBad++; T.think[k] = t; }
+    }
+    last[s] = m.clk;
+  });
+  g.time = T;
+}
+export function keyMoments(g, n = 5) {
+  const out = [];
+  g.cls.forEach((c, k) => {
+    if (!c) return;
+    if (c === 'brilliant' || c === 'great') out.push({ k, c, w: c === 'brilliant' ? 0.6 : 0.35 });
+    else if (KEY[c]) out.push({ k, c, w: g.loss[k] || 0 });
+  });
+  return out.sort((a, b) => b.w - a.w).slice(0, n).sort((a, b) => a.k - b.k);
+}
+
+// Run every rating and stat for a game whose engine results (g.an) are known.
+export function reviewGame(g) {
+  if (!g.book) bookOf(g);
+  const n = g.moves.length;
+  g.cls = new Array(n).fill(null); g.loss = new Array(n).fill(null); g.ctx = [];
+  for (let k = 0; k < n; k++) rateK(g, k);
+  accuracy(g); acpl(g); phases(g); timeUse(g);
+  g.tags = { w: {}, b: {} }; g.code = [];
+  g.cls.forEach((c, k) => { if (c && BAD[c] && g.ctx[k]) { const code = why(g.ctx[k]).code, s = g.moves[k].color; g.code[k] = code; g.tags[s][code] = (g.tags[s][code] || 0) + 1; } });
+  const adv = { w: -1000, b: -1000 };
+  for (let i = 0; i <= n; i++) { const v = cpW(g, i); if (v == null) continue; adv.w = Math.max(adv.w, v); adv.b = Math.max(adv.b, -v); }
+  g.adv = adv;
+}
+export const isDone = g => g.an.every(a => a !== undefined);
+
+// Small summary stored with the game, used by the stats page.
+export function summary(g) {
+  const cnt = { w: {}, b: {} };
+  g.cls.forEach((c, k) => { if (c) { const s = g.moves[k].color; cnt[s][c] = (cnt[s][c] || 0) + 1; } });
+  const r1 = v => v == null ? null : Math.round(v * 10) / 10;
+  const bad = [];
+  g.cls.forEach((c, k) => { if (KEY[c] && g.ctx[k]) bad.push({ k, c, f: g.fens[k], u: g.moves[k].uci, b: (g.an[k][1] || '').split(' ')[0], code: g.code[k] || '', loss: Math.round((g.loss[k] || 0) * 100) }); });
+  bad.sort((a, b) => b.loss - a.loss);
+  const tm = g.time ? { thr: g.time.thr, w: { used: Math.round(g.time.w.used), n: g.time.w.n, low: g.time.w.low, lowBad: g.time.w.lowBad }, b: { used: Math.round(g.time.b.used), n: g.time.b.n, low: g.time.b.low, lowBad: g.time.b.lowBad } } : null;
+  return {
+    v: 1, acc: g.acc ? { w: r1(g.acc.w), b: r1(g.acc.b) } : null, acpl: g.acpl, cnt,
+    ph: g.phAcc ? { w: g.phAcc.w.map(r1), b: g.phAcc.b.map(r1) } : null,
+    tags: g.tags, time: tm, adv: g.adv, book: g.bookN || 0, bad: bad.slice(0, 12),
+    moves: { w: g.moves.filter(m => m.color === 'w').length, b: g.moves.filter(m => m.color === 'b').length },
+  };
+}

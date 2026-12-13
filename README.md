@@ -1,0 +1,209 @@
+# Chess Game Review
+
+Review your chess games with Stockfish 19 on your own computer. Import games from chess.com or lichess, or paste a PGN. Every move gets a rating (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss or Blunder), with accuracy for both players and a coach that explains each mistake in plain English, like *"6. Nxd4?? lets them fork your king and knight with 6...Qe4+"*. Games and their analysis are saved, so you get stats across everything you have played.
+
+Everything runs on your machine. There's no account and no tracking, and your games are not uploaded anywhere.
+
+![The review of Morphy's Opera Game: board, eval graph, accuracy and move ratings](docs/screenshot.png)
+
+![The analysis tab: coach note for 16. Qb8+, rated brilliant, and the move list](docs/analysis.png)
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 18 or newer. Then run one command:
+
+```bash
+git clone https://github.com/pd302423/chess-game-review && cd chess-game-review && npm start
+```
+
+The app opens in your browser at <http://127.0.0.1:8642>. To start it again later, run `npm start` in the same folder. To stop it, press Ctrl+C.
+
+To try it without cloning, run `npx github:pd302423/chess-game-review`.
+
+### Make it stronger (optional)
+
+```bash
+npm run setup
+```
+
+This downloads two engines and checks each download against its published SHA-256:
+
+- the official **native Stockfish 19** for your system (about 80 MB, from the [Stockfish release](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19)), which uses all of your CPU cores;
+- **Stockfish 19 Full**, the browser build with the full-size network (99 MB, from [stockfish.js](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.2)).
+
+Then choose the engine in Settings. Setup accepts these options:
+
+- `--native-only` downloads only the native engine;
+- `--web-only` downloads only the browser build;
+- `--force` downloads again even when the files are already there.
+
+## What it does
+
+### Review a game
+
+- **Move ratings** in an aligned table for both players. Click a count to step through those moves.
+- **Accuracy** for each player, using lichess's formula, plus average centipawn loss and accuracy in the opening, middlegame and endgame.
+- **Coach notes** for every move, written in standard notation with move numbers (`10. O-O`, `6...Qe4+`). Each note says why the move was good or bad and what was better. A figurine notation option is in Settings.
+- **Key moments**: the biggest swings in the game. Jump straight to them, or retry them yourself.
+- **Mistake causes**, tagged in every game: hung a piece, allowed a fork or a tactic, allowed mate, missed a mate, missed a fork or a tactic, missed free material.
+- **Time.** When the PGN has clock times, you get each player's time used, average and longest think, moves played with little time left, and a clock chart.
+- **The opening**: its name and ECO code, how many book moves were played, and the first move out of book.
+- **An eval graph** with the mistakes marked. Click anywhere on it to jump to that move.
+
+### Try your own moves, with the engine live
+
+- Press **L**, or the pulse button, to show live engine lines. You see the top lines with their evaluations and arrows on the board, and the analysis deepens while you look.
+- Drag or click pieces to play your own moves from any position. Each move is rated the same way as the game's moves.
+- Promotion shows a piece picker. Take back your moves or return to the game at any time.
+
+### Library and imports
+
+- **Imports** come in two ways:
+  - by username from **chess.com** or **lichess**, month by month, for this month, the last 3 months, 12 months or all time;
+  - by pasting or dropping **PGN** files that hold any number of games.
+- **Every game is saved** in your browser.
+- **Search and filter** by player, opening, colour, result, time control, or whether a game is analysed.
+- **Batch analysis** analyses your latest unanalysed games in the background. The game you are looking at always goes first.
+- **Export and import** the whole library as a single file, as a backup or to move it to another browser.
+
+### Stats across your games
+
+Stats are based on your own username or usernames, set in Settings or when you import. The page shows:
+
+- games, results and rating change;
+- your average accuracy, blunders per game and centipawn loss;
+- your rating over time and your rolling accuracy;
+- how often you play each rating of move, per game;
+- your most common mistake causes;
+- your results with White and with Black, by time control and by opening;
+- your accuracy in each phase of the game;
+- how often you convert a winning position (+3 or better);
+- your blunders when short of time;
+- a gallery of your recent blunders. Click one to open that move.
+
+Every chart has a table view. You can filter by account, time control and period.
+
+### Board, sound and style
+
+- Moves, captures and castling are animated. The animation speed is a setting, and animation turns off if your system asks for reduced motion.
+- Sounds play for moves, captures, castling, checks, promotions, game end and illegal moves. They are generated in the browser and feel like the usual chess-site clicks. Choose Wood (the default), Soft, Off, or your own files (see [Custom sounds](#custom-sounds)).
+- There are six board themes (Green, Brown, Blue, Grey, Purple, Ice) and five piece sets (cburnett, Merida, Chessnut, Fantasy and Symbols).
+- Coordinates, best-move arrows and last-move highlights can each be switched on or off.
+
+## Engines
+
+| Engine | Runs | How to get it |
+|---|---|---|
+| Stockfish 19 Lite | in the browser | Included. Uses several threads under `npm start`, and one thread on other web servers. |
+| Stockfish 19 Full | in the browser | `npm run setup` |
+| Stockfish 19 | natively, on all cores | `npm run setup` |
+| Any UCI engine | natively | Add it yourself (see below). |
+
+**Speed.** Analysis runs several engine copies at once, because the positions in a game are independent. These times were measured with native Stockfish 19 on a laptop with 8 cores and 16 threads:
+
+- a 21-move game took 16 seconds at the Standard depth;
+- 10 games (about 600 positions) took about 50 seconds at Quick.
+
+**Depth presets.** Choose one in Settings or in the review header:
+
+| Preset | Search depth |
+|---|---|
+| Quick | 14 |
+| Standard | 18 |
+| Deep | 22 |
+
+Settings also shows the measured time per move on your computer, and lets you set the number of lines, threads and hash.
+
+### Add another engine
+
+There are three ways to add an engine. The app finds it the next time you open Settings.
+
+1. **Drop it in the `engines/` folder.** Put the program in the folder, or in a folder inside it. On macOS and Linux, make it executable first, with `chmod +x <file>`.
+2. **List it in `engines.json`.** Copy [`engines.example.json`](engines.example.json) to `engines.json` and give the path, plus options if needed:
+
+   ```json
+   { "engines": [ { "name": "Leela Chess Zero", "path": "C:/Chess/lc0/lc0.exe" } ] }
+   ```
+
+3. **Put it on your PATH.** Engines are found automatically under their usual names: `stockfish`, `lc0`, `berserk`, `obsidian`, `ethereal`, `dragon`, `komodo`, `rubichess`, `koivisto`, `caissa` and others.
+
+Where to get engines:
+
+- [Stockfish](https://stockfishchess.org/download/) (other builds)
+- [Leela Chess Zero](https://lczero.org/play/download/), which needs its network file in the same folder
+- [Berserk](https://github.com/jhonnold/berserk/releases)
+- [Obsidian](https://github.com/gab8192/Obsidian/releases)
+- [Ethereal](https://github.com/AndyGrant/Ethereal)
+- [Komodo Dragon](https://komodochess.com/), which is commercial
+
+## How moves are rated
+
+Each position is searched to a fixed depth with the engine's two best lines. Each score is turned into a winning chance with lichess's formula, `1 / (1 + e^(-0.00368208 × centipawns))`. A move's rating depends on how much winning chance it gives away compared with the best move:
+
+| Rating | Winning chance given away |
+|---|---|
+| Best | none: the engine's top move, or within 0.2% |
+| Excellent | under 2% |
+| Good | under 5% |
+| Inaccuracy | 5 to 10% |
+| Mistake | 10 to 20% |
+| Blunder | 20% or more |
+
+On top of that, some moves get a special rating:
+
+- **Brilliant**: a sound piece sacrifice. You leave a piece to be taken but lose less than 2% and keep at least an even game. It isn't given when you were already completely winning, unless the sacrifice is the only move that forces mate.
+- **Great**: the only good move. It is the engine's top move and every other move is at least 15% worse. Simple recaptures, escapes from check and taking a free piece don't count.
+- **Miss**: a chance let go. Your opponent had just made a mistake and you gave the advantage back, or you had a forced mate and played something else.
+- **Book**: a move from the opening book.
+- **Forced**: the only legal move.
+
+Each move's accuracy comes from the drop in winning chance. A game's accuracy combines a volatility-weighted mean and a harmonic mean of those, as lichess does.
+
+## Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| ← → | Previous and next move |
+| Home, End | Start and end of the game |
+| ↑ ↓ | Previous and next key moment |
+| F | Flip the board |
+| L | Live engine lines on or off |
+
+## Custom sounds
+
+There are two ways to use your own sounds. First choose **Settings → Sound → My own files**. Then either:
+
+- pick the files in the same panel (they are kept in your browser), or
+- put files in [`sounds/custom/`](sounds/custom/README.txt) named `move`, `capture`, `castle`, `check`, `promote`, `end` and `illegal`, each with the extension `.mp3`, `.ogg` or `.wav`.
+
+## Your data and safety
+
+- **Saved games** are kept in your browser's storage for `http://127.0.0.1:8642`. A different browser or port has its own separate library. Use **Library → Export library** to back yours up.
+- **Imports** go straight from your browser to the public chess.com and lichess APIs. Nothing else is sent anywhere. The page loads its fonts from Google Fonts and the chess.js library from cdnjs.
+- **The local server** listens only on `127.0.0.1` and only answers its own page, so other websites you visit can't use it to run your engines. It passes only a short list of UCI commands to an engine. It only runs engines that setup installed, that you added to `engines/` or `engines.json`, or that are on your PATH under a known name.
+
+## Hosting it on a web server
+
+The app itself is static files, so any web server can host it (for example `python3 -m http.server`). On a plain server, the browser engine runs on one thread and native engines aren't available. To let the browser engine use several threads, send these two headers:
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+## Troubleshooting
+
+- **"Port 8642 is in use"**: start on another port, for example `PORT=8643 npm start`; in Windows PowerShell, `$env:PORT=8643; npm start`. Saved games belong to the port, so use the same port each time.
+- **An engine doesn't show up**: on macOS and Linux, check that it is executable, then reopen Settings. When it starts, `npm start` prints the engines it found.
+- **Platform testing**: development and testing were done on Linux with Chrome. Setup also picks the right Stockfish build for Windows (x64 and ARM), macOS, Linux (x64, ARM, RISC-V) and Android. If something doesn't work on your system, please open an issue.
+
+## Credits and licence
+
+This project is licensed under the [GNU General Public License v3.0 or later](LICENSE). It includes:
+
+- Stockfish (GPL-3.0), compiled to WebAssembly by stockfish.js;
+- piece sets by Colin M.L. Burnett, Armando Hernandez Marroquin, Alexis Luengas and Maurizio Monge.
+
+Full credits, licences and source links are in [NOTICE.md](NOTICE.md). The sample game is Paul Morphy's "Opera Game" (Paris, 1858).
+
+Not affiliated with chess.com or lichess.

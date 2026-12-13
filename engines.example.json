@@ -1,0 +1,7 @@
+{
+  "engines": [
+    { "name": "Leela Chess Zero", "path": "C:/Chess/lc0/lc0.exe" },
+    { "name": "Berserk 14", "path": "C:/Chess/berserk-14-avx2.exe" },
+    { "name": "Stockfish from Homebrew", "path": "/opt/homebrew/bin/stockfish", "options": { "Hash": 512 } }
+  ]
+}

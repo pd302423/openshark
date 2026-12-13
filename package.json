@@ -1,0 +1,22 @@
+{
+  "name": "chess-game-review",
+  "version": "2.0.0",
+  "description": "Review your chess games with Stockfish on your own computer: move ratings, accuracy, coach notes in plain English, live engine lines, a saved game library and stats.",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "bin": {
+    "chess-game-review": "server.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "setup": "node scripts/setup.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pd302423/chess-game-review.git"
+  },
+  "keywords": ["chess", "stockfish", "game-review", "analysis", "pgn", "lichess", "chess-com", "uci"]
+}

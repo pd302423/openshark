@@ -1,0 +1,9 @@
+node_modules/
+engines/*
+!engines/README.md
+engine/web-full/
+engines.json
+*.part
+.claude/
+.DS_Store
+Thumbs.db
