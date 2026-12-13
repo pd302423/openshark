@@ -68,8 +68,11 @@ a{color:#8ec0ff}
 .av{display:inline-block;flex:none;width:14px;height:14px;border-radius:50%;border:1.5px solid #8a847b;vertical-align:-2px}
 .av.w{background:#f3f1ec}.av.b{background:#24221f}
 .cps{display:flex;align-items:center;flex-wrap:wrap;margin-left:4px}
-.cp{display:inline-block;width:18px;height:18px;margin-right:-6px;background-size:contain;background-repeat:no-repeat}
-.cp.sym{font:16px/18px var(--sym);margin-right:-2px}
+.cp{display:inline-block;width:22px;height:22px;margin-right:-5px;background-size:contain;background-repeat:no-repeat}
+.cp.sym{font:19px/22px var(--sym);margin-right:-1px}
+/* captured pieces sit on the dark page: black ones get a light outline so they stay visible */
+.cp.b{filter:drop-shadow(1px 0 0 #e8e5df) drop-shadow(-1px 0 0 #e8e5df) drop-shadow(0 1px 0 #e8e5df) drop-shadow(0 -1px 0 #e8e5df)}
+.cp.sym.w{color:#f3f1ec;text-shadow:0 0 1px #000}.cp.sym.b{color:#1b1a18;filter:none;text-shadow:1px 0 #e8e5df,-1px 0 #e8e5df,0 1px #e8e5df,0 -1px #e8e5df}
 .adv{margin-left:10px;font-size:13px;color:var(--mu);font-weight:700}
 .clk{margin-left:auto;background:var(--p2);border-radius:6px;padding:3px 12px;font-weight:800;font-size:17px;font-variant-numeric:tabular-nums;color:#c9c4bb}
 .clk.on{background:#f1eee8;color:#191714}

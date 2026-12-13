@@ -276,7 +276,7 @@ function drawPlayers() {
   for (const [id, col] of [['#pTop', top], ['#pBot', oth(top)]]) {
     const el = $(id), elo = col === 'w' ? G.H.WhiteElo : G.H.BlackElo, t = clockAt(col);
     const took = cap[oth(col)], adv = col === 'w' ? diff : -diff;
-    const icons = took.map(p => S.pieces === 'symbols' ? '<i class="cp sym">' + GL[p] + '</i>' : '<i class="cp" style="background-image:url(' + pieceUrl(S.pieces, oth(col) + p) + ')"></i>').join('');
+    const pc = oth(col), icons = took.map(p => S.pieces === 'symbols' ? '<i class="cp sym ' + pc + '">' + GL[p] + '</i>' : '<i class="cp ' + pc + '" style="background-image:url(' + pieceUrl(S.pieces, pc + p) + ')"></i>').join('');
     el.innerHTML = '<span class="av ' + col + '"></span><b class="nm">' + esc(name(col)) + '</b>' + (elo && elo !== '?' ? '<span class="el">' + esc(elo) + '</span>' : '') +
       '<span class="cps">' + icons + (adv > 0 ? '<span class="adv">+' + adv + '</span>' : '') + '</span>' +
       (t != null ? '<span class="clk' + (stm(f) === col ? ' on' : '') + '">' + fmtClock(t) + '</span>' : '');
