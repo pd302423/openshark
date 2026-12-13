@@ -8,7 +8,7 @@ import { importer } from './import.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, play, loadCustom, unlock } from './sound.js';
-import { listEngines, resetEngines, PRESETS, perPos } from './engine.js';
+import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
 import { GL } from './chessx.js';
 
 const VIEWS = ['review', 'library', 'stats'];
@@ -40,7 +40,7 @@ async function openSettings() {
   const iso = self.crossOriginIsolated;
   $('#setBody').innerHTML =
     '<section><h3>Engine</h3><div class="eng">' + list.map(e => '<label class="opt"><input type="radio" name="eng" value="' + esc(e.id) + '"' + (e.id === S.engine || (!list.some(x => x.id === S.engine) && e === list[0]) ? ' checked' : '') + '><span><b>' + esc(e.name) + '</b><br><span class="mu sm">' + esc(e.note) + '</span></span></label>').join('') + '</div>' +
-    (list.some(e => e.kind === 'native') ? '' : '<p class="mu sm">' + (iso ? 'For the full-strength network on all your cores, run <code>npm run setup</code> to install Stockfish for your computer, or add any UCI engine (see the README). Then reopen Settings.' : 'Started without the local server, so the engine runs single-threaded. Run <code>npm start</code> for the faster multi-threaded engine and native engines.') + '</p>') +
+    (list.some(e => e.kind === 'native') ? '' : '<p class="mu sm">' + (hasLocalServer() ? 'For the full-strength network on all your cores, run <code>npm run setup</code> to install Stockfish for your computer, or add any UCI engine (see the README). Then reopen Settings.' : 'This is the web version, so Stockfish runs inside your browser' + (iso ? ', on several threads' : ', on one thread') + '. For full strength on all your CPU cores, or another engine, <a href="' + REPO + '#run-it" target="_blank" rel="noopener">run it on your computer</a>.') + '</p>') +
     '<div class="fr2"><label>Analysis depth' + sel('setPreset', Object.entries(PRESETS).map(([k, p]) => [k, p.n + ' · ' + est(k)]), S.preset) + '</label>' +
     '<label>Live lines' + sel('setLines', [1, 2, 3, 4, 5].map(n => [n, n + (n === 1 ? ' line' : ' lines')]), S.lines) + '</label>' +
     '<label>Threads' + sel('setThreads', [[0, 'Automatic']].concat([...Array(Math.min(cores, 64)).keys()].map(i => [i + 1, String(i + 1)])), S.threads) + '</label>' +
@@ -54,8 +54,10 @@ async function openSettings() {
     '<div class="fr">' + KINDS.map(k => '<button type="button" class="sm" data-test="' + k + '">' + k[0].toUpperCase() + k.slice(1) + '</button>').join('') + '</div>' +
     '<div id="setCustom"' + (S.sound === 'custom' ? '' : ' hidden') + '><p class="mu sm">Choose a sound file for each event. They stay in this browser. You can also put files named move.mp3, capture.mp3, castle.mp3, check.mp3, promote.mp3, end.mp3 and illegal.mp3 in the app’s <code>sounds/custom</code> folder.</p><div class="cs">' +
     KINDS.map(k => '<label class="btn sm">' + k + '<input type="file" accept="audio/*" data-snd="' + k + '" hidden></label>').join('') + '<button type="button" class="sm" id="setSndClr">Forget my files</button></div></div></section>' +
+    appSection() +
     '<section><h3>You</h3><label>Your usernames, separated by commas. Your side goes at the bottom of the board and stats count these games.<input type="text" id="setMe" value="' + esc(S.me.join(', ')) + '" autocomplete="off" spellcheck="false"></label></section>';
   const B = $('#setBody');
+  if ($('#setInstall')) $('#setInstall').onclick = () => { $('#dSettings').close(); install(); };
   for (const r of $$('input[name=eng]', B)) r.onchange = () => { setS('engine', r.value); resetEngines(); };
   $('#setPreset').onchange = e => setS('preset', e.target.value);
   $('#setLines').onchange = e => setS('lines', +e.target.value);
@@ -78,12 +80,39 @@ async function openSettings() {
   d.showModal();
 }
 
+/* ---------- install as an app ---------- */
+const REPO = 'https://github.com/pd302423/chess-game-review';
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function appSection() {
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const how = standalone() ? 'You are using the installed app.'
+    : window.cgrInstall ? '<button type="button" id="setInstall">Install as an app</button>'
+    : ios ? 'To add it to your home screen, tap Share, then Add to Home Screen.'
+    : 'To install it, use Install or Add to Home screen in your browser\'s menu, if your browser offers it.';
+  const offline = navigator.serviceWorker && navigator.serviceWorker.controller ? ' It works offline after your first visit, with the Lite engine.' : '';
+  return '<section><h3>App</h3><p class="mu sm">' + how + offline + '</p><p class="mu sm">Free and open source: <a href="' + REPO + '" target="_blank" rel="noopener">source code and the version for your computer</a>.</p></section>';
+}
+async function install() {
+  const p = window.cgrInstall; if (!p) return;
+  p.prompt();
+  try { await p.userChoice; } catch (e) { /* dismissed */ }
+  window.cgrInstall = null; $('#bInstall').hidden = true;
+}
+function initInstall() {
+  const b = $('#bInstall'), show = () => { b.hidden = !window.cgrInstall || standalone(); };
+  b.onclick = install;
+  addEventListener('cgr-installable', show);
+  addEventListener('cgr-installed', () => { show(); toast('Installed. You can open Chess Game Review from your apps.'); });
+  show();
+}
+
 /* ---------- start ---------- */
 async function boot() {
   if (typeof Chess === 'undefined') { $('#bootErr').hidden = false; return; }
   review.init(); library.init(open); stats.init({ games: () => library.games, open }); importer.init(open);
   $('#bImport').onclick = () => importer.open();
   $('#bSettings').onclick = openSettings;
+  initInstall();
   $('#setX').onclick = () => $('#dSettings').close();
   for (const dlg of $$('dialog')) dlg.addEventListener('click', e => { if (e.target === dlg && !(dlg.id === 'dImport' && $('#impGo').disabled)) dlg.close(); });
   document.addEventListener('pointerdown', unlock, { once: true });

@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Chess Game Review",
+  "short_name": "Game Review",
+  "description": "Review your chess games with Stockfish: move ratings, accuracy, coach notes, live engine lines, a saved game library and stats.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1f1d1a",
+  "theme_color": "#1f1d1a",
+  "categories": ["games", "education", "sports"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

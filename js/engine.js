@@ -167,12 +167,16 @@ class Pool {
   kill() { this.dead = true; for (const e of this.engines) e.kill(); for (const j of this.q.splice(0)) j.rej(closed(true)); }
 }
 
-let specs = null;
+let specs = null, local = false;
+// true when the page comes from the local server (npm start), which can run native engines
+export const hasLocalServer = () => local;
 export async function listEngines(force) {
   if (specs && !force) return specs;
   const out = [{ id: 'web-lite', name: 'Stockfish 19 Lite', note: 'In this browser, ' + (iso() ? 'multi-threaded' : 'single-threaded'), kind: 'web', url: iso() ? 'engine/stockfish-19-lite.js' : 'engine/stockfish-19-lite-single.js', threads: iso() }];
   let api = null, full = false;
-  try { const r = await fetch('api/engines'); if (r.ok && /json/.test(r.headers.get('content-type') || '')) api = await r.json(); } catch (e) { /* no local server */ }
+  // the local server only ever runs on this computer, so a hosted copy does not ask (and log a 404)
+  if (/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname)) { try { const r = await fetch('api/engines'); if (r.ok && /json/.test(r.headers.get('content-type') || '')) api = await r.json(); } catch (e) { /* no local server */ } }
+  local = !!api;
   if (api) full = !!api.webFull;
   else if (iso()) { try { full = (await fetch('engine/web-full/stockfish-19.js', { method: 'HEAD' })).ok; } catch (e) { /* not installed */ } }
   if (full && iso()) out.push({ id: 'web-full', name: 'Stockfish 19 Full', note: 'In this browser, full-size network (99 MB)', kind: 'web', url: 'engine/web-full/stockfish-19.js', threads: true });
