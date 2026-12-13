@@ -45,6 +45,10 @@ These files are not stored in this repository.
 | [chess.js](https://github.com/jhlywa/chess.js) 0.10.3 by Jeff Hlywa: move generation and PGN parsing | cdnjs, checked with subresource integrity | BSD 2-Clause |
 | [Figtree](https://fonts.google.com/specimen/Figtree) by Erik Kennedy, and [Noto Sans Symbols 2](https://fonts.google.com/noto/specimen/Noto+Sans+Symbols+2) by Google | Google Fonts | SIL Open Font License 1.1 |
 
+## Service worker
+
+`sw.js` uses the approach of [coi-serviceworker](https://github.com/gzuidhof/coi-serviceworker) by Guido Zuidhof (MIT licence) to make the hosted page cross-origin isolated. The code here was written for this project.
+
 ## Formulas
 
 Winning chance and accuracy use the formulas published by [lichess](https://lichess.org/page/accuracy), reimplemented here.

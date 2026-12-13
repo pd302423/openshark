@@ -1,14 +1,27 @@
 # Chess Game Review
 
-Review your chess games with Stockfish 19 on your own computer. Import games from chess.com or lichess, or paste a PGN. Every move gets a rating (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss or Blunder), with accuracy for both players and a coach that explains each mistake in plain English, like *"6. Nxd4?? lets them fork your king and knight with 6...Qe4+"*. Games and their analysis are saved, so you get stats across everything you have played.
+Review your chess games with Stockfish 19, in your browser or on your own computer. Import games from chess.com or lichess, or paste a PGN. Every move gets a rating (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss or Blunder), with accuracy for both players and a coach that explains each mistake in plain English, like *"6. Nxd4?? lets them fork your king and knight with 6...Qe4+"*. Games and their analysis are saved, so you get stats across everything you have played.
 
-Everything runs on your machine. There's no account and no tracking, and your games are not uploaded anywhere.
+Everything runs on your device. There's no account and no tracking, and your games are not uploaded anywhere.
+
+**[Open the app in your browser →](https://pd302423.github.io/chess-game-review/)**  Nothing to install.
 
 ![The review of Morphy's Opera Game: board, eval graph, accuracy and move ratings](docs/screenshot.png)
 
 ![The analysis tab: coach note for 16. Qb8+, rated brilliant, and the move list](docs/analysis.png)
 
-## Run it
+## Use it in your browser
+
+Open **<https://pd302423.github.io/chess-game-review/>**. There's no download, sign-up or setup, and it works on computers, tablets and phones.
+
+- **Your games stay in your browser** on that device. Nothing is sent to the website.
+- **Install it as an app.** Use the **Install** button in the app's header, or your browser's menu (on iPhone and iPad: Share → Add to Home Screen). It then opens in its own window.
+- **It works offline** after your first visit.
+- **The engine** is Stockfish 19 Lite, running inside your browser on several threads. The first visit reloads the page once to turn that on.
+
+For the full-size network, native Stockfish on all your CPU cores, or another engine such as Leela, run it on your computer instead.
+
+## Run it on your computer
 
 You need [Node.js](https://nodejs.org) 18 or newer. Then run one command:
 
@@ -94,7 +107,7 @@ Every chart has a table view. You can filter by account, time control and period
 
 | Engine | Runs | How to get it |
 |---|---|---|
-| Stockfish 19 Lite | in the browser | Included. Uses several threads under `npm start`, and one thread on other web servers. |
+| Stockfish 19 Lite | in the browser | Included, and used on the website. Runs on several threads in most browsers. |
 | Stockfish 19 Full | in the browser | `npm run setup` |
 | Stockfish 19 | natively, on all cores | `npm run setup` |
 | Any UCI engine | natively | Add it yourself (see below). |
@@ -178,13 +191,15 @@ There are two ways to use your own sounds. First choose **Settings → Sound →
 
 ## Your data and safety
 
-- **Saved games** are kept in your browser's storage for `http://127.0.0.1:8642`. A different browser or port has its own separate library. Use **Library → Export library** to back yours up.
+- **Saved games** are kept in your browser's storage for the address you use: the website, or `http://127.0.0.1:8642` when you run it on your computer. Each address, browser and device has its own separate library. Use **Library → Export library** to back yours up or move it.
 - **Imports** go straight from your browser to the public chess.com and lichess APIs. Nothing else is sent anywhere. The page loads its fonts from Google Fonts and the chess.js library from cdnjs.
 - **The local server** listens only on `127.0.0.1` and only answers its own page, so other websites you visit can't use it to run your engines. It passes only a short list of UCI commands to an engine. It only runs engines that setup installed, that you added to `engines/` or `engines.json`, or that are on your PATH under a known name.
 
 ## Hosting it on a web server
 
-The app itself is static files, so any web server can host it (for example `python3 -m http.server`). On a plain server, the browser engine runs on one thread and native engines aren't available. To let the browser engine use several threads, send these two headers:
+The app itself is static files, so any web server can host it, the way GitHub Pages hosts the website above. To host your own copy, publish the repository's files; for a quick local test, run `python3 -m http.server`. Native engines aren't available on a web server.
+
+The browser engine needs the page to be "cross-origin isolated" to use several threads. Plain hosts can't send the headers for that, so the included service worker (`sw.js`) adds them; the page reloads once on the first visit. The service worker also keeps a copy of the app for offline use. It only runs over https or on localhost. If your server can send the headers itself, these are the two:
 
 ```
 Cross-Origin-Opener-Policy: same-origin
@@ -193,6 +208,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ## Troubleshooting
 
+- **The website's engine runs on one thread**: your browser didn't allow the service worker. Some private-browsing modes block service workers. Analysis still works, just more slowly.
 - **"Port 8642 is in use"**: start on another port, for example `PORT=8643 npm start`; in Windows PowerShell, `$env:PORT=8643; npm start`. Saved games belong to the port, so use the same port each time.
 - **An engine doesn't show up**: on macOS and Linux, check that it is executable, then reopen Settings. When it starts, `npm start` prints the engines it found.
 - **Platform testing**: development and testing were done on Linux with Chrome. Setup also picks the right Stockfish build for Windows (x64 and ARM), macOS, Linux (x64, ARM, RISC-V) and Android. If something doesn't work on your system, please open an issue.
