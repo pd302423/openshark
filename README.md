@@ -18,7 +18,7 @@ git clone https://github.com/pd302423/chess-game-review && cd chess-game-review 
 
 The app opens in your browser at <http://127.0.0.1:8642>. To start it again later, run `npm start` in the same folder. To stop it, press Ctrl+C.
 
-To try it without cloning, run `npx github:pd302423/chess-game-review`.
+To try it without cloning, run `npx --allow-git=all github:pd302423/chess-game-review`. From npm 12 on, the `--allow-git=all` part is needed to run a package straight from GitHub.
 
 ### Make it stronger (optional)
 

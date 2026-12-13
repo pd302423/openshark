@@ -7,6 +7,22 @@
   "bin": {
     "chess-game-review": "server.js"
   },
+  "files": [
+    "server.js",
+    "index.html",
+    "favicon.svg",
+    "css/",
+    "js/",
+    "engine/stockfish-19-lite*",
+    "engine/Copying.txt",
+    "pieces/",
+    "sample/",
+    "sounds/",
+    "scripts/",
+    "engines/README.md",
+    "engines.example.json",
+    "NOTICE.md"
+  ],
   "scripts": {
     "start": "node server.js",
     "setup": "node scripts/setup.js"
@@ -18,5 +34,14 @@
     "type": "git",
     "url": "git+https://github.com/pd302423/chess-game-review.git"
   },
-  "keywords": ["chess", "stockfish", "game-review", "analysis", "pgn", "lichess", "chess-com", "uci"]
+  "keywords": [
+    "chess",
+    "stockfish",
+    "game-review",
+    "analysis",
+    "pgn",
+    "lichess",
+    "chess-com",
+    "uci"
+  ]
 }
