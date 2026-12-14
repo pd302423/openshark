@@ -9,7 +9,7 @@ import { watch } from './watch.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
-import { voice, VOICES, MODEL_MB } from './voice.js';
+import { voice, voiceOptions, MODEL_MB } from './voice.js';
 import { sync, COARSE } from './sync.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
 import { GL } from './chessx.js';
@@ -60,7 +60,7 @@ async function openSettings(at) {
     '<div id="setCustom"' + (S.sound === 'custom' ? '' : ' hidden') + '><p class="mu sm">Choose a sound file for each event. They stay in this browser. You can also put files named move.mp3, capture.mp3, castle.mp3, check.mp3, promote.mp3, end.mp3 and illegal.mp3 in the app’s <code>sounds/custom</code> folder.</p><div class="cs">' +
     KINDS.map(k => '<label class="btn sm">' + k + '<input type="file" accept="audio/*" data-snd="' + k + '" hidden></label>').join('') + '<button type="button" class="sm" id="setSndClr">Forget my files</button></div></div></section>' +
     '<section id="setVoiceS"><h3>Crab voice</h3><p class="mu sm">The coach crab can say its comments out loud. The natural voice is an AI speech model (Kokoro) that runs in this browser: it downloads about ' + MODEL_MB + ' MB from Hugging Face the first time, then works offline, and nothing you do is sent anywhere. This device’s voice needs no download, but how it sounds depends on your system.</p>' +
-    '<div class="fr2"><label>Voice' + sel('setVoice', [['off', 'Off'], ['ai', 'Natural AI voice'], ['device', 'This device’s voice']], S.voice) + '</label><label>Speaker' + sel('setVoiceName', Object.entries(VOICES), S.voiceName) + '</label></div>' +
+    '<div class="fr2"><label>Voice' + sel('setVoice', [['off', 'Off'], ['ai', 'Natural AI voice'], ['device', 'This device’s voice']], S.voice) + '</label><label>Speaker' + '<select id="setVoiceName">' + voiceOptions(S.voiceName) + '</select>' + '</label></div>' +
     '<div class="fr2"><label>Speed' + sel('setVoiceSpeed', [['0.9', 'Slower'], ['1', 'Normal'], ['1.1', 'Faster'], ['1.25', 'Fastest']], String(S.voiceSpeed)) + '</label><label>Volume<input type="range" id="setVoiceVol" min="0" max="1" step="0.05" value="' + S.voiceVol + '"></label></div>' +
     '<p class="mu sm"><span id="setVoiceSt"></span> <button type="button" class="lnk sm" id="setVoiceTest">Hear it</button> <button type="button" class="lnk sm" id="setVoiceDel">Remove the downloaded voice</button></p></section>' +
     appSection() +

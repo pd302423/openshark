@@ -7,7 +7,33 @@
 import { bus } from './util.js';
 import { S, setS } from './settings.js';
 
-export const VOICES = { af_heart: 'Heart (American)', af_bella: 'Bella (American)', am_michael: 'Michael (American)', am_puck: 'Puck (American)', bf_emma: 'Emma (British)', bm_george: 'George (British)' };
+// Kokoro's English speakers, best first in each group (grades from the model's makers).
+const SPK = [
+  ['American women', 'af_heart Heart A|af_bella Bella A-|af_nicole Nicole B-|af_aoede Aoede C+|af_kore Kore C+|af_sarah Sarah C+|af_alloy Alloy C|af_nova Nova C|af_sky Sky C-|af_jessica Jessica D|af_river River D'],
+  ['American men', 'am_fenrir Fenrir C+|am_michael Michael C+|am_puck Puck C+|am_echo Echo D|am_eric Eric D|am_liam Liam D|am_onyx Onyx D|am_santa Santa D-|am_adam Adam F+'],
+  ['British women', 'bf_emma Emma B-|bf_isabella Isabella C|bf_alice Alice D|bf_lily Lily D'],
+  ['British men', 'bm_fable Fable C|bm_george George C|bm_daniel Daniel D|bm_lewis Lewis D+'],
+].map(([g, l]) => [g, l.split('|').map(x => x.split(' '))]);
+// Characters: an original voice and pace for the crab (not imitations of real people).
+export const CHARACTERS = {
+  '*coach': ['Coach crab (warm)', 'af_heart', 1],
+  '*hype': ['Hype streamer', 'am_puck', 1.15],
+  '*gm': ['Calm grandmaster', 'bm_george', 0.9],
+  '*prof': ['Old professor', 'bm_fable', 0.92],
+  '*rival': ['Friendly rival', 'af_bella', 1.06],
+  '*announcer': ['Tournament announcer', 'am_michael', 0.97],
+  '*commentator': ['British commentator', 'bf_emma', 1.04],
+  '*santa': ['Holiday crab', 'am_santa', 0.95],
+};
+export const VOICES = Object.fromEntries(SPK.flatMap(([g, l]) => l.map(([id, n]) => [id, n + ' (' + g.split(' ')[0] + ')'])));
+// <option>s for a voice picker, grouped
+export function voiceOptions(cur) {
+  const o = (v, n) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + n + '</option>';
+  return '<optgroup label="Characters">' + Object.entries(CHARACTERS).map(([k, c]) => o(k, c[0])).join('') + '</optgroup>' +
+    SPK.map(([g, l]) => '<optgroup label="' + g + '">' + l.map(([id, n, gr]) => o(id, n + ' · ' + gr)).join('') + '</optgroup>').join('');
+}
+// the speaker and pace to use: a character's, or a plain speaker at the chosen speed
+const pick = () => { const c = CHARACTERS[S.voiceName]; return c ? { v: c[1], s: +(c[2] * (S.voiceSpeed || 1)).toFixed(2) } : { v: VOICES[S.voiceName] ? S.voiceName : 'af_heart', s: S.voiceSpeed || 1 }; };
 export const MODEL_MB = 92;
 
 let worker = null, ready = false, failed = '', prog = null, ctx = null, gain = null;
@@ -64,7 +90,7 @@ function audio() {
 }
 // One sentence as sound, made once and kept.
 function make(text, play) {
-  const key = text + '|' + S.voiceName + '|' + S.voiceSpeed;
+  const P = pick(), key = text + '|' + P.v + '|' + P.s;
   if (made.has(key)) {
     const p = made.get(key); made.delete(key); made.set(key, p);
     if (play && ahead.has(key)) { worker.postMessage({ type: 'promote', id: ahead.get(key), gen }); ahead.delete(key); }
@@ -73,7 +99,7 @@ function make(text, play) {
   const id = nextId++; if (!play) ahead.set(key, id);
   const p = new Promise((ok, no) => {
     waiting.set(id, { ok, no });
-    getWorker().postMessage({ type: 'say', id, gen, play, text, voice: S.voiceName, speed: S.voiceSpeed });
+    getWorker().postMessage({ type: 'say', id, gen, play, text, voice: P.v, speed: P.s });
   }).then(m => { const c = audio(), b = c.createBuffer(1, m.audio.length, m.rate); b.copyToChannel(m.audio, 0); return b; });
   p.then(() => ahead.delete(key), () => { ahead.delete(key); made.delete(key); });
   made.set(key, p);
@@ -114,7 +140,7 @@ export const voice = {
       if (!window.speechSynthesis) return;
       const u = new SpeechSynthesisUtterance(words), en = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
       u.voice = en.find(v => v.localService && /natural|neural|premium|enhanced/i.test(v.name)) || en.find(v => v.localService) || en[0] || null;
-      u.rate = S.voiceSpeed || 1; u.volume = S.voiceVol ?? 1;
+      u.rate = pick().s; u.volume = S.voiceVol ?? 1;
       u.onstart = () => setTalking(true); u.onend = u.onerror = () => setTalking(false);
       speechSynthesis.speak(u); return;
     }

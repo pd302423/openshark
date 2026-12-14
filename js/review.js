@@ -5,7 +5,7 @@ import { C, uo, rec, stm, oth, term, Wstm, Ww, cpW, evStr, scoreStr, sc, Wof, ne
 import { CL, ORD, BAD, KEY, LISTED, FINE, art, rate, reviewGame, isDone, keyMoments, PHASES } from './classify.js';
 import { why, note, headline, TAGS } from './coach.js';
 import { talk, CRAB_SVG } from './crab.js';
-import { voice, MODEL_MB } from './voice.js';
+import { voice, voiceOptions, MODEL_MB } from './voice.js';
 import { parseGame, annotatedPgn, tcLabel } from './pgn.js';
 import { BK, bookKey } from './book.js';
 import { Board, pieceUrl } from './board.js';
@@ -54,6 +54,7 @@ export const review = {
     tab(S.tab);
     bus.on('analysis', ev => { if (ev.g && ev.g === G) { if (ev.state === 'done' || ev.state === 'error' || ev.state === 'stopped') renderAll(); else paint(); } });
     // the crab's voice: talking animation, and the download note under its words
+    $('#coach').addEventListener('change', e => { if (e.target.classList.contains('vpick')) { setS('voiceName', e.target.value); if (crabLine) voice.say(crabLine); } });
     bus.on('voice', e => {
       const cr = $('#coach .crab'); if (cr && 'talking' in e) cr.classList.toggle('talk', e.talking);
       const vrw = $('#coach .vrow'); if (vrw && e.state) vrw.outerHTML = voiceBits();
@@ -337,7 +338,7 @@ function voiceBits() {
   const on = voice.on, st = voice.status(), p = voice.progress;
   const note = S.voice === 'ai' && st === 'loading' ? 'Getting my voice ready' + (p != null ? ': ' + Math.round(p * 100) + '% of ' + MODEL_MB + ' MB' : '…') + ' (only the first time)'
     : S.voice === 'ai' && st === 'error' ? 'My voice could not load: ' + voice.error : '';
-  return '<div class="vrow"><span class="vst">' + esc(note) + '</span><button type="button" class="vbtn" data-a="voice" aria-pressed="' + on + '" title="' + (on ? 'Turn the crab’s voice off' : 'Let the crab speak') + '" aria-label="Crab voice">' + SPK +
+  return '<div class="vrow"><span class="vst">' + esc(note) + '</span>' + (on && S.voice === 'ai' && !note ? '<select class="vpick" aria-label="Crab’s voice" title="Choose the crab’s voice">' + voiceOptions(S.voiceName) + '</select>' : '') + '<button type="button" class="vbtn" data-a="voice" aria-pressed="' + on + '" title="' + (on ? 'Turn the crab’s voice off' : 'Let the crab speak') + '" aria-label="Crab voice">' + SPK +
     (on ? '<path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>' : '<path class="w" d="M16 9.5l5 5M21 9.5l-5 5"/>') + '</svg></button></div>';
 }
 function drawCoach() {

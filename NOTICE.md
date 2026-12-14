@@ -44,7 +44,7 @@ The "Symbols" set draws the Unicode chess symbols in the Noto Sans Symbols 2 fon
   - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT);
   - [phonemizer.js](https://github.com/xenova/phonemizer.js) (Apache-2.0), which includes [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0).
 - `ort-wasm-simd-threaded.jsep.wasm`, the ONNX Runtime Web 1.22.0-dev.20250409-89f8206ba4 binary (MIT), taken from the @huggingface/transformers 3.8.1 package.
-- Six voice files from the kokoro-js package: af_heart, af_bella, am_michael, am_puck, bf_emma and bm_george (Apache-2.0).
+- The 28 English voice files from the kokoro-js package (Apache-2.0).
 - The Apache-2.0 licence texts of kokoro-js and Transformers.js.
 
 The speech model, [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad (Apache-2.0), is not stored here. The browser downloads its quantised ONNX version from [onnx-community/Kokoro-82M-v1.0-ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) the first time the voice is used.
