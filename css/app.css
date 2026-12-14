@@ -196,7 +196,7 @@ a{color:#8ec0ff}
 /* the two player cards share rows (name, accuracy, detail), so a long name that wraps in one card
    does not push its accuracy below the other card's */
 .rp-top{display:grid;grid-template-columns:1fr 1fr;column-gap:10px;row-gap:0;margin-top:4px}
-.rp-pl{background:var(--p2);border-radius:var(--r);padding:10px 12px;display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:0;align-content:start}
+.rp-pl{background:var(--p2);border-radius:var(--r);padding:10px 12px;display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:0;align-content:start}
 .rp-pl.me{box-shadow:inset 0 0 0 2px rgba(129,182,76,.55)}
 .rp-who{display:flex;align-items:center;gap:4px 6px;flex-wrap:wrap;align-self:start}
 .rp-who .nm{display:flex;align-items:flex-start;gap:6px;min-width:0;max-width:100%}
@@ -351,7 +351,7 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 
 /* coach crab: a pixel crab, so its motion moves in whole steps */
 .crabrow{display:flex;align-items:flex-end;gap:12px;margin-top:8px}
-.crab{flex:0 0 104px;width:104px;height:75px;color:#d97757}
+.crab{flex:0 0 104px;width:104px;height:75px;color:var(--acc)}
 .crab-svg{display:block;width:100%;height:100%;overflow:visible}
 .crab .cr rect{fill:currentColor}
 .crab .eyes rect{fill:#1a1614}.crab .eyes .gl{fill:#fff}
@@ -401,7 +401,7 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 .vst{flex:1;font-size:12px;color:#6b635b}
 .vbtn{width:26px;height:26px;min-height:0;padding:0;border-radius:50%;background:transparent;color:#6b635b;display:grid;place-items:center;flex:0 0 auto}
 .vbtn:hover{background:rgba(0,0,0,.08);color:#26211d}
-.vbtn[aria-pressed=true]{color:#d97757}
+.vbtn[aria-pressed=true]{color:var(--acc)}
 .vbtn svg{width:17px;height:17px;fill:currentColor}.vbtn .w{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .crab.talk .cr{animation:crTalk .3s steps(1) infinite}
 .crab.talk .arm{animation:crArm .6s steps(1) infinite}
@@ -526,7 +526,7 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
   .top .icon,.top #bInstall{width:38px;padding:0}.tava{width:36px}
 }
 /* stats: the biggest-leak tile and folded causes */
-.tile.leak{--c:#d97757}.tile .tvs{font-size:20px;line-height:1.2;margin:6px 0 4px}
+.tile.leak{--c:#f2913d}.tile .tvs{font-size:20px;line-height:1.2;margin:6px 0 4px}
 .cxu{margin-top:12px}.cxu summary{cursor:pointer;color:var(--mu);font-size:14px;padding:6px 0}.cxu[open] summary{margin-bottom:10px}
 .stf .per select,.stf .pctl{flex:0 0 auto}
 #coachSlot:empty{display:none}#coachSlot{margin-top:10px}
@@ -556,3 +556,8 @@ kbd{display:inline-block;min-width:26px;padding:3px 7px;border-radius:6px;backgr
 .rgdef dl{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;margin:8px 0 0;font-size:14px}.rgdef dt{display:flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap}.rgdef dd{margin:0;color:var(--mu)}
 @media(max-width:640px){.stf .pctl{flex:1 1 100%;min-width:0}.stf .per{flex-wrap:wrap}}
 .tile .tvs{font-size:18px;white-space:normal;overflow-wrap:anywhere;min-width:0}
+/* accuracy and game rating beside each player while reviewing */
+.pbar .pacc{font-size:13px;font-weight:800;padding:2px 7px;border-radius:6px;background:var(--p3);color:var(--ink)}
+.pbar .pgr{font-size:13px;font-weight:700;color:var(--mu);white-space:nowrap}
+.rp-gr{margin-top:6px;font-size:13px;color:var(--ink)}.rp-gr b{font-size:16px}
+@media(max-width:430px){.pbar .pgr{display:none}}

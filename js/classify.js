@@ -107,6 +107,14 @@ export function acpl(g) {
     g.cpl[k] = l; s[col][0] += l; s[col][1]++;
   }
   g.acpl = { w: s.w[1] ? Math.round(s.w[0] / s.w[1]) : null, b: s.b[1] ? Math.round(s.b[0] / s.b[1]) : null };
+  g.grate = { w: gameRating(g.acpl.w, s.w[1]), b: gameRating(g.acpl.b, s.b[1]) };
+}
+// A rough rating for how one side played in one game, from the average centipawn loss: players who lose
+// fewer centipawns per move are, on average, rated higher (about 2700 at 15, 1900 at 50, 1150 at 100,
+// 500 at 185). One game is a noisy measure, so it needs 10 or more moves and is rounded to 50.
+export function gameRating(cpl, n) {
+  if (cpl == null || n < 10) return null;
+  return Math.max(100, Math.min(3200, Math.round(3100 * Math.exp(-0.01 * cpl) / 50) * 50));
 }
 // Phases as lichess divides them: middlegame when pieces leave the back ranks or trades begin, endgame at 6 or fewer pieces.
 const minorsMajors = f => { let n = 0; for (const ch of f.split(' ')[0]) if ('nbrqNBRQ'.includes(ch)) n++; return n; };

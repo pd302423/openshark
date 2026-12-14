@@ -344,13 +344,18 @@ function clockAt(col) {
   for (let j = upto - 1; j >= 0; j--) if (G.moves[j].color === col && G.moves[j].clk != null) return G.moves[j].clk;
   const b = (G.H.TimeControl || '').match(/^(\d+)/); return b ? +b[1] : null;
 }
+const eloOf = c => { const e = c === 'w' ? G.H.WhiteElo : G.H.BlackElo; return e && e !== '?' ? esc(e) : ''; };
 function drawPlayers() {
   const top = flip ? 'w' : 'b', f = cur().fen, cap = captured(f, G.H.FEN ? G.fens[0] : null), diff = mat(f, 'w');
   for (const [id, col] of [['#pTop', top], ['#pBot', oth(top)]]) {
     const el = $(id), elo = col === 'w' ? G.H.WhiteElo : G.H.BlackElo, t = clockAt(col);
     const took = cap[oth(col)], adv = col === 'w' ? diff : -diff;
     const pc = oth(col), icons = took.map(p => S.pieces === 'symbols' ? '<i class="cp sym ' + pc + '">' + GL[p] + '</i>' : '<i class="cp ' + pc + '" style="background-image:url(' + pieceUrl(S.pieces, pc + p) + ')"></i>').join('');
+    // once the game is analysed: this player's accuracy and a rough rating for how they played it
+    const ac = G.acc && isDone(G) && !G.refining ? G.acc[col] : null, gr = ac != null && G.grate ? G.grate[col] : null;
     el.innerHTML = '<span class="av ' + col + '"></span><b class="nm">' + esc(name(col)) + '</b>' + (elo && elo !== '?' ? '<span class="el">' + esc(elo) + '</span>' : '') +
+      (ac != null ? '<span class="pacc" title="Accuracy in this game">' + fx(ac) + '</span>' : '') +
+      (gr != null ? '<span class="pgr" title="Game rating: roughly the rating this play matches, from how much each move gave away. One game is a rough guide.">≈ ' + gr + '</span>' : '') +
       '<span class="cps">' + icons + (adv > 0 ? '<span class="adv">+' + adv + '</span>' : '') + '</span>' +
       (t != null ? '<span class="clk' + (stm(f) === col ? ' on' : '') + '">' + fmtClock(t) + '</span>' : '');
   }
@@ -375,6 +380,8 @@ function speak(say) {
   voice.say(crabLine);
   // the next move's line, made while this one plays
   if (mode === 'review' && !vr && G && ply < G.moves.length && G.cls[ply] && G.ctx[ply]) { try { voice.prefetch(talk(G.ctx[ply], G.cls[ply], { open: G.open }).text); } catch (e) { /* no line */ } }
+  // and your next two mistakes, where Next mistake takes you
+  if (mode === 'review' && !vr && G && G.cls) for (const q of keyList().filter(q => q > ply + 1).slice(0, 2)) { try { if (G.ctx[q - 1]) voice.prefetch(talk(G.ctx[q - 1], G.cls[q - 1], { open: G.open }).text); } catch (e) { /* no line */ } }
 }
 const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/>';
 function voiceBits() {
@@ -508,7 +515,8 @@ function drawReport() {
   const done = isDone(G), busy = analyzer.has(G.id);
   const res = G.H.Result || '*', won = c => (res === '1-0' && c === 'w') || (res === '0-1' && c === 'b');
   const pl = c => '<div class="rp-pl' + (me === c ? ' me' : '') + '"><div class="rp-who"><span class="nm"><span class="av ' + c + '"></span><b>' + esc(name(c)) + '</b></span>' + (me === c ? '<span class="chip">You</span>' : '') + (won(c) ? '<span class="chip win">Won</span>' : '') + '</div>' +
-    '<div class="rp-acc">' + fx(a && a[c]) + '</div><div class="rp-sub">Accuracy' + (G.acpl && G.acpl[c] != null ? ' · ' + (G.acpl[c] / 100).toFixed(2) + ' pawns lost per move' : '') + '</div></div>';
+    '<div class="rp-acc">' + fx(a && a[c]) + '</div><div class="rp-sub">Accuracy' + (G.acpl && G.acpl[c] != null ? ' · ' + (G.acpl[c] / 100).toFixed(2) + ' pawns lost per move' : '') + '</div>' +
+    (done && G.grate && G.grate[c] != null ? '<div class="rp-gr"><span class="mu">Game rating</span> <b>' + G.grate[c] + '</b>' + (eloOf(c) ? ' <span class="mu">· rated ' + eloOf(c) + '</span>' : '') + '</div>' : '') + '</div>';
   let s = (G.refining ? refining() : busy ? progress() : !done ? '<p class="mu">' + (G.an.some(x => x !== undefined) ? 'Part of this game is analysed. Finish the analysis for the full report.' : 'Analyse this game to get the report.') + '</p>' : '');
   s += '<div class="rp-top">' + pl('w') + pl('b') + '</div>';
   // classification table: icon | name | White | Black

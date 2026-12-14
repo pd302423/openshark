@@ -64,8 +64,13 @@ export function speakable(t) {
 // comma too: the first piece is made faster, so the crab starts talking sooner.
 const sentences = t => {
   const out = String(t).split(/(?<=[.!?…]["’”)]*)\s+/).map(s => s.trim()).filter(s => /\w/.test(s));
-  if (out[0] && out[0].length > 70) { const c = out[0].indexOf(', ', 24); if (c > 0 && c < out[0].length - 16) out.splice(0, 1, out[0].slice(0, c + 1), out[0].slice(c + 2)); }
-  return out;
+  const res = [];
+  for (const s of out) {
+    let rest = s;
+    while (rest.length > 64) { const c = rest.indexOf(', ', 20); if (c < 0 || c > rest.length - 14) break; res.push(rest.slice(0, c + 1)); rest = rest.slice(c + 2); }
+    res.push(rest);
+  }
+  return res;
 };
 
 /* ---------- the AI voice ---------- */
@@ -171,8 +176,8 @@ export const voice = {
   // Make a line ahead of time (the next move's), so it plays at once when you get there.
   prefetch(text) {
     if (S.voice !== 'ai' || !ready || !text) return;
-    // only the start of it: a sentence being made cannot be stopped, so don't keep the voice busy for long
-    for (const s of sentences(speakable(text)).slice(0, 2)) make(s, false).catch(() => {});
+    // the whole line, in short pieces: what you will hear next is made while you read this one
+    for (const s of sentences(speakable(text))) make(s, false).catch(() => {});
   },
   setVolume(v) { if (gain) gain.gain.value = v; },
   // Remove the downloaded model and voices from this browser.
@@ -180,7 +185,7 @@ export const voice = {
     this.stop();
     if (worker) { worker.terminate(); worker = null; }
     ready = false; prog = null; failed = ''; made.clear(); ahead.clear();
-    for (const k of await caches.keys()) if (k === 'transformers-cache' || k === 'kokoro-voices') await caches.delete(k);
+    for (const k of await caches.keys()) if (k === 'transformers-cache' || k === 'kokoro-voices' || k === 'crab-audio') await caches.delete(k);
     if (S.voice === 'ai') setS('voice', 'off');
     bus.emit('voice', { state: 'off' });
   },
