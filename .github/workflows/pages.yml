@@ -22,24 +22,10 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Add the Firebase config
+      - name: Build the site, with the Firebase config
         env:
-          CFG: ${{ vars.FIREBASE_CONFIG }}
-        run: |
-          node -e '
-            const c = JSON.parse(process.env.CFG || "null");
-            if (!c || !c.apiKey || !c.projectId || !c.authDomain || !c.appId) { console.error("FIREBASE_CONFIG is missing or incomplete"); process.exit(1); }
-            const keep = ["apiKey", "authDomain", "projectId", "appId", "messagingSenderId"];
-            const out = Object.fromEntries(keep.filter(k => c[k]).map(k => [k, String(c[k])]));
-            require("fs").writeFileSync("js/firebase-config.js", "// Written when the site was published (.github/workflows/pages.yml).\nexport const FIREBASE = " + JSON.stringify(out, null, 2) + ";\n");
-            console.log("Firebase project:", out.projectId);
-          '
-      - name: Gather the site's files
-        run: |
-          mkdir _site
-          cp -r index.html signin.html favicon.svg manifest.webmanifest sw.js css js engine icons pieces sample sounds _site/
-          for f in vendor 404.html NOTICE.md LICENSE; do [ -e "$f" ] && cp -r "$f" _site/; done; true
-          touch _site/.nojekyll
+          FIREBASE_CONFIG: ${{ vars.FIREBASE_CONFIG }}
+        run: node scripts/site.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

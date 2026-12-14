@@ -1,3 +1,24 @@
 {
-  "firestore": { "rules": "firestore.rules" }
+  "firestore": { "rules": "firestore.rules" },
+  "hosting": {
+    "public": "../_site",
+    "predeploy": "node ../scripts/site.js",
+    "cleanUrls": false,
+    "headers": [
+      { "source": "**", "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },
+        { "key": "Cross-Origin-Resource-Policy", "value": "same-origin" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Cache-Control", "value": "no-cache" }
+      ] },
+      { "source": "signin.html", "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
+        { "key": "Cross-Origin-Embedder-Policy", "value": "unsafe-none" }
+      ] },
+      { "source": "{engine,pieces,vendor}/**", "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400" }
+      ] }
+    ]
+  }
 }
