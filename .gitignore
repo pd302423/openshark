@@ -7,3 +7,6 @@ engines.json
 .claude/
 .DS_Store
 Thumbs.db
+firebase-debug.log
+firebase/firebase-debug.log
+firebase/.firebase/
