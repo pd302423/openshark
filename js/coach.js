@@ -1,5 +1,5 @@
 // Coach text: why a move is good or bad, citing moves in notation with move numbers.
-import { C, uo, sc, oth, see, swing, fork, VAL, NM, own, subj, obj, cap1, numSan, sanOf, term } from './chessx.js';
+import { C, uo, sc, oth, see, swing, fork, VAL, NM, own, subj, obj, cap1, numSan, sanOf, term, flipF } from './chessx.js';
 
 const ln = s => s ? s.split(' ') : [];
 
@@ -47,6 +47,39 @@ export function why(x) {
   return { code: 'positional', text: '' };
 }
 
+// What a move does, as a short phrase ("develops the knight", "wins the rook on d5"): used to say what
+// should have been played, and why.
+const threatened = f => {   // the side to move's pieces the other side could win right now
+  const fl = flipF(f); if (!fl) return [];
+  return C(fl).moves({ verbose: true }).filter(q => q.captured && q.captured !== 'k' && see(fl, q.to) >= (q.captured === 'p' ? 1 : 2)).map(q => q.to);
+};
+export function ideaOf(f, u) {
+  const c = C(f), m = c && u && c.move(uo(u)); if (!m) return '';
+  const fa = c.fen(), pc = NM[m.piece], side = m.color, no = +(f.split(' ')[5] || 1);
+  if (c.in_checkmate()) return 'is checkmate';
+  if (m.promotion) return 'promotes the pawn to a ' + NM[m.promotion];
+  if (/[kq]/.test(m.flags)) return 'castles and gets the king safe';
+  const fk = fork(f, u); if (fk) return 'forks ' + fk;
+  if (m.captured) {
+    const back = Math.max(0, see(fa, m.to)), net = VAL[m.captured] - back;
+    if (net >= 2 || (net >= 1 && !back)) return (back ? 'wins the ' : 'takes the free ') + NM[m.captured] + ' on ' + m.to;
+  }
+  // a piece of ours was in danger: did this move save it?
+  const before = threatened(f), after = new Set(C(fa).moves({ verbose: true }).filter(q => q.captured && q.captured !== 'k' && see(fa, q.to) >= (q.captured === 'p' ? 1 : 2)).map(q => q.to));
+  for (const sq of before) {
+    const p = C(f).get(sq); if (!p) continue;
+    if (sq === m.from && !after.has(m.to)) return 'moves the ' + NM[p.type] + ' out of danger';
+    if (sq !== m.from && !after.has(sq)) return (m.san.includes('+') ? 'gives check and ' : '') + 'protects the ' + NM[p.type] + ' on ' + sq;
+  }
+  if (m.captured) return 'takes the ' + NM[m.captured] + ' on ' + m.to;
+  if (m.san.includes('+')) return 'gives check';
+  const fl = flipF(fa);
+  if (fl) { const t = C(fl).moves({ square: m.to, verbose: true }).filter(q => q.captured && q.captured !== 'k' && see(fl, q.to) >= 1)[0]; if (t) return 'attacks the ' + NM[t.captured] + ' on ' + t.to; }
+  if ((m.piece === 'n' || m.piece === 'b') && no <= 12 && m.from[1] === (side === 'w' ? '1' : '8')) return 'develops the ' + pc;
+  if (m.piece === 'p' && ['d4', 'e4', 'd5', 'e5', 'c4', 'c5'].includes(m.to) && no <= 12) return 'takes space in the center';
+  return m.piece === 'p' ? 'pushes the pawn to ' + m.to : 'improves the ' + pc;
+}
+
 export const TAGS = {
   'hung': 'Left a piece hanging', 'fork-allowed': 'Allowed a fork', 'material-allowed': 'Allowed a tactic',
   'mate-allowed': 'Allowed checkmate', 'mate-missed': 'Missed a mate', 'capture-missed': 'Missed free material',
@@ -78,5 +111,6 @@ export function note(x, c, bookName) {
   }
   let w = why(x).text;
   if (!w && c === 'miss') w = 'This lets ' + obj(T) + ' off the hook after ' + own(T) + ' mistake.';
-  return (w ? w + ' ' : '') + (bst && !w.includes(bst) ? 'Best was ' + bst + '.' : '');
+  const id = best ? ideaOf(x.f, best) : '';
+  return (w ? w + ' ' : '') + (bst && !w.includes(bst) ? 'Best was ' + bst + (id ? ', which ' + id : '') + '.' : '');
 }

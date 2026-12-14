@@ -4,7 +4,7 @@
 // the engine preferred, and how the game stands afterwards. The wording is picked from several
 // variants by the position, so different positions read differently, and the same one always the same.
 import { C, uo, sc, oth, see, fork, flipF, VAL, NM, own, subj, obj, cap1, numSan, sanOf, term, getMe } from './chessx.js';
-import { why, note } from './coach.js';
+import { why, note, ideaOf } from './coach.js';
 
 const FL = 'abcdefgh';
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -180,7 +180,9 @@ export function talk(x, c, o = {}) {
     if (w.text) out.push(w.text);
     else if (c === 'miss') out.push('This lets ' + obj(oth(s)) + ' off the hook after ' + own(oth(s)) + ' mistake.');
     else out.push(fill(pick(['{san} doesn’t do enough here.', '{san} lets the advantage slip.', '{san} is too slow.'], seed, 5), { san }));
-    if (bst && !(w.text || '').includes(bst)) out.push(fill(pick(BEST, seed, 3), { bst }));
+    // what should have been played, and what it does
+    const id = bp ? ideaOf(x.f, bp) : '';
+    if (bst && !(w.text || '').includes(bst)) out.push(id ? pick(['Better was {bst}, which {id}.', '{bst} was the move: it {id}.', 'Instead, {bst} {id}.'], seed, 3).replace('{bst}', bst).replace('{id}', id) : fill(pick(BEST, seed, 3), { bst }));
     const st = standing(x, seed); if (c === 'blunder' || c === 'mistake' || /turns|gone|throws/.test(st)) out.push(st);
   }
   return { mood: c === 'forced' && x.Wa < 0.15 ? 'worried' : MOOD[c] || 'happy', text: out.join(' ') };

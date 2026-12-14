@@ -120,7 +120,8 @@ export const pieceAt = (f, sq) => { const c = C(f), p = c && c.get(sq); return (
 export function fork(f, u) {
   const c = C(f), m = c && u && c.move(uo(u)); if (!m) return '';
   const fa = c.fen(), fl = flipF(fa); if (!fl) return '';
-  const t = C(fl).moves({ square: m.to, verbose: true }).filter(q => q.captured && (q.captured === 'k' || VAL[q.captured] >= 3));
+  // one entry per target square: a pawn on the 7th rank has four capturing moves per target, one per promotion piece
+  const seen = new Set(), t = C(fl).moves({ square: m.to, verbose: true }).filter(q => q.captured && (q.captured === 'k' || VAL[q.captured] >= 3) && !seen.has(q.to) && seen.add(q.to));
   if (t.length < 2) return '';
   t.sort((a, b) => SV[b.captured] - SV[a.captured]);
   return own(oth(m.color)) + ' ' + andList(t.map(q => q.captured === 'k' ? 'king' : NM[q.captured] + ' on ' + q.to));

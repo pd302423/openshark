@@ -36,14 +36,6 @@ The piece sets in `pieces/` were taken from [lichess](https://github.com/lichess
 
 The "Symbols" set draws the Unicode chess symbols in the Noto Sans Symbols 2 font.
 
-## The crab's voice
-
-`vendor/ort/` contains [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1 (MIT): `ort.wasm.min.mjs`, `ort-wasm-simd-threaded.mjs` and `ort-wasm-simd-threaded.wasm`, unchanged from the npm package, with its licence.
-
-`vendor/supertonic/` contains `helper.js`, the browser helper from [Supertonic](https://github.com/supertone-oss-archive/supertonic) (MIT, Supertone Inc.), changed only to import ONNX Runtime from `vendor/ort/`; the MIT licence of that code; and the BigScience OpenRAIL-M licence of the model.
-
-The speech model, [Supertonic 2](https://huggingface.co/supertone-oss-archive/supertonic-2) by Supertone Inc. (OpenRAIL-M), is not stored here. The browser downloads it (about 263 MB, one fixed version) from Hugging Face the first time the voice is used. Its use restrictions (Attachment A of the licence) apply to anyone using it. `sounds/voices/` holds a short sample of each of its ten voices, made with the model.
-
 ## Loaded from the web when the page opens
 
 These files are not stored in this repository.

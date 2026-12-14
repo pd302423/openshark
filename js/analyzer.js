@@ -11,8 +11,6 @@ import { S, save } from './settings.js';
 
 const jobs = [];
 let running = false, cur = null, held = false;
-// While the crab's voice is being made, analysis uses half the engines, so speech is not stuck behind it.
-bus.on('voicebusy', on => { held = !!on; });
 export const analyzer = {
   // g: an in-memory game ({ id, fens, moves, an, rec? }); higher prio runs first
   add(g, preset, prio = 0, o = {}) {

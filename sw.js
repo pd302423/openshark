@@ -3,11 +3,11 @@
 //    to run on several CPU cores. Plain hosts such as GitHub Pages cannot send these headers themselves.
 //    This is the approach of coi-serviceworker by Guido Zuidhof.
 // 2. It keeps a copy of the app, so the app opens and analyses games offline after the first visit.
-const VERSION = 'openshark-2.15.2';
+const VERSION = 'openshark-2.16.0';
 const APP = ['./', 'index.html', 'signin.html', 'css/app.css', 'favicon.svg', 'manifest.webmanifest', 'sample/opera-game.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   ...['pwa', 'main', 'util', 'settings', 'store', 'chessx', 'book', 'pgn', 'classify', 'coach', 'engine', 'analyzer',
-    'board', 'sound', 'crab', 'voice', 'voice-worker', 'watch', 'review', 'live', 'library', 'stats', 'import', 'sync', 'signin', 'firebase-config', 'account'].map(f => 'js/' + f + '.js'),
+    'board', 'sound', 'crab', 'watch', 'insights', 'practice', 'tactics', 'trainer', 'review', 'live', 'library', 'stats', 'import', 'sync', 'signin', 'firebase-config', 'account'].map(f => 'js/' + f + '.js'),
   ...['cburnett', 'merida', 'chessnut', 'fantasy'].flatMap(s => ['K', 'Q', 'R', 'B', 'N', 'P'].flatMap(p => ['pieces/' + s + '/w' + p + '.svg', 'pieces/' + s + '/b' + p + '.svg']))];
 // the multi-threaded engine, which this worker makes usable
 const ENGINE = ['engine/stockfish-19-lite.js', 'engine/stockfish-19-lite.wasm'];
@@ -22,7 +22,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     // only this app's own old copies: other sites on the same host (pd302423.github.io/...) share the cache store
-    for (const k of await caches.keys()) if ((k !== VERSION && /^(openshark|cgr)-/.test(k)) || (/^osk-vendor-/.test(k) && k !== VENDOR)) await caches.delete(k);
+    for (const k of await caches.keys()) if ((k !== VERSION && /^(openshark|cgr)-/.test(k)) || (/^osk-vendor-/.test(k) && k !== VENDOR) || /^(supertonic-2|crab-audio|crab-audio-2|kokoro-voices|transformers-cache)$/.test(k)) await caches.delete(k);   // (the crab's old voice: its model and lines)
     await self.clients.claim();
   })());
 });
@@ -62,7 +62,7 @@ self.addEventListener('fetch', e => {
 
 // the app's own files: the network first, so updates arrive at once; the copy when offline
 // (third-party libraries in vendor/ never change under the same name: kept in their own cache across releases)
-const VENDOR = 'osk-vendor-supertonic-2-ort-1.31.1';
+const VENDOR = 'osk-vendor-3';
 async function own(req, url) {
   if (url.pathname.includes('/vendor/')) {
     const v = await caches.open(VENDOR), hit = await v.match(req, { ignoreSearch: true }); if (hit) return isolate(hit);

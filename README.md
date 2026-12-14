@@ -1,6 +1,6 @@
 # OpenShark
 
-Review your chess games with Stockfish 19, in your browser or on your own computer. Import games from chess.com or lichess, or paste a PGN. Every move gets a rating (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss or Blunder), with accuracy for both players and a coach that explains each mistake in plain English, like *"6. Nxd4?? lets them fork your king and knight with 6...Qe4+"*. Games and their analysis are saved, so you get stats across everything you have played.
+Review your chess games with Stockfish 19, in your browser or on your own computer. Import games from chess.com or lichess, or paste a PGN. Every move gets a rating (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss or Blunder), with accuracy for both players and a coach that explains each mistake in plain English, like *"6. Nxd4?? lets them fork your king and knight with 6...Qe4+"*. Games and their analysis are saved, so you get stats across everything you have played, puzzles made from your own games, and practice bots that replay your mistakes to check whether you make them again.
 
 Everything runs on your device. There's no account and no tracking, and your games are not uploaded anywhere.
 
@@ -102,10 +102,35 @@ Every chart has a table view. You can filter by account, time control and period
 
 The library lists your games under a heading for each day, such as Today, Yesterday or Wednesday 9 Dec, with that day's wins, draws and losses.
 
+### Tactics: puzzles from your own games
+
+The **Tactics** tab turns your analysed games into puzzles, so you practise the positions you really get:
+
+- **Punish their mistake**: your opponent went wrong; find the move that wins.
+- **A win you missed**: you had a mate or won material and played something else.
+- **See their threat**: play your opponent's side in the position right after your blunder, so you learn to spot what you allowed.
+- **Avoid your blunder**: back in the position where you blundered; find a safe move. Playing your game move again gets flagged.
+
+Every wrong try says what is wrong with it, and every solution explains each move (`24...Qe1+ forks White's king and knight`). You get a puzzle rating, a streak, filters by kind and theme (mates, forks, free material), and a puzzle you miss comes back after 5 minutes, then after 1, 3 and 7 days, until you have solved it four times in a row.
+
+### Coach: your play style, and bots that train your mistakes
+
+The **Coach** tab reads all your analysed games and shows:
+
+- **Your play style**, such as Attacker, Safe king, Lets wins slip, Fighter or Time trouble, each with the numbers behind it;
+- **What to work on**: the tactical reasons behind your mistakes, most common first, and whether each is getting better, with a button for matching puzzles or a training bot;
+- **Accuracy by phase**, your strengths, and a table of your openings with your score in each.
+
+Four practice bots, from 400 to 2200, play against you and check every move you make. A mistake pauses the game with what went wrong and what you should have played, and you can take it back or play on.
+
+- **Rematch** replays one of your games up to the moment you went wrong, playing your opponent's real moves, and watches whether you make the same mistake again.
+- **Leak hunter** plays full games and steers towards traps of the kind you fall for most.
+- **Opening sparring** plays the replies your opponents actually chose against you, in your weakest openings.
+- **Win the won game** starts from positions where you were clearly winning but didn't win, against a bot that defends well.
+
 ### Board, sound and style
 
 - A pixel coach crab sits beside each move's rating and comments on it: what the move does (develops a piece, castles, wins material, forks, pins, pushes a passed pawn …), why a mistake is one and what was better, and how the game stands. The words come from the position itself, so each move gets its own comment, and the crab's face follows the rating. Turn it off in Settings → Board.
-- The crab can say its comments out loud. Press the speaker button in its speech bubble. The natural voice is [Supertonic 2](https://huggingface.co/supertone-oss-archive/supertonic-2), an AI speech model that runs inside your browser. The first time, it downloads about 263 MB from Hugging Face, and this device's own voice speaks until the download finishes. After that it works offline. It makes speech about ten times faster than it is spoken, so the crab answers at once. Moves are read as words, without the move number ("queen B eight, check"). Pick the crab's voice in Settings → Crab voice, where you can hear a sample of each of the ten voices (Male 3 is the coach crab's), or in its speech bubble; a character pairs a voice with a pace (Hype streamer, Calm grandmaster, Old professor and more). The characters are original; they don't imitate real people. Settings also has the speed and the volume, this device's voice, and removing the download.
 
 - Moves, captures and castling are animated. The animation speed is a setting, and animation turns off if your system asks for reduced motion.
 - Sounds play for moves, captures, castling, checks, promotions, game end and illegal moves. They are generated in the browser, so no recordings are shipped. Choose a set with the speaker button under the board: Wooden board (the default), Tournament set (deeper), Marble, Club set (plastic), Soft, Electronic beeps, Off, or your own sound files (see [Custom sounds](#custom-sounds)). Settings → Sound lets you hear each sound before you choose.
@@ -228,7 +253,6 @@ Accounts are switched off until `js/firebase-config.js` has a Firebase project's
 
 - **Saved games** are kept in your browser's storage for the address you use: the website, or `http://127.0.0.1:8642` when you run it on your computer. Each address, browser and device has its own separate library. Use **Library → Export library** to back yours up or move it.
 - **Imports** go straight from your browser to the public chess.com and lichess APIs. Nothing else is sent anywhere.
-- **The crab's natural voice** downloads its model from Hugging Face once. The speech is made on your device, so the comments are never sent anywhere. If you choose this device's voice instead, some browsers send the text to their own online speech service. The page loads its fonts from Google Fonts and the chess.js library from cdnjs.
 - **The local server** listens only on `127.0.0.1` and only answers its own page, so other websites you visit can't use it to run your engines. It passes only a short list of UCI commands to an engine. It only runs engines that setup installed, that you added to `engines/` or `engines.json`, or that are on your PATH under a known name.
 
 ## Hosting it on a web server

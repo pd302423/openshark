@@ -11,7 +11,6 @@ export const DEF = {
   lines: 3,             // live engine lines (MultiPV)
   theme: 'green', pieces: 'cburnett', coords: true, anim: 'normal', arrows: true, hlLast: true, crab: true,
   sound: 'wood', volume: 0.7,
-  voice: 'off', voiceName: '*coach', voiceSpeed: 1, voiceVol: 1,   // the crab's voice: 'off', 'ai' or 'device' (voice.js)
   notation: 'san',      // 'san' or 'figurine'
   live: false,          // live engine lines on
   watchOn: false, watchSite: 'chess.com', watchUser: '', watchAnalyse: true,   // add new games automatically (watch.js)
@@ -20,6 +19,7 @@ export const DEF = {
   welcomed: false,      // has seen the welcome and sign-in page (signin.html)
   syncOn: false,        // signed in for sync on this device (sync.js)     // set once the app has tried to turn the watcher on by itself (watch.js auto)
   tab: 'report',
+  botElo: 0, botSide: 'r', coachCheck: true,   // the Coach view's training bots (trainer.js)
   timing: {},           // measured seconds per position: { 'engineId|preset': [sum, count] }
 };
 export const S = (() => {

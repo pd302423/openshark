@@ -338,7 +338,8 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 
 @media(max-width:999px){.panel{max-height:none}.tabc{overflow:visible}}
 @media(max-width:560px){
-  .top{gap:6px 8px;padding:8px 10px}.brand span:last-child{display:none}.tnav a{padding:8px 7px}.hide-sm{display:none}.show-sm{display:inline}
+  .top{gap:6px 8px;padding:8px 10px 4px;flex-wrap:wrap}.brand span:last-child{display:none}
+  .tnav{order:5;flex:1 0 100%;justify-content:space-between;gap:0}.tnav a{flex:1 1 auto;text-align:center;padding:8px 4px}.hide-sm{display:none}.show-sm{display:inline}
   .logo{width:32px;height:32px}
   #bImport{padding:0 10px}
   .view{padding:12px 10px 32px}
@@ -396,18 +397,6 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 .mt .n{font-variant-numeric:tabular-nums;font-weight:800}
 #mvList .gal{margin-top:4px}
 
-/* the crab's voice */
-.vrow{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:4px;min-height:0}
-.vst{flex:1;font-size:12px;color:#6b635b}
-.vbtn{width:26px;height:26px;min-height:0;padding:0;border-radius:50%;background:transparent;color:#6b635b;display:grid;place-items:center;flex:0 0 auto}
-.vbtn:hover{background:rgba(0,0,0,.08);color:#26211d}
-.vbtn[aria-pressed=true]{color:var(--acc)}
-.vbtn svg{width:17px;height:17px;fill:currentColor}.vbtn .w{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.crab.talk .cr{animation:crTalk .3s steps(1) infinite}
-.crab.talk .arm{animation:crArm .6s steps(1) infinite}
-@keyframes crTalk{50%{transform:translateY(-.35px)}}
-@media (prefers-reduced-motion:reduce){.crab.talk .cr,.crab.talk .arm{animation:none}}
-
 /* games by day: library headings, and the day card in Stats */
 .lday{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:16px 14px 6px;border-top:1px solid var(--line)}
 .lh+.lday{border-top:0}
@@ -433,7 +422,6 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 .dwdl .z,.dn.z b{color:var(--mu);opacity:.75}
 #mvTot{margin-bottom:12px}
 .acct{display:flex;align-items:center;gap:12px;margin:6px 0}.acct img{width:36px;height:36px;border-radius:50%}.acct>div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.vpick{min-height:26px;height:26px;padding:0 6px;font-size:12px;max-width:170px;background:transparent;border:1px solid rgba(0,0,0,.18);border-radius:6px;color:#4a433c}
 
 /* library: one game per row, with its final position */
 .gr{display:grid;grid-template-columns:120px 64px minmax(0,1fr) 112px 86px 52px 30px;grid-template-areas:"th tc pp sc rv tm dx" "th tc mt mt mt mt mt";column-gap:14px;row-gap:6px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
@@ -521,7 +509,7 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 /* very narrow phones: the top bar keeps every item on one line */
 .xs-only{display:none}
 @media(max-width:430px){
-  .top{gap:4px}.tnav a{padding:8px 6px;font-size:14px}.tnav .cnt{display:none}
+  .top{gap:4px}.tnav a{padding:8px 2px;font-size:14.5px}.tnav .cnt{display:none}
   #bImport{padding:0;width:40px}#bImport .show-sm{display:none}#bImport .xs-only{display:block;width:22px;height:22px}
   .top .icon,.top #bInstall{width:38px;padding:0}.tava{width:36px}
 }
@@ -561,15 +549,48 @@ kbd{display:inline-block;min-width:26px;padding:3px 7px;border-radius:6px;backgr
 .pbar .pgr{font-size:13px;font-weight:700;color:var(--mu);white-space:nowrap}
 .rp-gr{margin-top:6px;font-size:13px;color:var(--ink)}.rp-gr b{font-size:16px}
 @media(max-width:430px){.pbar .pgr{display:none}}
-/* your own voice, in Settings */
-.myv{margin-top:10px;padding:12px;border-radius:var(--r);background:var(--p2)}
-.myv .bt{display:flex;gap:8px;flex-wrap:wrap}
-.myv-q{margin:8px 0;padding:10px 12px;border-left:3px solid var(--acc);background:var(--p3);border-radius:6px;font-size:15px;line-height:1.5}
-.myv code{font-size:12px;background:var(--p3);padding:1px 5px;border-radius:4px}
-/* the crab's voices, with samples, in Settings */
-.vsamp{margin:6px 0 10px}.vsamp .mu{margin:0 0 6px}
-.vchips{display:flex;flex-wrap:wrap;gap:6px}
-.vchip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px 6px 8px;border-radius:999px;background:var(--p3);color:var(--ink);font-size:14px;font-weight:600;border:2px solid transparent}
-.vchip svg{width:16px;height:16px;fill:currentColor;opacity:.8}
-.vchip[aria-pressed=true]{border-color:var(--acc);background:rgba(129,182,76,.16)}
-.vchip:hover{background:var(--p4,#4a4744)}
+
+/* Tactics and Coach: a board without the evaluation bar, and the panel beside it */
+.bwrap.one{grid-template-columns:minmax(0,1fr)}
+.tx .bcol{padding-top:6px}
+.tx-p{padding:0}
+.tx-h{padding:14px 16px 10px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+.tx-hd{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tx-hd h2{margin:0;font-size:22px}.tx-hd p{margin:2px 0 0}
+.tx-rt{display:grid;justify-items:end;line-height:1.1}.tx-rt b{font-size:28px;font-variant-numeric:tabular-nums}
+.tx-rt span{font-size:12px;color:var(--mu)}.tx-rt i{font-style:normal;font-weight:800}.tx-rt .up{color:var(--acc2)}.tx-rt .dn{color:#ff8a7a}
+.tx-st{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mu)}.tx-st b{color:var(--ink);font-variant-numeric:tabular-nums}
+.tx-hist{display:flex;gap:4px;flex-wrap:wrap}.tx-hist i{width:10px;height:10px;border-radius:50%;background:#dc3c3d}.tx-hist i.ok{background:var(--acc)}.tx-hist i.half{background:#e6b422}
+.tx-f{grid-template-columns:auto 1fr;align-items:center;gap:10px}
+.tx-b{padding:12px 14px 16px;overflow:auto}
+.tx-k{display:inline-block;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--acc2)}
+.tx-turn{display:flex;align-items:center;gap:8px;margin:4px 0 0;font-size:17px;font-weight:700}
+.tx-turn i{width:14px;height:14px;border-radius:3px;background:#f1eee8;box-shadow:0 0 0 1px rgba(0,0,0,.4)}.tx-turn i.b{background:#2b2926;box-shadow:0 0 0 1px #6b655e}
+.tx-src{margin:10px 2px 0}
+/* Coach */
+.co-grid{display:grid;gap:14px}
+@media(min-width:1000px){.co-grid{grid-template-columns:1fr 1fr}.co-bots{grid-column:1/-1}}
+.co-grid h3{margin:0 0 8px}.co-grid h4{margin:14px 0 6px;font-size:15px}
+.co-traits{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.co-traits .chip{margin:0;font-size:13px;padding:3px 11px;background:rgba(129,182,76,.18);color:#cfe8b4}
+.co-why{margin:0;padding-left:18px;display:grid;gap:6px}.co-why li{line-height:1.45}
+.co-leaks{margin:6px 0 10px;padding-left:20px;display:grid;gap:10px}.co-leaks .bt{margin-top:6px}
+.co-tr{font-size:12px;font-weight:700;color:var(--mu);margin-left:4px}.co-tr.up{color:var(--acc2)}.co-tr.dn{color:#ff8a7a}
+.co-ph{display:grid;grid-template-columns:96px 1fr 34px;align-items:center;gap:10px;margin:6px 0}.co-ph b{text-align:right;font-variant-numeric:tabular-nums}
+.co-bar{height:10px;border-radius:6px;background:var(--p3);overflow:hidden}.co-bar i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.co-op{width:100%;border-collapse:collapse;font-size:14px}.co-op th{color:var(--mu);font-weight:600;text-align:left;padding:4px 6px;font-size:13px}
+.co-op td{padding:6px;border-top:1px solid var(--line)}.co-op td.good{color:var(--acc2)}.co-op td.bad{color:#ff8a7a}.co-op th.num{text-align:right}
+.co-set{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin-bottom:12px}
+.co-ck{display:flex;align-items:center;gap:8px;color:var(--ink);min-height:40px}.co-ck input{width:18px;height:18px;accent-color:var(--acc)}
+.co-bl{display:grid;gap:10px}@media(min-width:760px){.co-bl{grid-template-columns:1fr 1fr}}
+.co-b{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;background:var(--p2);border-radius:var(--r);padding:12px}
+.co-b p{margin:3px 0 0}
+.co-av{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:#4d6b2f;color:#e6f5d3;font-weight:800;font-size:20px}
+.co-av.sm{width:26px;height:26px;font-size:13px;border-radius:6px}.co-av.you{background:#3b5f8c;color:#dbe9fb}
+#coPlay .co-bar{height:auto;background:none;border-radius:0;overflow:visible;display:flex;align-items:center;min-height:40px}
+.co-who{display:flex;align-items:center;gap:8px;font-weight:700}
+.co-mv{padding:0 14px 16px}.co-ml{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14px}
+.co-m{display:inline-flex;align-items:center;gap:4px}.co-m.me{font-weight:700}.co-m .bg{width:16px;height:16px;font-size:9px}
+.co-alert{margin:0 0 12px;border-left:3px solid #e6b422}
+@media(max-width:560px){.co-b{grid-template-columns:36px 1fr}.co-b>button{grid-column:1/-1}.co-av{width:36px;height:36px;font-size:17px}}
+/* on phones the puzzle itself comes first, right under the board; the rating and filter follow */
+@media(max-width:999px){.tx .tx-p,#coPlay .tx-p{display:flex;flex-direction:column}.tx .tx-b,#coBody{order:-1}.tx .tx-h,#coHead{border-bottom:0;border-top:1px solid var(--line)}}

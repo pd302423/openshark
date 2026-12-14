@@ -11,5 +11,3 @@ firebase-debug.log
 firebase/firebase-debug.log
 firebase/.firebase/
 .impeccable/
-voice/__pycache__/
-voice/*.wav

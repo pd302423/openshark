@@ -4,26 +4,28 @@ import { S, setS } from './settings.js';
 import { review } from './review.js';
 import { library } from './library.js';
 import { stats } from './stats.js';
+import { tactics } from './tactics.js';
+import { trainer } from './trainer.js';
 import { importer } from './import.js';
 import { watch } from './watch.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
-import { voice, voiceOptions, MODEL_MB, localStatus, sendRecording, forgetRecording, SPEAKERS, CHARACTERS, sampleUrl } from './voice.js';
 import { sync, COARSE } from './sync.js';
 import { account } from './account.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
 import { GL } from './chessx.js';
 
-const VIEWS = ['review', 'library', 'stats', 'account'];
+const VIEWS = ['review', 'library', 'stats', 'tactics', 'coach', 'account'];
 function route() {
-  const v = (location.hash.slice(1) || 'review').split('/')[0], view = VIEWS.includes(v) ? v : 'review';
+  const [v, sub] = (location.hash.slice(1) || 'review').split('/'), view = VIEWS.includes(v) ? v : 'review';
   for (const n of VIEWS) $('#v' + n[0].toUpperCase() + n.slice(1)).hidden = n !== view;
   for (const a of $$('.tnav a, .snav a, #sAcct')) a.toggleAttribute('aria-current', a.dataset.v === view);
-  if (view !== 'review') voice.stop();
   if (view === 'library') library.show();
   else if (view === 'stats') stats.show();
   else if (view === 'account') account.show();
+  else if (view === 'tactics') tactics.show(sub);
+  else if (view === 'coach') trainer.show();
   else review.show();
 }
 async function open(o) {
@@ -68,15 +70,6 @@ async function openSettings(at) {
     '<p class="mu sm">Listen:</p><div class="fr">' + KINDS.map(k => '<button type="button" class="sm" data-test="' + k + '">' + KIND_NAMES[k] + '</button>').join('') + '</div>' +
     '<div id="setCustom"' + (S.sound === 'custom' ? '' : ' hidden') + '><p class="mu sm">Choose a sound file for each event. They stay in this browser. You can also put files named move.mp3, capture.mp3, castle.mp3, check.mp3, promote.mp3, end.mp3 and illegal.mp3 in the app’s <code>sounds/custom</code> folder.</p><div class="cs">' +
     KINDS.map(k => '<label class="btn sm">' + k + '<input type="file" accept="audio/*" data-snd="' + k + '" hidden></label>').join('') + '<button type="button" class="sm" id="setSndClr">Forget my files</button></div></div></section>' +
-    '<section id="setVoiceS"><h3>Crab voice</h3><p class="mu sm">The coach crab can say its comments out loud. The natural voice is an AI speech model (Supertonic) that runs in this browser: it downloads about ' + MODEL_MB + ' MB from Hugging Face the first time, then works offline, and nothing you do is sent anywhere. It makes speech about ten times faster than it is spoken, so the crab answers at once. This device’s voice needs no download, but how it sounds depends on your system.</p>' +
-    '<div class="fr2"><label>Voice' + sel('setVoice', [['off', 'Off'], ['ai', 'Natural AI voice'], ['mine', 'My own voice (this computer)'], ['device', 'This device’s voice']], S.voice) + '</label><label>Speaker' + '<select id="setVoiceName">' + voiceOptions(S.voiceName) + '</select>' + '</label></div>' +
-    '<div class="vsamp" id="setVoiceSamp"><p class="mu sm">Tap a voice to hear it and use it:</p><div class="vchips">' + SPEAKERS.map(([id, n]) => '<button type="button" class="vchip" data-v="' + id + '" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>' + n + '</button>').join('') + '</div></div>' +
-    '<div class="fr2"><label>Speed' + sel('setVoiceSpeed', [['0.9', 'Slower'], ['1', 'Normal'], ['1.1', 'Faster'], ['1.25', 'Fastest']], String(S.voiceSpeed)) + '</label><label>Volume<input type="range" id="setVoiceVol" min="0" max="1" step="0.05" value="' + S.voiceVol + '"></label></div>' +
-    '<p class="mu sm"><span id="setVoiceSt"></span> <button type="button" class="lnk sm" id="setVoiceTest">Hear it</button> <button type="button" class="lnk sm" id="setVoiceDel">Remove the downloaded voice</button></p>' +
-    '<div id="myVoice" class="myv" hidden><p class="sm" id="myVoiceSt"></p>' +
-    '<div class="bt"><button type="button" class="sm pri" id="myVoiceRec">Record my voice</button><button type="button" class="sm" id="myVoiceDel" hidden>Delete my recording</button></div>' +
-    '<div id="myVoicePanel" hidden><p class="sm">Read this out loud in your normal voice, in a quiet room, then press Stop:</p><blockquote class="myv-q" id="myVoiceText"></blockquote>' +
-    '<p class="sm"><span id="myVoiceTime" class="mu"></span></p><div class="bt"><button type="button" class="sm pri" id="myVoiceStop">Stop</button><button type="button" class="sm" id="myVoiceCancel">Cancel</button></div></div></div></section>' +
     appSection();
   const B = $('#setBody');
   if ($('#setInstall')) $('#setInstall').onclick = () => { $('#dSettings').close(); install(); };
@@ -102,7 +95,6 @@ async function openSettings(at) {
   $('#setMe').onchange = e => setS('me', e.target.value.split(',').map(s => s.trim()).filter(Boolean));
   watchControls();
   acctControls();
-  voiceControls();
   d.showModal();
   if (at === 'sound') $('#setSound').scrollIntoView({ block: 'start' });
 }
@@ -146,89 +138,6 @@ function acctControls() {
   box.innerHTML = '<div class="acct">' + (u.photo ? '<img src="' + esc(u.photo) + '" alt="" referrerpolicy="no-referrer">' : '') + '<div><b>' + esc(u.name || 'Signed in') + '</b><br><span class="mu sm">' + esc(u.email) + '</span></div>' +
     '<button type="button" class="sm" id="setSignOut">Sign out</button></div><p class="mu sm" id="setSyncSt">' + esc(line) + '</p>';
   $('#setSignOut').onclick = async () => { if (!confirm('Sign out on this device? Its library stays here, but it stops syncing.')) return; await sync.signOut(); toast('Signed out. This device keeps its games but no longer syncs.'); acctControls(); };
-}
-
-/* ---------- the crab's voice ---------- */
-const SAMPLE = 'Hi! I’m your coach crab. 1. e4 grabs central space, and 2. Nf3 develops the knight toward the center.';
-async function voiceStatus() {
-  const el = $('#setVoiceSt'); if (!el) return;
-  const st = voice.status(), p = voice.progress;
-  el.textContent = S.voice === 'off' ? 'Off.' : S.voice === 'device' ? 'Using this device’s voice.'
-    : st === 'error' ? 'The voice could not load: ' + voice.error
-    : st === 'loading' ? 'Downloading the voice' + (p != null ? ': ' + Math.round(p * 100) + '%' : '…')
-    : st === 'ready' ? 'Ready.' : (await voice.downloaded()) ? 'Downloaded; it starts when the crab first speaks.' : 'Not downloaded yet.';
-  $('#setVoiceDel').hidden = !(await voice.downloaded()) && st !== 'ready';
-  $('#setVoiceName').disabled = S.voice !== 'ai';
-  $('#setVoiceSamp').hidden = S.voice !== 'ai';
-  chipsOn();
-  myVoiceStatus();
-}
-/* your own voice: the program on this computer (voice/server.py) clones it from a short recording */
-const READ = 'Hi, I’m your chess coach. Let’s look at this game together. That knight move was strong, but the pawn on E 5 was left without a defender. Next time, check what your opponent is threatening before you move. Nice work, keep going!';
-const START_CMD = 'voice/start.sh';
-async function myVoiceStatus() {
-  const box = $('#myVoice'); if (!box) return;
-  box.hidden = S.voice !== 'mine'; if (box.hidden) return;
-  const el = $('#myVoiceSt'), s = await localStatus(true), rec = $('#myVoiceRec'), del = $('#myVoiceDel');
-  rec.hidden = del.hidden = true;
-  if (!s) { el.innerHTML = 'The voice program isn’t running on this computer, so the AI voice speaks instead. Start it from the OpenShark folder with <code>' + START_CMD + '</code>, then open Settings again.'; return; }
-  if (s.error) { el.textContent = 'The voice program could not load its model: ' + s.error; return; }
-  if (s.loading) { el.textContent = 'The voice program is loading its model…'; setTimeout(myVoiceStatus, 3000); return; }
-  rec.hidden = false; del.hidden = !s.recorded;
-  rec.textContent = s.recorded ? 'Record again' : 'Record my voice';
-  el.textContent = s.recorded ? 'Your voice is ready (made on ' + s.device + '). Your recording stays on this computer.' : 'Record about 15 seconds of your voice. It stays on this computer; the voice program makes the crab’s lines from it.';
-}
-let recStop = null;
-async function recordVoice() {
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
-  catch (e) { toast('OpenShark can’t use the microphone: ' + (e.message || e.name)); return; }
-  $('#myVoiceText').textContent = READ; $('#myVoicePanel').hidden = false; $('#myVoiceRec').hidden = true;
-  const mr = new MediaRecorder(stream), chunks = [], t0 = Date.now();
-  mr.ondataavailable = e => chunks.push(e.data);
-  const tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); $('#myVoiceTime').textContent = 'Recording… ' + s + ' s' + (s < 8 ? '' : s > 30 ? ' (that’s plenty)' : ''); if (s >= 40) recStop(true); }, 250);
-  const done = new Promise(r => { mr.onstop = r; });
-  recStop = keep => { recStop = null; clearInterval(tick); mr.keep = keep; if (mr.state !== 'inactive') mr.stop(); stream.getTracks().forEach(t => t.stop()); };
-  mr.start(250);
-  await done;
-  $('#myVoicePanel').hidden = true;
-  if (!mr.keep) { myVoiceStatus(); return; }
-  if (Date.now() - t0 < 6000) { toast('That was too short. Read the whole passage.'); myVoiceStatus(); return; }
-  $('#myVoiceSt').textContent = 'Learning your voice…';
-  try {
-    const c = new (window.AudioContext || window.webkitAudioContext)(), buf = await c.decodeAudioData(await new Blob(chunks).arrayBuffer()); c.close();
-    await sendRecording(buf, READ);
-    await myVoiceStatus(); unlock(); voice.say(SAMPLE);
-  } catch (e) { toast('Your recording could not be used: ' + e.message); myVoiceStatus(); }
-}
-// the speaker in use (a character's speaker, or a plain one), marked in the sample list
-const speakerOf = n => (CHARACTERS[n] ? CHARACTERS[n][1] : n);
-function chipsOn() { for (const b of document.querySelectorAll('.vchip')) b.setAttribute('aria-pressed', String(b.dataset.v === speakerOf(S.voiceName))); }
-let sampleAudio = null;
-function playSample(v) {
-  voice.stop();
-  if (sampleAudio) sampleAudio.pause();
-  sampleAudio = new Audio(sampleUrl(v)); sampleAudio.volume = S.voiceVol ?? 1; sampleAudio.play().catch(() => {});
-}
-function voiceControls() {
-  const test = () => { unlock(); voice.say(SAMPLE); };
-  $('#setVoice').onchange = e => { setS('voice', e.target.value); if (S.voice === 'ai') voice.warm(); if (S.voice !== 'off') test(); voiceStatus(); };
-  $('#setVoiceName').onchange = e => { setS('voiceName', e.target.value); chipsOn(); playSample(speakerOf(e.target.value)); };
-  for (const b of document.querySelectorAll('.vchip')) b.onclick = () => {
-    // a plain voice; a character that uses this speaker keeps its own pace
-    if (speakerOf(S.voiceName) !== b.dataset.v) setS('voiceName', b.dataset.v);
-    $('#setVoiceName').value = S.voiceName; chipsOn(); playSample(b.dataset.v);
-    if (S.voice === 'ai') voice.warm();
-  };
-  $('#setVoiceSpeed').onchange = e => { setS('voiceSpeed', +e.target.value); test(); };
-  $('#setVoiceVol').oninput = e => { setS('voiceVol', +e.target.value); voice.setVolume(+e.target.value); };
-  $('#setVoiceTest').onclick = () => { if (S.voice === 'off') { setS('voice', 'ai'); $('#setVoice').value = 'ai'; voice.warm(); } test(); voiceStatus(); };
-  $('#myVoiceRec').onclick = recordVoice;
-  $('#myVoiceStop').onclick = () => recStop && recStop(true);
-  $('#myVoiceCancel').onclick = () => recStop && recStop(false);
-  $('#myVoiceDel').onclick = async () => { try { await forgetRecording(); toast('Your recording was deleted from this computer.'); } catch (e) { toast('The voice program didn’t answer.'); } myVoiceStatus(); };
-  $('#setVoiceDel').onclick = async () => { await voice.forget(); $('#setVoice').value = S.voice; toast('The downloaded voice was removed from this browser.'); voiceStatus(); };
-  voiceStatus();
 }
 
 /* ---------- sounds ---------- */
@@ -296,7 +205,8 @@ async function boot() {
   if (/[?&]nowelcome/.test(location.search)) { setS('welcomed', true); history.replaceState(null, '', location.pathname + location.hash); }
   if (sync.available && !S.syncOn && !S.welcomed) { location.replace('signin.html' + location.hash); return; }
   if (typeof Chess === 'undefined') { $('#bootErr').hidden = false; return; }
-  review.init(); library.init(open); stats.init({ games: () => library.games, open }); importer.init(open);
+  review.init(); library.init(open); stats.init({ games: () => library.games, open });
+  tactics.init({ games: () => library.games, open }); trainer.init({ games: () => library.games }); importer.init(open);
   $('#bImport').onclick = $('#sImport').onclick = () => importer.open();
   $('#bSettings').onclick = $('#sSettings').onclick = () => openSettings();
   account.init(() => library.games);
@@ -304,8 +214,6 @@ async function boot() {
   initInstall();
   bus.on('watch', watchStatus);
   bus.on('sync', () => { if ($('#dSettings').open) acctControls(); });
-  bus.on('voice', e => { if (e.state) voiceStatus(); });
-  $('#dSettings').addEventListener('close', () => { if (location.hash.slice(1).split('/')[0] !== 'review' && location.hash) voice.stop(); });
   $('#setX').onclick = () => $('#dSettings').close();
   for (const dlg of $$('dialog')) dlg.addEventListener('click', e => { if (e.target === dlg && !(dlg.id === 'dImport' && $('#impGo').disabled)) dlg.close(); });
   document.addEventListener('pointerdown', unlock, { once: true });
@@ -321,8 +229,6 @@ async function boot() {
   $('#app').classList.add('ready');
   watch.init();
   sync.init();
-  // the crab's voice: load it soon after the app opens (if it is downloaded), so its first line comes at once
-  if (S.voice === 'ai') voice.downloaded().then(d => { if (d) setTimeout(() => voice.warm(), 2500); });
   if (!(await db.ok())) toast('This browser is blocking storage, so games will not be kept after you close the tab.', 6000);
 }
 boot();

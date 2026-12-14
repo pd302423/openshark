@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' ws://127.0.0.1:* ws://localhost:* http://127.0.0.1:8643 https://api.chess.com https://lichess.org https://huggingface.co https://*.huggingface.co https://*.hf.co https://*.googleapis.com; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' ws://127.0.0.1:* ws://localhost:* https://api.chess.com https://lichess.org https://*.googleapis.com; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1f1d1a">
 <title>OpenShark</title>
@@ -27,6 +27,8 @@
     <a href="#review" data-v="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 12h16M12 4v16" stroke="currentColor" stroke-width="2"/><path d="M4 4h8v8H4zM12 12h8v8h-8z" fill="currentColor" opacity=".45"/></svg><span>Review</span></a>
     <a href="#library" data-v="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4v16H5zM10 4h4v16h-4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 5.2l3.8-1 3.7 15.4-3.8 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Library</span><span class="cnt libN"></span></a>
     <a href="#library" class="sbat" id="sBatch" hidden></a>
+    <a href="#tactics" data-v="tactics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h4a2 2 0 1 1 3 0h3v5a2 2 0 1 0 0 3v6h-5a2 2 0 1 0-3 0H5v-5a2 2 0 1 1 0-3V3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Tactics</span></a>
+    <a href="#coach" data-v="coach"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Coach</span></a>
     <a href="#stats" data-v="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Stats</span></a>
   </nav>
   <button type="button" class="pri simp" id="sImport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Import games</span></button>
@@ -40,6 +42,8 @@
   <nav class="tnav" aria-label="Views">
     <a href="#review" data-v="review">Review</a>
     <a href="#library" data-v="library">Library <span class="cnt libN" id="libN"></span></a>
+    <a href="#tactics" data-v="tactics">Tactics</a>
+    <a href="#coach" data-v="coach">Coach</a>
     <a href="#stats" data-v="stats">Stats</a>
   </nav>
   <div class="grow"></div>
@@ -106,6 +110,25 @@
   <div class="vh"><h1>Stats</h1><div class="grow"></div><div class="stf" id="stF"></div></div>
   <div id="statsBody"></div>
 </main>
+<main id="vTactics" class="view rv tx" hidden aria-label="Tactics">
+  <section class="bcol" aria-label="Puzzle board">
+    <div class="bwrap one"><div id="txBoard" role="application" aria-label="Puzzle board. Drag a piece, or click it and then a square, to play your move."></div></div>
+  </section>
+  <section class="panel tx-p" aria-label="Puzzle"><div id="txHead" class="tx-h"></div><div id="txBody" class="tx-b"></div></section>
+</main>
+
+<main id="vCoach" class="view co" hidden aria-label="Coach">
+  <div id="coReport"></div>
+  <div id="coPlay" class="rv" hidden>
+    <section class="bcol" aria-label="Training board">
+      <div class="co-bar" id="coTop"></div>
+      <div class="bwrap one"><div id="coBoard" role="application" aria-label="Training board. Drag a piece, or click it and then a square, to play your move."></div></div>
+      <div class="co-bar" id="coBot"></div>
+    </section>
+    <section class="panel tx-p" aria-label="Training game"><div id="coHead" class="tx-h"></div><div id="coBody" class="tx-b"></div><div id="coMoves" class="co-mv" aria-label="Moves"></div></section>
+  </div>
+</main>
+
 <main id="vAccount" class="view acc" hidden aria-label="Account"><div id="accBody"></div></main>
 </div>
 
