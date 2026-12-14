@@ -3,6 +3,8 @@
 //    downloaded once (about 92 MB) and then works offline.
 //  - 'device': the voices of the browser and operating system (speechSynthesis). Instant, but the
 //    quality depends on the device, and some browsers send the text to an online service.
+//  - 'mine': your own voice, cloned from a short recording by a program on this computer (voice/server.py,
+//    Qwen3-TTS on the graphics card). When that program is not running, the AI voice speaks instead.
 // A line is split into sentences: the first plays while the next ones are made, back to back.
 import { bus } from './util.js';
 import { S, setS } from './settings.js';
@@ -33,8 +35,44 @@ export function voiceOptions(cur) {
     SPK.map(([g, l]) => '<optgroup label="' + g + '">' + l.map(([id, n, gr]) => o(id, n + ' · ' + gr)).join('') + '</optgroup>').join('');
 }
 // the speaker and pace to use: a character's, or a plain speaker at the chosen speed
-const pick = () => { const c = CHARACTERS[S.voiceName]; return c ? { v: c[1], s: +(c[2] * (S.voiceSpeed || 1)).toFixed(2) } : { v: VOICES[S.voiceName] ? S.voiceName : 'af_heart', s: S.voiceSpeed || 1 }; };
+const pick = () => { if (mineOK()) return { v: 'mine', s: 1 }; const c = CHARACTERS[S.voiceName]; return c ? { v: c[1], s: +(c[2] * (S.voiceSpeed || 1)).toFixed(2) } : { v: VOICES[S.voiceName] ? S.voiceName : 'af_heart', s: S.voiceSpeed || 1 }; };
 export const MODEL_MB = 92;
+
+/* ---------- your own voice: the program on this computer ---------- */
+export const LOCAL = 'http://127.0.0.1:8643';
+let local = null, localAt = 0;
+const PAGE = Math.random().toString(36).slice(2);   // this open page: its line numbers are its own
+// what the voice program says about itself (null: not running). Asked again at most every few seconds.
+export async function localStatus(force) {
+  if (!force && Date.now() - localAt < 5000) return local;
+  localAt = Date.now();
+  try { const r = await fetch(LOCAL + '/status', { cache: 'no-store' }); local = r.ok ? await r.json() : null; } catch (e) { local = null; }
+  return local;
+}
+const mineOK = () => S.voice === 'mine' && !!(local && local.recorded);
+async function fetchLocal(text, play, g) {
+  const r = await fetch(LOCAL + '/say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, play, gen: g, page: PAGE }) });
+  if (r.status === 410) throw new Error('skipped');
+  if (!r.ok) { local = null; localAt = 0; throw new Error((await r.json().catch(() => ({}))).error || 'The voice program did not answer'); }
+  return audio().decodeAudioData(await r.arrayBuffer());
+}
+// every piece is asked for at once: the program makes waiting pieces together, which is much faster
+const localJob = (text, play) => fetchLocal(text, play, gen);
+const promoteLocal = () => {};
+// Your recording, sent to the program as 16-bit WAV together with the words you read.
+export async function sendRecording(buf, text) {
+  const ch = buf.numberOfChannels, n = buf.length, pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) { let v = 0; for (let c = 0; c < ch; c++) v += buf.getChannelData(c)[i]; pcm[i] = Math.max(-1, Math.min(1, v / ch)) * 32767; }
+  const h = new DataView(new ArrayBuffer(44)), w = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); h.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+  h.setUint32(24, buf.sampleRate, true); h.setUint32(28, buf.sampleRate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, n * 2, true);
+  const r = await fetch(LOCAL + '/voice', { method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-Text': encodeURIComponent(text) }, body: new Blob([h.buffer, pcm.buffer]) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'The voice program did not take the recording');
+  for (const k of [...made.keys()]) if (/\|mine\|/.test(k)) made.delete(k);
+  localAt = 0; await localStatus(true); return j;
+}
+export async function forgetRecording() { await fetch(LOCAL + '/forget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); for (const k of [...made.keys()]) if (/\|mine\|/.test(k)) made.delete(k); localAt = 0; return localStatus(true); }
 
 let worker = null, ready = false, failed = '', prog = null, ctx = null, gain = null;
 let gen = 0, srcs = [], nextId = 1, talking = false, endT = null, active = 0;
@@ -104,7 +142,15 @@ function make(text, play) {
   const P = pick(), key = text + '|' + P.v + '|' + P.s;
   if (made.has(key)) {
     const p = made.get(key); made.delete(key); made.set(key, p);
-    if (play && ahead.has(key)) { worker.postMessage({ type: 'promote', id: ahead.get(key), gen }); ahead.delete(key); }
+    if (play && P.v === 'mine') promoteLocal(text);
+    if (play && ahead.has(key) && worker) { worker.postMessage({ type: 'promote', id: ahead.get(key), gen }); ahead.delete(key); }
+    return p;
+  }
+  if (P.v === 'mine') {
+    const p = localJob(text, play);
+    p.catch(() => made.delete(key));
+    made.set(key, p);
+    while (made.size > MADE_MAX) made.delete(made.keys().next().value);
     return p;
   }
   const id = nextId++; if (!play) ahead.set(key, id);
@@ -121,19 +167,20 @@ function setTalking(on) { if (!on) active = 0; if (talking !== on) { talking = o
 
 /* ---------- speaking ---------- */
 export const voice = {
-  get on() { return S.voice === 'ai' || S.voice === 'device'; },
+  get on() { return S.voice === 'ai' || S.voice === 'device' || S.voice === 'mine'; },
   // 'off' | 'loading' (with progress 0..1 or null) | 'ready' | 'error'
-  status() { return S.voice !== 'ai' ? S.voice : failed ? 'error' : ready ? 'ready' : worker ? 'loading' : 'idle'; },
+  status() { return S.voice === 'mine' && mineOK() ? 'ready' : S.voice !== 'ai' && S.voice !== 'mine' ? S.voice : failed ? 'error' : ready ? 'ready' : worker ? 'loading' : 'idle'; },
   get progress() { return prog; },
   get error() { return failed; },
   get talking() { return talking; },
   // a line is being made or spoken
   get active() { return active === gen && gen > 0; },
   // Start downloading or loading the AI voice without saying anything.
-  warm() { if (S.voice === 'ai') { failed = ''; getWorker(); } },
+  warm() { if (S.voice === 'mine') localStatus(true).then(s => { if (!(s && s.recorded)) { failed = ''; getWorker(); } }); else if (S.voice === 'ai') { failed = ''; getWorker(); } },
   stop() {
     gen++;
     if (worker) worker.postMessage({ type: 'cancel', gen });
+    if (S.voice === 'mine' && local) fetch(LOCAL + '/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gen, page: PAGE }) }).catch(() => {});
     for (const s of srcs) { try { s.stop(); } catch (e) { /* already stopped */ } }
     srcs = []; clearTimeout(endT);
     if (window.speechSynthesis) speechSynthesis.cancel();
@@ -143,14 +190,17 @@ export const voice = {
     this.stop();
     if (!this.on || !text) return;
     const words = speakable(text), my0 = gen; active = gen;
+    // your own voice, when its program is running and has your recording; otherwise the AI voice
+    if (S.voice === 'mine') { await localStatus(); if (my0 !== gen) return; }
+    const kokoro = S.voice === 'ai' || (S.voice === 'mine' && !mineOK());
     // the AI voice takes a moment to start: wait for it rather than switch to this device's (robotic) voice.
     // Only while the model is still downloading for the first time, or if it cannot run, does the device voice speak.
-    if (S.voice === 'ai' && !ready) {
+    if (kokoro && !ready) {
       getWorker();
       for (let i = 0; i < 300 && !ready && !failed && (prog == null || i < 40); i++) await new Promise(r => setTimeout(r, 100));
       if (my0 !== gen) return;
     }
-    if (S.voice === 'device' || !ready) {
+    if (S.voice === 'device' || (kokoro && !ready)) {
       if (!window.speechSynthesis) return;
       const u = new SpeechSynthesisUtterance(words), en = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
       u.voice = en.find(v => v.localService && /natural|neural|premium|enhanced/i.test(v.name)) || en.find(v => v.localService) || en[0] || null;
@@ -182,7 +232,7 @@ export const voice = {
   },
   // Make a line ahead of time (the next move's), so it plays at once when you get there.
   prefetch(text) {
-    if (S.voice !== 'ai' || !ready || !text) return;
+    if (!text || !(mineOK() || ((S.voice === 'ai' || S.voice === 'mine') && ready))) return;
     // the whole line, in short pieces: what you will hear next is made while you read this one
     for (const s of sentences(speakable(text))) make(s, false).catch(() => {});
   },

@@ -9,7 +9,7 @@ import { watch } from './watch.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
-import { voice, voiceOptions, MODEL_MB } from './voice.js';
+import { voice, voiceOptions, MODEL_MB, localStatus, sendRecording, forgetRecording } from './voice.js';
 import { sync, COARSE } from './sync.js';
 import { account } from './account.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
@@ -69,9 +69,13 @@ async function openSettings(at) {
     '<div id="setCustom"' + (S.sound === 'custom' ? '' : ' hidden') + '><p class="mu sm">Choose a sound file for each event. They stay in this browser. You can also put files named move.mp3, capture.mp3, castle.mp3, check.mp3, promote.mp3, end.mp3 and illegal.mp3 in the app’s <code>sounds/custom</code> folder.</p><div class="cs">' +
     KINDS.map(k => '<label class="btn sm">' + k + '<input type="file" accept="audio/*" data-snd="' + k + '" hidden></label>').join('') + '<button type="button" class="sm" id="setSndClr">Forget my files</button></div></div></section>' +
     '<section id="setVoiceS"><h3>Crab voice</h3><p class="mu sm">The coach crab can say its comments out loud. The natural voice is an AI speech model (Kokoro) that runs in this browser: it downloads about ' + MODEL_MB + ' MB from Hugging Face the first time, then works offline, and nothing you do is sent anywhere. This device’s voice needs no download, but how it sounds depends on your system.</p>' +
-    '<div class="fr2"><label>Voice' + sel('setVoice', [['off', 'Off'], ['ai', 'Natural AI voice'], ['device', 'This device’s voice']], S.voice) + '</label><label>Speaker' + '<select id="setVoiceName">' + voiceOptions(S.voiceName) + '</select>' + '</label></div>' +
+    '<div class="fr2"><label>Voice' + sel('setVoice', [['off', 'Off'], ['ai', 'Natural AI voice'], ['mine', 'My own voice (this computer)'], ['device', 'This device’s voice']], S.voice) + '</label><label>Speaker' + '<select id="setVoiceName">' + voiceOptions(S.voiceName) + '</select>' + '</label></div>' +
     '<div class="fr2"><label>Speed' + sel('setVoiceSpeed', [['0.9', 'Slower'], ['1', 'Normal'], ['1.1', 'Faster'], ['1.25', 'Fastest']], String(S.voiceSpeed)) + '</label><label>Volume<input type="range" id="setVoiceVol" min="0" max="1" step="0.05" value="' + S.voiceVol + '"></label></div>' +
-    '<p class="mu sm"><span id="setVoiceSt"></span> <button type="button" class="lnk sm" id="setVoiceTest">Hear it</button> <button type="button" class="lnk sm" id="setVoiceDel">Remove the downloaded voice</button></p></section>' +
+    '<p class="mu sm"><span id="setVoiceSt"></span> <button type="button" class="lnk sm" id="setVoiceTest">Hear it</button> <button type="button" class="lnk sm" id="setVoiceDel">Remove the downloaded voice</button></p>' +
+    '<div id="myVoice" class="myv" hidden><p class="sm" id="myVoiceSt"></p>' +
+    '<div class="bt"><button type="button" class="sm pri" id="myVoiceRec">Record my voice</button><button type="button" class="sm" id="myVoiceDel" hidden>Delete my recording</button></div>' +
+    '<div id="myVoicePanel" hidden><p class="sm">Read this out loud in your normal voice, in a quiet room, then press Stop:</p><blockquote class="myv-q" id="myVoiceText"></blockquote>' +
+    '<p class="sm"><span id="myVoiceTime" class="mu"></span></p><div class="bt"><button type="button" class="sm pri" id="myVoiceStop">Stop</button><button type="button" class="sm" id="myVoiceCancel">Cancel</button></div></div></div></section>' +
     appSection();
   const B = $('#setBody');
   if ($('#setInstall')) $('#setInstall').onclick = () => { $('#dSettings').close(); install(); };
@@ -154,6 +158,45 @@ async function voiceStatus() {
     : st === 'ready' ? 'Ready.' : (await voice.downloaded()) ? 'Downloaded; it starts when the crab first speaks.' : 'Not downloaded yet.';
   $('#setVoiceDel').hidden = !(await voice.downloaded()) && st !== 'ready';
   $('#setVoiceName').disabled = S.voice !== 'ai';
+  myVoiceStatus();
+}
+/* your own voice: the program on this computer (voice/server.py) clones it from a short recording */
+const READ = 'Hi, I’m your chess coach. Let’s look at this game together. That knight move was strong, but the pawn on E 5 was left without a defender. Next time, check what your opponent is threatening before you move. Nice work, keep going!';
+const START_CMD = 'voice/start.sh';
+async function myVoiceStatus() {
+  const box = $('#myVoice'); if (!box) return;
+  box.hidden = S.voice !== 'mine'; if (box.hidden) return;
+  const el = $('#myVoiceSt'), s = await localStatus(true), rec = $('#myVoiceRec'), del = $('#myVoiceDel');
+  rec.hidden = del.hidden = true;
+  if (!s) { el.innerHTML = 'The voice program isn’t running on this computer, so the AI voice speaks instead. Start it from the OpenShark folder with <code>' + START_CMD + '</code>, then open Settings again.'; return; }
+  if (s.error) { el.textContent = 'The voice program could not load its model: ' + s.error; return; }
+  if (s.loading) { el.textContent = 'The voice program is loading its model…'; setTimeout(myVoiceStatus, 3000); return; }
+  rec.hidden = false; del.hidden = !s.recorded;
+  rec.textContent = s.recorded ? 'Record again' : 'Record my voice';
+  el.textContent = s.recorded ? 'Your voice is ready (made on ' + s.device + '). Your recording stays on this computer.' : 'Record about 15 seconds of your voice. It stays on this computer; the voice program makes the crab’s lines from it.';
+}
+let recStop = null;
+async function recordVoice() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
+  catch (e) { toast('OpenShark can’t use the microphone: ' + (e.message || e.name)); return; }
+  $('#myVoiceText').textContent = READ; $('#myVoicePanel').hidden = false; $('#myVoiceRec').hidden = true;
+  const mr = new MediaRecorder(stream), chunks = [], t0 = Date.now();
+  mr.ondataavailable = e => chunks.push(e.data);
+  const tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); $('#myVoiceTime').textContent = 'Recording… ' + s + ' s' + (s < 8 ? '' : s > 30 ? ' (that’s plenty)' : ''); if (s >= 40) recStop(true); }, 250);
+  const done = new Promise(r => { mr.onstop = r; });
+  recStop = keep => { recStop = null; clearInterval(tick); mr.keep = keep; if (mr.state !== 'inactive') mr.stop(); stream.getTracks().forEach(t => t.stop()); };
+  mr.start(250);
+  await done;
+  $('#myVoicePanel').hidden = true;
+  if (!mr.keep) { myVoiceStatus(); return; }
+  if (Date.now() - t0 < 6000) { toast('That was too short. Read the whole passage.'); myVoiceStatus(); return; }
+  $('#myVoiceSt').textContent = 'Learning your voice…';
+  try {
+    const c = new (window.AudioContext || window.webkitAudioContext)(), buf = await c.decodeAudioData(await new Blob(chunks).arrayBuffer()); c.close();
+    await sendRecording(buf, READ);
+    await myVoiceStatus(); unlock(); voice.say(SAMPLE);
+  } catch (e) { toast('Your recording could not be used: ' + e.message); myVoiceStatus(); }
 }
 function voiceControls() {
   const test = () => { unlock(); voice.say(SAMPLE); };
@@ -162,6 +205,10 @@ function voiceControls() {
   $('#setVoiceSpeed').onchange = e => { setS('voiceSpeed', +e.target.value); test(); };
   $('#setVoiceVol').oninput = e => { setS('voiceVol', +e.target.value); voice.setVolume(+e.target.value); };
   $('#setVoiceTest').onclick = () => { if (S.voice === 'off') { setS('voice', 'ai'); $('#setVoice').value = 'ai'; voice.warm(); } test(); voiceStatus(); };
+  $('#myVoiceRec').onclick = recordVoice;
+  $('#myVoiceStop').onclick = () => recStop && recStop(true);
+  $('#myVoiceCancel').onclick = () => recStop && recStop(false);
+  $('#myVoiceDel').onclick = async () => { try { await forgetRecording(); toast('Your recording was deleted from this computer.'); } catch (e) { toast('The voice program didn’t answer.'); } myVoiceStatus(); };
   $('#setVoiceDel').onclick = async () => { await voice.forget(); $('#setVoice').value = S.voice; toast('The downloaded voice was removed from this browser.'); voiceStatus(); };
   voiceStatus();
 }

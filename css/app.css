@@ -561,3 +561,8 @@ kbd{display:inline-block;min-width:26px;padding:3px 7px;border-radius:6px;backgr
 .pbar .pgr{font-size:13px;font-weight:700;color:var(--mu);white-space:nowrap}
 .rp-gr{margin-top:6px;font-size:13px;color:var(--ink)}.rp-gr b{font-size:16px}
 @media(max-width:430px){.pbar .pgr{display:none}}
+/* your own voice, in Settings */
+.myv{margin-top:10px;padding:12px;border-radius:var(--r);background:var(--p2)}
+.myv .bt{display:flex;gap:8px;flex-wrap:wrap}
+.myv-q{margin:8px 0;padding:10px 12px;border-left:3px solid var(--acc);background:var(--p3);border-radius:6px;font-size:15px;line-height:1.5}
+.myv code{font-size:12px;background:var(--p3);padding:1px 5px;border-radius:4px}

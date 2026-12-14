@@ -30,7 +30,7 @@ export const review = {
   init() {
     board = new Board($('#board'), { onMove, onIllegal: () => play('illegal') });
     // load the AI voice in the background, so the crab's first line does not wait for it
-    if (S.voice === 'ai') setTimeout(() => voice.warm(), 1500);
+    if (S.voice === 'ai' || S.voice === 'mine') setTimeout(() => voice.warm(), 1500);
     applyLook();
     $('#nFirst').onclick = () => go(0);
     $('#nPrev').onclick = back;
@@ -474,7 +474,7 @@ function coachClick(e) {
   else if (a === 'cont') { const p = vr ? vr.base : rt ? rt.k + 1 : ply; vr = null; mode = 'review'; rt = null; ply = p; renderAll({}); }
   else if (a === 'undo') back();
   else if (a === 'stop') { analyzer.remove(G.id); renderAll(); }
-  else if (a === 'voice') { if (voice.on) { setS('voice', 'off'); voice.stop(); } else { setS('voice', S.voiceLast === 'device' ? 'device' : 'ai'); voice.warm(); if (crabLine) voice.say(crabLine); } drawCoach(); }
+  else if (a === 'voice') { if (voice.on) { setS('voice', 'off'); voice.stop(); } else { setS('voice', S.voiceLast === 'device' || S.voiceLast === 'mine' ? S.voiceLast : 'ai'); voice.warm(); if (crabLine) voice.say(crabLine); } drawCoach(); }
   else if (a === 'resume') { G.err = ''; analyzer.add(G, G.depth || S.preset, front()); renderAll(); }
 }
 
