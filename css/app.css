@@ -432,11 +432,11 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 .vpick{min-height:26px;height:26px;padding:0 6px;font-size:12px;max-width:170px;background:transparent;border:1px solid rgba(0,0,0,.18);border-radius:6px;color:#4a433c}
 
 /* library: one game per row, with its final position */
-.gr{display:grid;grid-template-columns:76px 64px minmax(0,1fr) 54px 86px 52px 30px;grid-template-areas:"th tc pp sc rv tm dx" "th tc mt mt mt mt mt";column-gap:14px;row-gap:6px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
+.gr{display:grid;grid-template-columns:120px 64px minmax(0,1fr) 54px 86px 52px 30px;grid-template-areas:"th tc pp sc rv tm dx" "th tc mt mt mt mt mt";column-gap:14px;row-gap:6px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
 .lday+.gr{border-top:0}
 .gr:hover{background:rgba(255,255,255,.025)}
 .gr .th{grid-area:th;padding:0;min-height:0;background:none;border-radius:4px;align-self:start}
-.gr .th .mb{width:76px}
+.gr .th .mb{width:120px}
 .gr .tc{grid-area:tc;display:grid;justify-items:center;gap:4px;color:var(--mu);font-size:13px;font-weight:700;text-align:center}
 .gr .tc svg{width:22px;height:22px;color:#8bc34a}
 .gr .pp{grid-area:pp;display:grid;gap:6px;min-width:0}
@@ -455,8 +455,8 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 .gr .mt .op{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%}.gr .mt .op svg{flex:none;width:14px;height:14px}
 .gr .mt .dot{font-style:normal;opacity:.5}
 @media(max-width:860px){
-  .gr{grid-template-columns:64px minmax(0,1fr) auto auto;grid-template-areas:"th pp sc sc" "th mt mt mt" "th tc rv dx";column-gap:10px}
-  .gr .th .mb{width:64px}
+  .gr{grid-template-columns:96px minmax(0,1fr) auto auto;grid-template-areas:"th pp sc sc" "th mt mt mt" "th tc rv dx";column-gap:10px}
+  .gr .th .mb{width:96px}
   .gr .tc{display:flex;justify-content:start;font-size:12px}.gr .tc svg{width:16px;height:16px}
   .gr .tm{display:none}
   .gr .gopen{justify-self:end}
