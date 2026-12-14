@@ -51,8 +51,8 @@ async function main() {
       $('#aOut').onclick = async () => { await A.signOut(auth); setS('syncOn', false); draw(); };
       return;
     }
-    const create = mode === 'create';
-    box.innerHTML = '<h2 id="aT">' + (create ? 'Create your account' : 'Sign in') + '</h2>' +
+    const create = mode === 'create', keepEm = ($('#aEm') || {}).value || '';
+    box.innerHTML = '<h2 id="aT">' + (create ? 'Create your account' : 'Welcome back') + '</h2>' +
       '<div class="tabs2" role="tablist"><button type="button" role="tab" data-m="in" aria-selected="' + !create + '">Sign in</button><button type="button" role="tab" data-m="create" aria-selected="' + create + '">Create account</button></div>' +
       '<button type="button" class="gbtn" id="aG">' + G + 'Continue with Google</button>' +
       '<div class="or">or</div>' +
@@ -60,15 +60,22 @@ async function main() {
           '<label>Email<input id="aEm" type="email" autocomplete="email" required></label>' +
           '<label>Password<input id="aPw" type="password" autocomplete="' + (create ? 'new-password' : 'current-password') + '" minlength="6" required></label>' +
           '<button type="submit" class="pri">' + (create ? 'Create account' : 'Sign in') + '</button>' +
-          (create ? '<p class="fine">We’ll email you a link to confirm the address. Syncing starts once it’s confirmed.</p>' : '<button type="button" class="lnk sm" id="aForgot" style="justify-self:start">Forgot your password?</button>') + '</form>' +
+          (create ? '<p class="fine">We’ll email you a link to confirm the address. Syncing starts once it’s confirmed.</p>' : '<button type="button" class="lnk sm" id="aForgot" style="justify-self:start;padding:0;min-height:0">Forgot your password?</button>') + '</form>' +
       (msg ? '<p class="msg ' + (ok ? 'ok' : 'err') + '" role="' + (ok ? 'status' : 'alert') + '">' + esc(msg) + '</p>' : '') +
       '<p class="skip"><a href="#" id="aSkip">Continue without an account</a></p>' +
       '<p class="fine">Without an account your games stay in this browser only. With one, they sync between your devices, and only you can read them.</p>';
+    if (keepEm) $('#aEm').value = keepEm;   // switching tabs keeps the email you typed
+    // a message under the form, without redrawing it, so what you typed stays
+    const say = (m, ok, field) => {
+      let el = $('#aMsg'); if (!el) { el = document.createElement('p'); el.id = 'aMsg'; $('#aE').after(el); }
+      el.className = 'msg ' + (ok ? 'ok' : 'err'); el.setAttribute('role', ok ? 'status' : 'alert'); el.textContent = m;
+      if (field) field.focus();
+    };
     for (const b of box.querySelectorAll('[data-m]')) b.onclick = () => { mode = b.dataset.m; draw(); };
     $('#aSkip').onclick = e => { e.preventDefault(); go(); };
     $('#aG').onclick = async () => {
       try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); signedIn(); }
-      catch (e) { if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return; draw(why(e)); }
+      catch (e) { if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return; say(why(e)); }
     };
     const form = $('#aE');
     form.onsubmit = async e => {
@@ -83,14 +90,18 @@ async function main() {
           await A.sendEmailVerification(cred.user).catch(() => {});
         } else await A.signInWithEmailAndPassword(auth, em, pw);
         signedIn();
-      } catch (err) { draw(why(err)); }
+      } catch (err) {
+        btn.disabled = false;
+        const pwErr = /password|credential/.test(err.code || '');
+        say(why(err), false, pwErr ? $('#aPw') : $('#aEm'));
+      }
     };
     const forgot = $('#aForgot');
     if (forgot) forgot.onclick = async () => {
       const em = $('#aEm').value.trim();
-      if (!em) { draw('Enter your email first, then press “Forgot your password?”.'); return; }
-      try { await A.sendPasswordResetEmail(auth, em); draw('If there is an account for ' + em + ', a link to choose a new password is on its way.', true); }
-      catch (e) { draw(why(e)); }
+      if (!em) { say('Enter your email first, then press “Forgot your password?”.', false, $('#aEm')); return; }
+      try { await A.sendPasswordResetEmail(auth, em); say('If there is an account for ' + em + ', a link to choose a new password is on its way.', true); }
+      catch (e) { say(why(e), false, $('#aEm')); }
     };
   }
   draw();

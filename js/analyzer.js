@@ -10,16 +10,24 @@ import { bus } from './util.js';
 import { S, save } from './settings.js';
 
 const jobs = [];
-let running = false, cur = null;
+let running = false, cur = null, held = false;
+// While the crab's voice is being made, analysis uses half the engines, so speech is not stuck behind it.
+bus.on('voicebusy', on => { held = !!on; });
 export const analyzer = {
   // g: an in-memory game ({ id, fens, moves, an, rec? }); higher prio runs first
-  add(g, preset, prio = 0) {
+  add(g, preset, prio = 0, o = {}) {
     const old = jobs.find(j => j.g.id === g.id);
     // a quick pass first only for the game on screen, and only when nothing of it is analysed yet
     const quick = prio > 0 && preset !== 'quick' && g.an.every(a => a === undefined);
     if (old) { old.g = g; old.preset = preset; old.prio = Math.max(old.prio, prio); old.gen++; old.quick = quick; old.redo = null; }
     else jobs.push({ g, preset, prio, n: 0, gen: 0, quick, redo: null });
     g.depth = preset; g.err = ''; g.refining = false;
+    // redo: go through an analysed game again, keeping its results until each new one arrives
+    if (o.redo && g.an.every(a => a !== undefined)) {
+      const j = jobs.find(x => x.g.id === g.id);
+      j.quick = false; j.redo = new Set(g.an.map((a, i) => a === null ? -1 : i).filter(i => i >= 0)); j.redoN = j.redo.size;
+      g.refining = true;
+    }
     jobs.sort((a, b) => b.prio - a.prio);
     bus.emit('analysis', { g, state: 'queued' });
     if (!running) loop();
@@ -64,7 +72,7 @@ async function work() {
     let pool;
     try { pool = await engineFor('analysis'); }
     catch (e) { for (const j of jobs.splice(0)) { j.g.err = e.message || 'The engine could not be started.'; bus.emit('analysis', { g: j.g, state: 'error', err: j.g.err }); } break; }
-    while (flight.size < pool.size) {
+    while (flight.size < (held ? Math.max(1, pool.size >> 1) : pool.size)) {
       const pick = nextPos(flight); if (!pick) break;
       const { j, i } = pick, g = j.g, key = g.id + '|' + i, gen = j.gen, depth = j.quick ? 'quick' : j.preset, P = PRESETS[depth] || PRESETS.standard;
       if (term(g.fens[i])) { g.an[i] = null; if (j.redo) j.redo.delete(i); after(j, i); continue; }

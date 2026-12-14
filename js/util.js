@@ -60,9 +60,11 @@ export const bus = {
 };
 
 let toastT = null;
-export function toast(msg, ms = 3200) {
+// act: { label, fn } adds a button to the message, such as Undo
+export function toast(msg, ms = 3200, act = null) {
   const el = $('#toast'); if (!el) return;
   el.textContent = msg; el.hidden = false; el.classList.add('on');
+  if (act) { const b = document.createElement('button'); b.type = 'button'; b.className = 'sm tact'; b.textContent = act.label; b.onclick = () => { clearTimeout(toastT); el.classList.remove('on'); el.hidden = true; act.fn(); }; el.append(' ', b); }
   clearTimeout(toastT); toastT = setTimeout(() => { el.classList.remove('on'); el.hidden = true; }, ms);
 }
 export function download(name, text, type = 'text/plain') {

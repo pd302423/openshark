@@ -55,7 +55,7 @@ Then choose the engine in Settings. Setup accepts these options:
 ### Review a game
 
 - **Move ratings** in an aligned table for both players. Click a count to step through those moves.
-- **Accuracy** for each player, using lichess's formula, plus average centipawn loss and accuracy in the opening, middlegame and endgame.
+- **Accuracy** for each player, using lichess's formula, plus pawns lost per move (average centipawn loss) and accuracy in the opening, middlegame and endgame.
 - **Coach notes** for every move, written in standard notation with move numbers (`10. O-O`, `6...Qe4+`). Each note says why the move was good or bad and what was better. A figurine notation option is in Settings.
 - **Key moments**: the biggest swings in the game. Jump straight to them, or retry them yourself.
 - **Mistake causes**, tagged in every game: hung a piece, allowed a fork or a tactic, allowed mate, missed a mate, missed a fork or a tactic, missed free material.
@@ -86,7 +86,8 @@ Stats are based on your own username or usernames, set in Settings or when you i
 
 - games, results and rating change;
 - your total number of brilliant moves, as a button that lists them all;
-- your average accuracy, blunders per game and centipawn loss;
+- your biggest leak (the cause behind most of your mistakes), with its positions to practise as puzzles;
+- your average accuracy, blunders per game and pawns lost per move;
 - your move totals: how many brilliant, great, best … blunder moves you have played. Click a rating to see every one of those moves, newest first, and open any of them;
 - your rating over time and your rolling accuracy;
 - how often you play each rating of move, per game;
@@ -127,7 +128,7 @@ The library lists your games under a heading for each day, such as Today, Yester
 | Stockfish 19, native | 5 s | 28 s |
 | Stockfish 19 Lite, in the browser | 7 s | 35 s |
 
-Before this change, with 4 engines of 3 threads each, the same game took 60–65 seconds and showed no report until the end. Settings → Threads sets the number of engines.
+Before this change, with 4 engines of 3 threads each, the same game took 60–65 seconds and showed no report until the end. Settings → Engine → Advanced → Engines at once sets the number of engines.
 
 **Depth presets.** Choose one in Settings or in the review header:
 

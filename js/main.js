@@ -35,6 +35,7 @@ async function open(o) {
   location.hash = 'review';
   try { await review.openRec(r, o.analyse || (r.sum ? null : S.preset)); } catch (e) { toast(e.message); return; }
   if (o.ply != null) { if (o.practise) review.practise(o.ply, o.practise.n ? o.practise : null); else review.goto(o.ply + 1); }
+  else if (r.sum) review.firstMistake();
 }
 
 /* ---------- settings ---------- */
@@ -46,12 +47,18 @@ async function openSettings(at) {
   const iso = self.crossOriginIsolated;
   $('#setBody').innerHTML =
     (sync.available ? '<section id="setAcct"><h3>Account and sync</h3><div id="setAcctB"></div></section>' : '') +
+    '<section><h3>You</h3><label>Your usernames, separated by commas. Your side goes at the bottom of the board and stats count these games.<input type="text" id="setMe" value="' + esc(S.me.join(', ')) + '" autocomplete="off" spellcheck="false"></label></section>' +
+    '<section id="setNew"><h3>New games</h3><p class="mu sm">While this app is open it checks for your new games every few minutes and adds them to your library. Games you play while it is closed arrive the next time you open it.</p>' +
+    '<div class="fr">' + tog('setWatch', S.watchOn, 'Add new games automatically') + tog('setWatchA', S.watchAnalyse, 'Analyse them straight away') + '</div>' +
+    '<div class="fr2"><label>Site' + sel('setWatchSite', [['chess.com', 'chess.com'], ['lichess', 'lichess']], S.watchSite) + '</label><label>Username<input type="text" id="setWatchUser" value="' + esc(S.watchUser || S.lastUser || S.me[0] || '') + '" autocomplete="off" spellcheck="false"></label></div>' +
+    '<p class="mu sm"><span id="setWatchSt"></span> <button type="button" class="lnk sm" id="setWatchNow">Check now</button></p></section>' +
     '<section><h3>Engine</h3><div class="eng">' + list.map(e => '<label class="opt"><input type="radio" name="eng" value="' + esc(e.id) + '"' + (e.id === S.engine || (!list.some(x => x.id === S.engine) && e === list[0]) ? ' checked' : '') + '><span><b>' + esc(e.name) + '</b><br><span class="mu sm">' + esc(e.note) + '</span></span></label>').join('') + '</div>' +
     (list.some(e => e.kind === 'native') ? '' : '<p class="mu sm">' + (hasLocalServer() ? 'For the full-strength network on all your cores, run <code>npm run setup</code> to install Stockfish for your computer, or add any UCI engine (see the README). Then reopen Settings.' : 'This is the web version, so Stockfish runs inside your browser' + (iso ? ', on several threads' : ', on one thread') + '. For full strength on all your CPU cores, or another engine, <a href="' + REPO + '#run-it-on-your-computer" target="_blank" rel="noopener">run it on your computer</a>.') + '</p>') +
     '<div class="fr2"><label>Analysis depth' + sel('setPreset', Object.entries(PRESETS).map(([k, p]) => [k, p.n + ' · ' + est(k)]), S.preset) + '</label>' +
     '<label>Live lines' + sel('setLines', [1, 2, 3, 4, 5].map(n => [n, n + (n === 1 ? ' line' : ' lines')]), S.lines) + '</label>' +
-    '<label>Threads' + sel('setThreads', [[0, 'Automatic']].concat([...Array(Math.min(cores, 64)).keys()].map(i => [i + 1, String(i + 1)])), S.threads) + '</label>' +
-    '<label>Hash memory' + sel('setHash', [[0, 'Automatic'], [16, '16 MB'], [64, '64 MB'], [128, '128 MB'], [256, '256 MB'], [512, '512 MB'], [1024, '1 GB']], S.hash) + '</label></div></section>' +
+    '</div><details class="adv"><summary>Advanced</summary><p class="mu sm">Automatic is right for almost everyone: it uses one engine per processor core.</p><div class="fr2">' +
+    '<label>Engines at once' + sel('setThreads', [[0, 'Automatic']].concat([...Array(Math.min(cores, 64)).keys()].map(i => [i + 1, String(i + 1)])), S.threads) + '</label>' +
+    '<label>Memory per engine' + sel('setHash', [[0, 'Automatic'], [16, '16 MB'], [64, '64 MB'], [128, '128 MB'], [256, '256 MB'], [512, '512 MB'], [1024, '1 GB']], S.hash) + '</label></div></details></section>' +
     '<section><h3>Board</h3><div class="swatches" role="radiogroup" aria-label="Board colours">' + Object.entries(THEMES).map(([k, t]) => '<button type="button" class="swb" role="radio" aria-checked="' + (k === S.theme) + '" data-theme="' + k + '" title="' + t.n + '"><i style="background:linear-gradient(135deg,' + t.lt + ' 50%,' + t.dk + ' 50%)"></i>' + t.n + '</button>').join('') + '</div>' +
     '<div class="swatches" role="radiogroup" aria-label="Pieces">' + Object.entries(SETS).map(([k, n]) => '<button type="button" class="swb" role="radio" aria-checked="' + (k === S.pieces) + '" data-pieces="' + k + '">' + (k === 'symbols' ? '<i class="sym">' + GL.n + '</i>' : '<i style="background-image:url(' + pieceUrl(k, 'wn') + ')"></i>') + n + '</button>').join('') + '</div>' +
     '<div class="fr2"><label>Animation' + sel('setAnim', [['off', 'Off'], ['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']], S.anim) + '</label>' +
@@ -65,12 +72,7 @@ async function openSettings(at) {
     '<div class="fr2"><label>Voice' + sel('setVoice', [['off', 'Off'], ['ai', 'Natural AI voice'], ['device', 'This device’s voice']], S.voice) + '</label><label>Speaker' + '<select id="setVoiceName">' + voiceOptions(S.voiceName) + '</select>' + '</label></div>' +
     '<div class="fr2"><label>Speed' + sel('setVoiceSpeed', [['0.9', 'Slower'], ['1', 'Normal'], ['1.1', 'Faster'], ['1.25', 'Fastest']], String(S.voiceSpeed)) + '</label><label>Volume<input type="range" id="setVoiceVol" min="0" max="1" step="0.05" value="' + S.voiceVol + '"></label></div>' +
     '<p class="mu sm"><span id="setVoiceSt"></span> <button type="button" class="lnk sm" id="setVoiceTest">Hear it</button> <button type="button" class="lnk sm" id="setVoiceDel">Remove the downloaded voice</button></p></section>' +
-    appSection() +
-    '<section id="setNew"><h3>New games</h3><p class="mu sm">While this app is open it checks for your new games every few minutes and adds them to your library. Games you play while it is closed arrive the next time you open it.</p>' +
-    '<div class="fr">' + tog('setWatch', S.watchOn, 'Add new games automatically') + tog('setWatchA', S.watchAnalyse, 'Analyse them straight away') + '</div>' +
-    '<div class="fr2"><label>Site' + sel('setWatchSite', [['chess.com', 'chess.com'], ['lichess', 'lichess']], S.watchSite) + '</label><label>Username<input type="text" id="setWatchUser" value="' + esc(S.watchUser || S.lastUser || S.me[0] || '') + '" autocomplete="off" spellcheck="false"></label></div>' +
-    '<p class="mu sm"><span id="setWatchSt"></span> <button type="button" class="lnk sm" id="setWatchNow">Check now</button></p></section>' +
-    '<section><h3>You</h3><label>Your usernames, separated by commas. Your side goes at the bottom of the board and stats count these games.<input type="text" id="setMe" value="' + esc(S.me.join(', ')) + '" autocomplete="off" spellcheck="false"></label></section>';
+    appSection();
   const B = $('#setBody');
   if ($('#setInstall')) $('#setInstall').onclick = () => { $('#dSettings').close(); install(); };
   for (const r of $$('input[name=eng]', B)) r.onchange = () => { resetEngines(); setS('engine', r.value); };

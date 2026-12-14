@@ -37,7 +37,7 @@ const pick = () => { const c = CHARACTERS[S.voiceName]; return c ? { v: c[1], s:
 export const MODEL_MB = 92;
 
 let worker = null, ready = false, failed = '', prog = null, ctx = null, gain = null;
-let gen = 0, srcs = [], nextId = 1, talking = false, endT = null;
+let gen = 0, srcs = [], nextId = 1, talking = false, endT = null, active = 0;
 const waiting = new Map();          // id -> { ok, no }
 const made = new Map();             // sentence|voice|speed -> Promise<AudioBuffer>, newest last
 const ahead = new Map();            // the same key -> worker job id, while it waits as a line made in advance
@@ -60,7 +60,13 @@ export function speakable(t) {
     })
     .replace(/\s+/g, ' ').trim();
 }
-const sentences = t => (t.match(/[^.!?…]+(?:[.!?…]+["’”)]*|$)/g) || []).map(s => s.trim()).filter(s => /\w/.test(s));
+// Split after . ! ? or … followed by a space (so 1.5 or e.p. stay whole). A long first sentence is cut at a
+// comma too: the first piece is made faster, so the crab starts talking sooner.
+const sentences = t => {
+  const out = String(t).split(/(?<=[.!?…]["’”)]*)\s+/).map(s => s.trim()).filter(s => /\w/.test(s));
+  if (out[0] && out[0].length > 70) { const c = out[0].indexOf(', ', 24); if (c > 0 && c < out[0].length - 16) out.splice(0, 1, out[0].slice(0, c + 1), out[0].slice(c + 2)); }
+  return out;
+};
 
 /* ---------- the AI voice ---------- */
 function getWorker() {
@@ -106,7 +112,7 @@ function make(text, play) {
   while (made.size > MADE_MAX) made.delete(made.keys().next().value);
   return p;
 }
-function setTalking(on) { if (talking !== on) { talking = on; bus.emit('voice', { talking: on }); } }
+function setTalking(on) { if (!on) active = 0; if (talking !== on) { talking = on; bus.emit('voice', { talking: on }); } }
 
 /* ---------- speaking ---------- */
 export const voice = {
@@ -116,6 +122,8 @@ export const voice = {
   get progress() { return prog; },
   get error() { return failed; },
   get talking() { return talking; },
+  // a line is being made or spoken
+  get active() { return active === gen && gen > 0; },
   // Start downloading or loading the AI voice without saying anything.
   warm() { if (S.voice === 'ai') { failed = ''; getWorker(); } },
   stop() {
@@ -129,7 +137,7 @@ export const voice = {
   async say(text) {
     this.stop();
     if (!this.on || !text) return;
-    const words = speakable(text), my0 = gen;
+    const words = speakable(text), my0 = gen; active = gen;
     // the AI voice takes a moment to start; if it is still downloading, this device's voice speaks instead
     if (S.voice === 'ai' && !ready) {
       getWorker();
@@ -145,6 +153,9 @@ export const voice = {
       speechSynthesis.speak(u); return;
     }
     const my = gen, parts = sentences(words).map(s => make(s, true));
+    // ask the analysis to leave some of the computer free while the lines are made
+    bus.emit('voicebusy', true);
+    Promise.allSettled(parts).then(() => bus.emit('voicebusy', false));
     let at = 0;
     for (const p of parts) {
       let b; try { b = await p; } catch (e) { if (my === gen) setTalking(false); return; }

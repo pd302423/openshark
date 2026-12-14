@@ -20,6 +20,9 @@ const parse = fen => {
   fen.split(' ')[0].split('/').forEach((r, ri) => { let fi = 0; for (const ch of r) { if (/\d/.test(ch)) { fi += +ch; continue; } const t = ch.toLowerCase(); m.set(FL[fi] + (8 - ri), (ch === t ? 'b' : 'w') + t); fi++; } });
   return m;
 };
+// One crisp SVG for the 64 squares: a tiled gradient leaves seams and uneven squares at some zoom levels.
+let DKP = ''; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if ((x + y) % 2) DKP += 'M' + x + ' ' + y + 'h1v1h-1z';
+export const squaresBg = (lt, dk) => 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'><rect width='8' height='8' fill='" + lt + "'/><path fill='" + dk + "' d='" + DKP + "'/></svg>") + '")';
 const dist = (a, b) => Math.hypot(FL.indexOf(a[0]) - FL.indexOf(b[0]), +a[1] - +b[1]);
 
 export class Board {
@@ -30,7 +33,25 @@ export class Board {
     el.classList.add('cb');
     el.innerHTML = '<div class="cb-hl"></div><div class="cb-co" aria-hidden="true"></div><div class="cb-pc"></div><svg class="cb-ov" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="cb-pr" hidden></div>';
     [this.hl, this.co, this.pc, this.ov, this.pr] = el.children;
-    this.bind(); this.drawCo();
+    this.bind(); this.drawCo(); this.theme('green');
+    // Keep the board a whole number of device pixels per square, so squares, pieces and highlights line up at any zoom.
+    if (el.parentElement && window.ResizeObserver) {
+      this.ro = new ResizeObserver(() => { cancelAnimationFrame(this.sf); this.sf = requestAnimationFrame(() => this.snap()); }); this.ro.observe(el.parentElement); addEventListener('resize', () => this.snap());
+    }
+  }
+  snap() {
+    const el = this.el; el.style.width = '';
+    const w = el.getBoundingClientRect().width, r = devicePixelRatio || 1, s = Math.floor(w * r / 8) * 8 / r;
+    if (s > 0 && Math.abs(s - w) > 0.01) el.style.width = s + 'px';
+    this.settle();
+  }
+  // Put every piece that is not sliding, fading or being dragged exactly on its square.
+  settle() {
+    for (const [sq, { el }] of this.pcs) {
+      if (this.drag && this.drag.el === el) continue;
+      if (el.getAnimations().some(a => a.playState === 'running')) continue;
+      el.classList.remove('drag'); el.style.transform = this.tr(sq);
+    }
   }
   xy(sq) { const f = FL.indexOf(sq[0]), r = +sq[1] - 1; return this.orient === 'w' ? [f, 7 - r] : [7 - f, r]; }
   tr(sq) { const [x, y] = this.xy(sq); return 'translate(' + x * 100 + '%,' + y * 100 + '%)'; }
@@ -40,7 +61,7 @@ export class Board {
     return this.orient === 'w' ? FL[x] + (8 - y) : FL[7 - x] + (y + 1);
   }
   dur() { return reduce.matches ? 0 : SPEED[this.speed] ?? 200; }
-  theme(t) { const T = THEMES[t] || THEMES.green; this.el.style.setProperty('--lt', T.lt); this.el.style.setProperty('--dk', T.dk); this.el.style.setProperty('--hl', T.hl); this.el.dataset.theme = t; }
+  theme(t) { const T = THEMES[t] || THEMES.green; this.el.style.setProperty('--lt', T.lt); this.el.style.setProperty('--dk', T.dk); this.el.style.setProperty('--hl', T.hl); this.el.dataset.theme = t; const bg = squaresBg(T.lt, T.dk); this.el.style.backgroundImage = bg; document.documentElement.style.setProperty('--sqbg', bg); }
   pieceSet(s) { this.set = SETS[s] ? s : 'cburnett'; for (const { el, code } of this.pcs.values()) this.skin(el, code); }
   showCoords(v) { this.coords = v; this.drawCo(); }
   flip(o) { this.orient = o; for (const [sq, { el }] of this.pcs) el.style.transform = this.tr(sq); this.drawCo(); this.drawHl(); this.drawOv(); }
@@ -58,7 +79,7 @@ export class Board {
     const keep = new Map(), gone = [], come = [];
     for (const [sq, o] of this.pcs) {
       for (const a of o.el.getAnimations()) a.cancel();
-      if (next.get(sq) === o.code) keep.set(sq, o); else gone.push({ sq, el: o.el, code: o.code });
+      if (next.get(sq) === o.code) { o.el.classList.remove('drag'); o.el.style.transform = this.tr(sq); keep.set(sq, o); } else gone.push({ sq, el: o.el, code: o.code });
     }
     for (const [sq, code] of next) if (!keep.has(sq)) come.push({ sq, code });
     const pairs = [], mv = anim && anim.move;
@@ -194,7 +215,10 @@ export class Board {
       if (!promo) { p.el.style.transform = this.tr(from); this.sel = null; this.drawHl(); return; }
     }
     this.sel = null; this.drawHl();
-    if (this.o.onMove) this.o.onMove(from, to, promo, dropped);
+    if (dropped && p) { p.el.style.transform = this.tr(to); }
+    if (this.o.onMove) await this.o.onMove(from, to, promo, dropped);
+    // If the move was refused, or the app redrew something else, nothing is left between squares.
+    setTimeout(() => this.settle(), (this.dur() || 0) + 60);
   }
   // promotion picker: four pieces stacked from the promotion square toward the middle
   pick(sq, color) {

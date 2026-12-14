@@ -5,17 +5,17 @@ import { BK, bookKey } from './book.js';
 import { hdrOpening, tcOf } from './pgn.js';
 
 export const CL = {
-  brilliant: { n: 'Brilliant', s: '!!', c: '#1fb5a8', t: '#fff' },
-  great: { n: 'Great', s: '!', c: '#5b8fe0', t: '#fff' },
+  brilliant: { n: 'Brilliant', s: '!!', c: '#1fb5a8', t: '#0e1f1d' },
+  great: { n: 'Great', s: '!', c: '#5b8fe0', t: '#0d1730' },
   best: { n: 'Best', s: '★', c: '#76b947', t: '#14210a' },
   excellent: { n: 'Excellent', s: '✓✓', c: '#9acb63', t: '#14210a' },
   good: { n: 'Good', s: '✓', c: '#a6b493', t: '#1b2212' },
-  book: { n: 'Book', s: '≡', c: '#b08e68', t: '#fff' },
+  book: { n: 'Book', s: '≡', c: '#b08e68', t: '#24180b' },
   inaccuracy: { n: 'Inaccuracy', s: '?!', c: '#f0c540', t: '#2b2100' },
   mistake: { n: 'Mistake', s: '?', c: '#f2913d', t: '#2a1300' },
-  miss: { n: 'Miss', s: '✕', c: '#ec6a5c', t: '#fff' },
+  miss: { n: 'Miss', s: '✕', c: '#ec6a5c', t: '#2a0b07' },
   blunder: { n: 'Blunder', s: '??', c: '#d9433b', t: '#fff' },
-  forced: { n: 'Forced', s: '→', c: '#8d8a84', t: '#fff' },
+  forced: { n: 'Forced', s: '→', c: '#8d8a84', t: '#1a1917' },
 };
 export const ORD = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 export const BAD = { inaccuracy: 1, mistake: 1, miss: 1, blunder: 1 };

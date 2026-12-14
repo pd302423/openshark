@@ -9,6 +9,7 @@ import { PRESETS, perPos } from './engine.js';
 import { pieceUrl, THEMES } from './board.js';
 
 let all = [], shown = 200, onOpen = null, delta = new Map();
+const gone = new Map();   // id -> timer: games deleted a moment ago, which Undo can still bring back
 const fens = new Map();   // game id -> final position, worked out when its row first scrolls into view
 const seeThumbs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { seeThumbs.unobserve(e.target); fillThumb(e.target); } }, { rootMargin: '300px' });
 const batch = new Set();
@@ -21,6 +22,11 @@ export const library = {
     for (const id of ['libQ', 'libColor', 'libResult', 'libSpeed', 'libAn']) $('#' + id).addEventListener('input', e => { F[{ libQ: 'q', libColor: 'color', libResult: 'result', libSpeed: 'speed', libAn: 'an' }[id]] = e.target.value; shown = 200; draw(); });
     $('#libList').addEventListener('click', onClick);
     $('#libBatchGo').onclick = startBatch;
+    for (const id of ['libBatchN', 'libBatchP']) $('#' + id).addEventListener('input', drawBatch);
+    // on phones the filters fold behind one button
+    $('#libFBtn').onclick = () => { const t = $('#libTools'), on = !t.classList.contains('open'); t.classList.toggle('open', on); $('#libFBtn').setAttribute('aria-expanded', on); };
+    document.addEventListener('click', e => { if (!e.target.closest('.dx')) closeMenus(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
     $('#libBatchStop').onclick = () => { analyzer.clear(j => batch.has(j.g.id)); batch.clear(); drawBatch(); };
     $('#libExport').onclick = exportJson;
     $('#libImportFile').onchange = e => { const f = e.target.files[0]; if (f) importJson(f); e.target.value = ''; };
@@ -29,7 +35,7 @@ export const library = {
     bus.on('analysis', throttle(ev => { if (ev.state === 'done' || ev.state === 'idle') this.load(); else drawBatch(); }, 300));
     bus.on('settings', k => { if (k === 'me' || k === 'theme' || k === 'pieces') { if (k === 'me') delta = ratingDeltas(all); if (!$('#vLibrary').hidden) draw(); } });
   },
-  async load() { all = await db.all(); all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.added - a.added); delta = ratingDeltas(all); for (const e of $$('.libN')) e.textContent = all.length || ''; if (!$('#vLibrary').hidden) draw(); return all; },
+  async load() { all = (await db.all()).filter(r => !gone.has(r.id)); all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.added - a.added); delta = ratingDeltas(all); for (const e of $$('.libN')) e.textContent = all.length || ''; if (!$('#vLibrary').hidden) draw(); else drawBatch(); return all; },
   show() { draw(); },
   get games() { return all; },
 };
@@ -48,9 +54,13 @@ function filtered() {
 }
 function draw() {
   const list = filtered(), box = $('#libList');
+  // nothing to filter, analyse, export or delete in an empty library
+  for (const el of [$('#libTools'), $('.lib-batch'), $('#libExport'), $('#libClear')]) el.hidden = !all.length;
+  const nf = ['color', 'result', 'speed', 'an'].filter(k => F[k]).length;
+  $('#libFBtn').textContent = 'Filters' + (nf ? ' (' + nf + ')' : '');
   $('#libCount').textContent = all.length ? (list.length === all.length ? plural(all.length, 'game') : list.length + ' of ' + plural(all.length, 'game')) : '';
   if (!all.length) { box.innerHTML = '<div class="empty"><p><b>No saved games yet.</b></p><p class="mu">Import your games from chess.com or lichess, or paste a PGN. Every game you import is kept in this browser, so you can review it again and see stats across all of them.</p><p><button type="button" class="pri" data-act="import">Import games</button> <button type="button" data-act="sample">Open the sample game</button></p></div>'; drawBatch(); return; }
-  if (!list.length) { box.innerHTML = '<p class="mu empty">No games match these filters.</p>'; drawBatch(); return; }
+  if (!list.length) { box.innerHTML = '<div class="empty"><p class="mu">No games match these filters.</p><p><button type="button" data-act="clearf">Clear filters</button></p></div>'; drawBatch(); return; }
   const cur = analyzer.current();
   // a heading for each day, with how the day went
   const days = new Map();
@@ -60,7 +70,7 @@ function draw() {
   for (const r of list.slice(0, shown)) {
     const c = meColor(r.white, r.black), o = outcome(r, c), s = r.sum;
     // each player's accuracy sits beside their score; until then the meta line says where analysis is up to
-    const ac = side => s && s.acc && s.acc[side] != null ? '<span class="ac' + (c === side ? ' me' : '') + '" title="' + (side === 'w' ? 'White' : 'Black') + '’s accuracy">' + fx(s.acc[side]) + '</span>' : '<span></span>';
+    const ac = side => s && s.acc && s.acc[side] != null ? '<span class="ac' + (c === side ? ' me' : '') + '" title="' + (side === 'w' ? 'White' : 'Black') + '’s accuracy"><small>Acc</small> ' + fx(s.acc[side]) + '</span>' : '<span></span>';
     const acc = s && s.acc ? '' : analyzer.has(r.id) ? '<span>' + (cur && cur.g.id === r.id ? 'Analysing…' : 'Queued for analysis') + '</span>' : '';
     const dl = delta.get(r.id);
     const nm = (side, n, e) => '<span class="pl' + (c === side ? ' me' : '') + '"><i class="pcol ' + side + '"></i><b>' + esc(n) + '</b>' + (e ? ' <span class="mu">(' + e + ')</span>' : '') +
@@ -75,12 +85,12 @@ function draw() {
     }
     h += '<div class="gr" role="row" data-id="' + esc(r.id) + '">' +
       '<button type="button" class="th" data-act="open" aria-label="Review this game"><span class="mb" data-fen-of="' + esc(r.id) + '" data-or="' + (c || 'w') + '"></span></button>' +
-      '<span class="tc" title="' + esc(cap(r.speed)) + '">' + (SPEED_ICON[r.speed] || SPEED_ICON.rapid) + '<span>' + esc(tcLabel(r.tc) || cap(r.speed)) + '</span></span>' +
+      '<span class="tc" title="' + esc(cap(r.speed)) + '">' + (SPEED_ICON[r.speed] || SPEED_ICON.rapid) + '<span>' + esc(tcLabel(r.tc) || (r.speed === 'other' ? 'No clock' : cap(r.speed))) + '</span></span>' +
       '<span class="pp">' + nm('w', r.white, r.welo) + nm('b', r.black, r.belo) + '</span>' +
       '<span class="sc"><span class="scg">' + ac('w') + '<b>' + sc[0] + '</b>' + ac('b') + '<b>' + sc[1] + '</b></span>' + (o ? '<i class="ri ' + o + '" title="' + { w: 'You won', l: 'You lost', d: 'Draw' }[o] + '">' + { w: '+', l: '−', d: '=' }[o] + '</i>' : '') + '</span>' +
-      '<span class="gopen"><button type="button" data-act="open" class="sm' + (s ? '' : ' pri') + '" title="' + (s ? 'Analysed: open the review' : 'Not analysed yet: open it and analyse') + '">Review</button></span>' +
+      '<span class="gopen"><button type="button" data-act="open" class="sm' + (s ? '' : ' pri') + '" title="' + (s ? 'Analysed: open the review' : 'Not analysed yet: open it and analyse') + '">' + (s ? 'Review' : 'Analyse') + '</button></span>' +
       '<span class="tm mu" title="' + esc(niceDate(r.date)) + '">' + (r.date ? (/^\d\d:\d\d/.test(r.time || '') ? clock(t) : '') : '–') + '</span>' +
-      '<span class="dx"><button type="button" data-act="del" class="sm ghost" aria-label="Delete this game" title="Delete">✕</button></span>' +
+      '<span class="dx"><button type="button" data-act="menu" class="sm ghost" aria-label="More for this game" aria-haspopup="menu" aria-expanded="false">' + DOTS + '</button></span>' +
       '<span class="mt">' + [r.opening ? '<span class="op" title="' + esc((r.eco ? r.eco + ' ' : '') + r.opening) + '">' + BOOK + esc(r.opening) + '</span>' : '', moves ? plural(moves, 'move') : '', how, acc].filter(Boolean).join('<i class="dot">·</i>') + '</span></div>';
   }
   if (list.length > shown) h += '<p class="more"><button type="button" data-act="more">Show ' + Math.min(200, list.length - shown) + ' more</button></p>';
@@ -138,14 +148,32 @@ async function onClick(e) {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, row = b.closest('[data-id]'), id = row && row.dataset.id;
   if (a === 'more') { shown += 200; draw(); return; }
+  if (a === 'clearf') { for (const k of Object.keys(F)) F[k] = ''; for (const id of ['libQ', 'libColor', 'libResult', 'libSpeed', 'libAn']) $('#' + id).value = ''; shown = 200; draw(); return; }
   if (a === 'import' || a === 'sample') { onOpen({ act: a }); return; }
   const r = all.find(x => x.id === id); if (!r) return;
   if (a === 'open') onOpen({ rec: r });
-  else if (a === 'del') { if (confirm('Delete ' + r.white + ' vs ' + r.black + ' from your library?')) { analyzer.remove(r.id); await db.del(r.id); } }
+  else if (a === 'menu') {
+    const open = b.getAttribute('aria-expanded') === 'true'; closeMenus(); if (open) return;
+    b.setAttribute('aria-expanded', 'true');
+    b.insertAdjacentHTML('afterend', '<div class="rmenu card" role="menu"><button type="button" role="menuitem" data-act="pgn">Copy PGN</button><button type="button" role="menuitem" data-act="del" class="dangert">Delete game</button></div>');
+    b.nextElementSibling.querySelector('button').focus();
+  }
+  else if (a === 'pgn') { closeMenus(); try { await navigator.clipboard.writeText(r.pgn); toast('PGN copied'); } catch (err) { toast('Could not copy here.'); } }
+  else if (a === 'del') {
+    // gone from the list at once; really deleted a few seconds later, unless you undo it
+    closeMenus(); analyzer.remove(r.id);
+    all = all.filter(x => x.id !== r.id); for (const e2 of $$('.libN')) e2.textContent = all.length || ''; draw();
+    gone.set(r.id, setTimeout(() => { gone.delete(r.id); db.del(r.id).catch(() => {}); }, 7000));
+    toast('Deleted ' + r.white + ' vs ' + r.black + '.', 7000, { label: 'Undo', fn: () => { clearTimeout(gone.get(r.id)); gone.delete(r.id); library.load(); } });
+  }
 }
+function closeMenus() { for (const m of $$('.rmenu')) { const b = m.previousElementSibling; if (b) b.setAttribute('aria-expanded', 'false'); m.remove(); } }
+const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>';
+// the games Start would analyse, and roughly how long that takes on this computer
+function batchTodo() { const n = +$('#libBatchN').value; return filtered().filter(r => !r.sum && !analyzer.has(r.id)).slice(0, n || 99999); }
+function batchEst(todo, preset) { const sec = perPos(S.engine, preset) ?? PRESETS[preset].est; return todo.reduce((s, r) => s + (r.plies || 80) + 1, 0) * sec; }
 function startBatch() {
-  const n = +$('#libBatchN').value, preset = $('#libBatchP').value;
-  const todo = filtered().filter(r => !r.sum && !analyzer.has(r.id)).slice(0, n || 99999);
+  const preset = $('#libBatchP').value, todo = batchTodo();
   if (!todo.length) { toast('Every game in this list is already analysed.'); return; }
   for (const r of todo) {
     try { const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); if (r.depth && r.depth !== preset) g.an = g.an.map(() => undefined); analyzer.add(g, preset, 0); batch.add(r.id); } catch (e) { /* unreadable game */ }
@@ -157,14 +185,20 @@ function startBatch() {
 function drawBatch() {
   const q = analyzer.list().filter(j => batch.has(j.g.id)), cur = analyzer.current();
   for (const id of [...batch]) if (!analyzer.has(id)) batch.delete(id);
-  const box = $('#libBatchSt'), un = all.filter(r => !r.sum).length;
+  const box = $('#libBatchSt'), list = filtered(), un = list.filter(r => !r.sum).length, sb = $('#sBatch');
+  // the card only shows when there is something to analyse in this list, or a batch is running
+  $('.lib-batch').hidden = !all.length || (!q.length && !un);
+  sb.hidden = !q.length;
   if (q.length) {
     const g = cur && batch.has(cur.g.id) ? cur.g : null, d = g ? g.an.filter(a => a !== undefined).length : 0;
     const sec = perPos(S.engine, q[0].preset) ?? PRESETS[q[0].preset].est, left = q.reduce((s, j) => s + j.g.an.filter(a => a === undefined).length, 0) * sec;
     box.innerHTML = '<b>' + plural(q.length, 'game') + ' left</b>' + (g ? ' · now ' + esc(g.H.White + ' vs ' + g.H.Black) + ' (' + Math.round(d / g.an.length * 100) + '%)' : '') + ' · about ' + fmtDur(left) + ' to go';
-    $('#libBatchGo').hidden = true; $('#libBatchStop').hidden = false;
+    sb.innerHTML = '<i class="spin" aria-hidden="true"></i><span>Analysing · ' + plural(q.length, 'game') + ' left · ' + fmtDur(left) + '</span>';
+    $('#libBatchGo').hidden = true; $('#libBatchStop').hidden = false; $('#libBatchEst').textContent = '';
   } else {
-    box.textContent = all.length ? (un ? plural(un, 'game') + ' not analysed yet.' : 'Every game is analysed.') : '';
+    box.textContent = un ? plural(un, 'game') + (list.length === all.length ? '' : ' in this list') + ' not analysed yet.' : '';
+    const todo = batchTodo();
+    $('#libBatchEst').textContent = todo.length ? 'About ' + fmtDur(batchEst(todo, $('#libBatchP').value)) + ' for ' + plural(todo.length, 'game') + ' on this computer' : '';
     $('#libBatchGo').hidden = false; $('#libBatchStop').hidden = true;
   }
 }

@@ -26,6 +26,7 @@
   <nav class="snav" aria-label="Views">
     <a href="#review" data-v="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 12h16M12 4v16" stroke="currentColor" stroke-width="2"/><path d="M4 4h8v8H4zM12 12h8v8h-8z" fill="currentColor" opacity=".45"/></svg><span>Review</span></a>
     <a href="#library" data-v="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4v16H5zM10 4h4v16h-4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 5.2l3.8-1 3.7 15.4-3.8 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Library</span><span class="cnt libN"></span></a>
+    <a href="#library" class="sbat" id="sBatch" hidden></a>
     <a href="#stats" data-v="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Stats</span></a>
   </nav>
   <button type="button" class="pri simp" id="sImport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Import games</span></button>
@@ -64,6 +65,7 @@
       <button id="nSnd" type="button" aria-label="Sounds" aria-haspopup="dialog" aria-expanded="false" aria-controls="sndPop"></button>
       <div id="sndPop" class="sndpop card" role="dialog" aria-label="Sounds" hidden></div>
     </div>
+    <div id="coachSlot"></div>
   </section>
   <section class="panel" aria-label="Review panel">
     <div class="rhead" id="rvHead"></div>
@@ -80,8 +82,9 @@
 
 <main id="vLibrary" class="view lib" hidden aria-label="Library">
   <div class="vh"><h1>Library</h1><span class="mu" id="libCount"></span></div>
-  <div class="card lib-tools">
+  <div class="card lib-tools" id="libTools">
     <input type="search" id="libQ" placeholder="Search players, openings, dates" aria-label="Search games">
+    <button type="button" id="libFBtn" class="fbtn" aria-expanded="false" aria-controls="libTools">Filters</button>
     <select id="libColor" aria-label="Your colour"><option value="">Any colour</option><option value="w">You had White</option><option value="b">You had Black</option></select>
     <select id="libResult" aria-label="Result"><option value="">Any result</option><option value="w">Won</option><option value="d">Drawn</option><option value="l">Lost</option></select>
     <select id="libSpeed" aria-label="Time control"><option value="">Any time control</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="classical">Classical</option><option value="daily">Daily</option></select>
@@ -92,7 +95,7 @@
     <div class="fr">
       <label class="inl">Analyse the latest <select id="libBatchN"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option><option value="0">all</option></select> unanalysed games in this list at</label>
       <select id="libBatchP" aria-label="Depth"><option value="quick">Quick depth</option><option value="standard" selected>Standard depth</option><option value="deep">Deep depth</option></select>
-      <button type="button" class="pri" id="libBatchGo">Start</button><button type="button" id="libBatchStop" hidden>Stop</button>
+      <button type="button" class="pri" id="libBatchGo">Start</button><button type="button" id="libBatchStop" hidden>Stop</button><span class="mu sm" id="libBatchEst"></span>
     </div>
   </div>
   <div id="libList" class="lib-list" role="table" aria-label="Saved games"></div>
@@ -107,6 +110,20 @@
 </div>
 
 
+<dialog id="dKeys" aria-labelledby="keysT">
+  <div class="dlg">
+    <div class="dh"><h2 id="keysT">Keyboard shortcuts</h2><button type="button" id="keysX" class="icon" aria-label="Close">✕</button></div>
+    <dl class="keys">
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous and next move</dd>
+      <dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>Start and end of the game</dd>
+      <dt><kbd>↓</kbd> <kbd>↑</kbd></dt><dd>Next and previous mistake</dd>
+      <dt><kbd>F</kbd></dt><dd>Flip the board</dd>
+      <dt><kbd>L</kbd></dt><dd>Live engine lines on or off</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close a dialog or menu</dd>
+      <dt><kbd>?</kbd></dt><dd>This list</dd>
+    </dl>
+  </div>
+</dialog>
 <dialog id="dImport" aria-labelledby="impT">
   <div class="dlg">
     <div class="dh"><h2 id="impT">Import games</h2><button type="button" id="impX" class="icon" aria-label="Close">✕</button></div>

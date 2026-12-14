@@ -11,11 +11,16 @@ import { numSan, sanOf, FL } from './chessx.js';
 import { pieceUrl } from './board.js';
 import { outcome } from './library.js';
 
-const SER = { rapid: '#338ced', blitz: '#e76624', bullet: '#00a888', classical: '#d28e05', daily: '#d28e05' };
+const SER = { rapid: '#338ced', blitz: '#e76624', bullet: '#00a888', classical: '#d28e05', daily: '#d28e05', other: '#a7a198' };
 const YOU = '#338ced', OPP = '#e76624', WDL = { w: '#0aac23', d: '#8f8a82', l: '#dc3c3d' }, WDLN = { w: 'Won', d: 'Drawn', l: 'Lost' };
 const SPEEDS = ['bullet', 'blitz', 'rapid', 'classical', 'daily'];
-const F = { acct: '', speed: '', period: '0', day: '' };
-const PERIODS = [['today', 'Today'], ['yest', 'Yesterday'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months'], ['0', 'All time'], ['day', 'A day you pick…']];
+const F = { acct: '', speed: '', period: '0', day: '', month: '', from: '', to: '' };
+// One period control: the common ones as buttons, the rest (and custom ranges) in "More"
+const QUICK = [['today', 'Today'], ['7', '7 days'], ['30', '30 days'], ['0', 'All time']];
+const MORE = [['yest', 'Yesterday'], ['90', 'Last 90 days'], ['365', 'Last 12 months'], ['day', 'A day…'], ['month', 'A month…'], ['range', 'From one date to another…']];
+const ymd = /^\d{4}-\d\d-\d\d$/;
+const monthName = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }); };
+const nextMonth = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m, 1).getTime(); };
 let getGames = () => [], onOpen = null, data = null;
 const MV = { c: null, shown: 24, run: 0 };   // the move-totals list: which rating is open, how many shown
 const MK = { type: 'bm', cause: '', shown: 24 };   // the mistakes list: which kind, which cause, how many shown
@@ -24,6 +29,9 @@ const fx = (v, d = 1) => v == null || isNaN(v) ? '–' : v.toFixed(d);
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+// games whose PGN has no time control are counted apart, under a name that says so
+const SPN = s => s === 'other' ? 'Unknown time control' : cap(s);
+const speedsIn = G => [...SPEEDS, 'other'].filter(s => G.some(g => g.r.speed === s && g.me)).filter((s, i, a) => !(s === 'daily' && a.includes('classical')));
 
 export const stats = {
   init(o) {
@@ -32,7 +40,10 @@ export const stats = {
       const m = e.target.dataset.mk; if (m) { MK[m] = e.target.value; MK.shown = 24; drawMk(); return; }
       const k = e.target.dataset.f; if (!k) return;
       F[k] = e.target.value;
+      if (k === 'period' && !e.target.value) return;
       if (k === 'period' && F.period === 'day' && !F.day) F.day = dayKey(Date.now());   // a day you pick starts as today
+      if (k === 'period' && F.period === 'range' && !F.from) { F.to = dayKey(Date.now()); F.from = dayKey(Date.now() - 29 * 864e5); }
+      if ((k === 'day' || k === 'from' || k === 'to') && e.target.value && !ymd.test(e.target.value)) return;   // still typing
       draw();
     });
     $('#vStats').addEventListener('click', onClick);
@@ -50,7 +61,13 @@ function span() {
   const today = dayKey(Date.now());
   if (F.period === 'today') return [dayStart(today), Infinity];
   if (F.period === 'yest') return [dayStart(dayKey(dayStart(today) - 1)), dayStart(today)];
-  if (F.period === 'day') return /^\d{4}-\d\d-\d\d$/.test(F.day) ? [dayStart(F.day), nextDay(F.day)] : [0, Infinity];
+  if (F.period === 'day') return ymd.test(F.day) ? [dayStart(F.day), nextDay(F.day)] : [0, Infinity];
+  if (F.period === 'month') return /^\d{4}-\d\d$/.test(F.month) ? [dayStart(F.month + '-01'), nextMonth(F.month)] : [0, Infinity];
+  if (F.period === 'range') {
+    let a = ymd.test(F.from) ? F.from : '', b = ymd.test(F.to) ? F.to : '';
+    if (a && b && a > b) [a, b] = [b, a];
+    return [a ? dayStart(a) : 0, b ? nextDay(b) : Infinity];
+  }
   return +F.period ? [Date.now() - +F.period * 864e5, Infinity] : [0, Infinity];
 }
 const oneDay = () => F.period === 'today' || F.period === 'yest' || (F.period === 'day' && /^\d{4}-\d\d-\d\d$/.test(F.day));
@@ -68,6 +85,19 @@ function gather() {
   return out.sort((a, b) => a.t - b.t || (a.r.time || '').localeCompare(b.r.time || ''));
 }
 
+// the inputs for a custom period: a day, a month that has games, or a from-to range
+function periodInputs(games) {
+  const today = dayKey(Date.now());
+  if (F.period === 'day') return '<label>Day<input type="date" data-f="day" value="' + esc(F.day) + '" max="' + today + '"></label>';
+  if (F.period === 'range') return '<label>From<input type="date" data-f="from" value="' + esc(F.from) + '" max="' + today + '"></label><label>To<input type="date" data-f="to" value="' + esc(F.to) + '" max="' + today + '"></label>';
+  if (F.period !== 'month') return '';
+  const n = {};
+  for (const r of games) if (meColor(r.white, r.black)) { const k = dayKey(gameTime(r)).slice(0, 7); n[k] = (n[k] || 0) + 1; }
+  const ms = Object.keys(n).sort().reverse();
+  if (!F.month || !n[F.month]) F.month = ms[0] || today.slice(0, 7);
+  return '<label>Month<select data-f="month">' + (ms.length ? ms : [F.month]).map(k => '<option value="' + k + '"' + (F.month === k ? ' selected' : '') + '>' + esc(monthName(k)) + (n[k] ? ' (' + plural(n[k], 'game') + ')' : '') + '</option>').join('') + '</select></label>';
+}
+
 // quiet: a background update. The page keeps its height and scroll position, and the open lists keep
 // showing until their new contents are ready, so nothing jumps.
 function draw(quiet) {
@@ -76,10 +106,10 @@ function draw(quiet) {
   if (quiet) box.style.minHeight = box.offsetHeight + 'px';
   const accts = [...new Set(games.map(r => meColor(r.white, r.black) === 'w' ? r.white : meColor(r.white, r.black) === 'b' ? r.black : null).filter(Boolean))];
   $('#stF').innerHTML = '<label>Account<select data-f="acct"><option value="">All my accounts</option>' + accts.map(a => '<option' + (F.acct === a ? ' selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></label>' +
-    '<label>Time control<select data-f="speed"><option value="">All</option>' + SPEEDS.map(s => '<option value="' + s + '"' + (F.speed === s ? ' selected' : '') + '>' + cap(s) + '</option>').join('') + '</select></label>' +
-    '<div class="seg per" role="group" aria-label="Quick periods">' + [['today', 'Today'], ['yest', 'Yesterday'], ['7', '7 days'], ['0', 'All']].map(([v, n]) => '<button type="button" data-per="' + v + '" aria-pressed="' + (F.period === v) + '">' + n + '</button>').join('') + '</div>' +
-    (F.period === 'day' ? '<label>Day<input type="date" data-f="day" value="' + esc(F.day) + '" max="' + dayKey(Date.now()) + '"></label>' : '') +
-    '<label>Period<select data-f="period">' + PERIODS.map(([v, n]) => '<option value="' + v + '"' + (F.period === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
+    '<label>Time control<select data-f="speed"><option value="">All</option>' + [...SPEEDS, 'other'].map(s => '<option value="' + s + '"' + (F.speed === s ? ' selected' : '') + '>' + SPN(s) + '</option>').join('') + '</select></label>' +
+    '<div class="pctl"><span class="pl">Period</span><div class="seg per" role="group" aria-label="Period">' + QUICK.map(([v, n]) => '<button type="button" data-per="' + v + '" aria-pressed="' + (F.period === v) + '">' + n + '</button>').join('') +
+    '<select data-f="period" aria-label="More periods" class="' + (QUICK.some(q => q[0] === F.period) ? '' : 'on') + '"><option value="">More…</option>' + MORE.map(([v, n]) => '<option value="' + v + '"' + (F.period === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div></div>' +
+    periodInputs(games);
   if (!S.me.length) {
     box.innerHTML = '<div class="empty card"><p><b>Which games are yours?</b></p><p class="mu">Stats are about your play, so the app needs your username on chess.com or lichess. Games you import with “This is me” ticked set it automatically.</p><p class="fr"><input type="text" id="stMe" placeholder="Your username" autocomplete="off" spellcheck="false" aria-label="Your username"><button type="button" class="pri" data-act="me">Save</button></p></div>';
     data = null; return;
@@ -102,24 +132,28 @@ function draw(quiet) {
   const tot = { w: {}, me: {} }; for (const g of A) for (const [k, v] of Object.entries(g.s.cnt[g.c] || {})) tot.me[k] = (tot.me[k] || 0) + v;
   for (const g of A) for (const [k, v] of Object.entries(g.s.cnt[g.oc] || {})) tot.w[k] = (tot.w[k] || 0) + v;
   data = { G, A, tot };
+  // your biggest leak: the cause behind most of your mistakes, misses and blunders (positional ones only if nothing else)
+  const lk = {}; for (const g of A) for (const b of (g.s.bad || [])) if (b.f && b.f.split(' ')[1] === g.c && b.code && b.c !== 'inaccuracy') lk[b.code] = (lk[b.code] || 0) + 1;
+  const leak = Object.entries(lk).sort((a, b) => (a[0] === 'positional') - (b[0] === 'positional') || b[1] - a[1])[0];
   let h = '<div class="tiles">' +
-    (A.length ? '<button type="button" class="tile tbtn" data-mv="brilliant" style="--c:' + CL.brilliant.c + '"><div class="tl"><span class="bg" style="--c:' + CL.brilliant.c + ';--t:' + CL.brilliant.t + '">' + CL.brilliant.s + '</span> Brilliant moves</div><div class="tv">' + (tot.me.brilliant || 0) + '</div><div class="ts">' + plural(tot.me.great || 0, 'great move') + ' · see them all</div></button>' : '') +
+    (leak ? '<button type="button" class="tile tbtn leak" data-leak="' + esc(leak[0]) + '"><div class="tl">Your biggest leak</div><div class="tv tvs">' + esc(TAGS[leak[0]] || 'Other') + '</div><div class="ts">' + plural(leak[1], 'time') + ' · <u>practise these</u></div></button>' : '') +
     tile('Games', G.length, '<span class="wdl">' + ['w', 'd', 'l'].filter(k => wdl[k]).map(k => '<i style="flex:' + wdl[k] + ';background:' + WDL[k] + '" title="' + WDLN[k] + ' ' + wdl[k] + '"></i>').join('') + '</span>' + wdl.w + ' won · ' + wdl.d + ' drawn · ' + wdl.l + ' lost') +
-    tile(cap(mainSpeed) + ' rating', r1 ?? '–', r1 != null && (rs.length > 1 || r1 !== r0) ? '<span class="' + (r1 >= r0 ? 'rup' : 'rdn') + '">' + (r1 > r0 ? '▲ +' : r1 < r0 ? '▼ ' : '± ') + (r1 - r0) + '</span>' + since : 'from ' + plural(rs.length, 'game')) +
+    tile(mainSpeed === 'other' ? 'Rating' : cap(mainSpeed) + ' rating', r1 ?? '–', r1 != null && (rs.length > 1 || r1 !== r0) ? '<span class="' + (r1 >= r0 ? 'rup' : 'rdn') + '">' + (r1 > r0 ? '▲ +' : r1 < r0 ? '▼ ' : '± ') + (r1 - r0) + '</span>' + since : 'from ' + plural(rs.length, 'game')) +
     tile('Accuracy', fx(avg(accs)), A.length ? 'average of ' + plural(A.length, 'analysed game') : 'analyse games to see this') +
     tile('Blunders per game', fx(avg(bl), 2), A.length ? fx(avg(mi), 2) + ' mistakes and misses per game' : '–') +
-    tile('Centipawn loss', fx(avg(cpl), 0), 'average per move; lower is better') +
+    tile('Pawns lost per move', fx(avg(cpl) == null ? null : avg(cpl) / 100, 2), 'how much each move gave away on average; lower is better') +
     '</div>';
   if (oneDay()) h += dayCard(G, wdl);   // the day's games, under its numbers
   if (A.length) h += '<section class="card" id="mvTot"><div class="sc-hd"><h3>Your move totals</h3></div><p class="mu sm">Every rated move you played in ' + plural(A.length, 'analysed game') + '. Click a rating to see those moves.</p><div class="mt" role="group" aria-label="Move ratings">' +
     ORD.map(k => '<button type="button" data-mv="' + k + '" aria-pressed="' + (MV.c === k) + '" style="--c:' + CL[k].c + '" title="Opponents: ' + (tot.w[k] || 0) + '"><span class="bg" style="--c:' + CL[k].c + ';--t:' + CL[k].t + '">' + CL[k].s + '</span>' + CL[k].n + ' <b class="n">' + (tot.me[k] || 0).toLocaleString() + '</b></button>').join('') +
     '</div><div id="mvList"></div></section>';
+  if (A.length) h += '<section class="card" id="mkSec"><div class="sc-hd"><h3>Your mistakes to learn from</h3></div><p class="mu sm">The position before each mistake, newest first. Red is what you played, green is what the engine wanted. Click one to review it, or practise them as puzzles: find the better move, then go on to the next.</p><div class="mkf" id="mkF"></div><div id="mkList"></div></section>';
   if (A.length < G.length) h += '<p class="note card">' + plural(G.length - A.length, 'game') + ' in this view ' + (G.length - A.length === 1 ? 'is' : 'are') + ' not analysed, so move-by-move stats use ' + plural(A.length, 'game') + '. <a href="#library">Analyse more in the library</a>.</p>';
   const card = (id, title, sub, legend, wide) => '<section class="card sc' + (wide ? ' wide' : '') + '" data-ch="' + id + '"><div class="sc-hd"><h3>' + title + '</h3><button type="button" class="tbl sm" aria-pressed="false">Table</button></div>' + (sub ? '<p class="mu sm">' + sub + '</p>' : '') + (legend || '') + '<div class="chart"></div><div class="tbw" hidden></div></section>';
   const leg = items => '<div class="leg">' + items.map(([n, c, line]) => '<span><i class="' + (line ? 'ln' : '') + '" style="background:' + c + '"></i>' + esc(n) + '</span>').join('') + '</div>';
-  const speeds = SPEEDS.filter(s => G.some(g => g.r.speed === s && g.me)).filter((s, i, a) => !(s === 'daily' && a.includes('classical')));
+  const speeds = speedsIn(G);
   h += '<div class="sgrid">' +
-    card('rating', 'Rating over time', 'Your rating after each game', speeds.length > 1 ? leg(speeds.map(s => [cap(s), SER[s], 1])) : '', 1) +
+    card('rating', 'Rating over time', 'Your rating after each game', speeds.length > 1 ? leg(speeds.map(s => [SPN(s), SER[s], 1])) : '', 1) +
     (A.length ? card('acc', 'Accuracy over time', 'Rolling average of the last 10 analysed games', leg([['You', YOU, 1], ['Opponents', OPP, 1]]), 1) : '') +
     (A.length ? card('cls', 'Move ratings per game', 'Average number of each rating in your games') : '') +
     (A.length ? card('tags', 'Why your mistakes happen', 'Inaccuracies, mistakes, misses and blunders by cause') : '') +
@@ -131,12 +165,12 @@ function draw(quiet) {
     (A.some(g => g.s.time) ? card('time', 'Time trouble', 'Mistakes and blunders per 100 moves') : '') +
     '</div>';
   if (A.length) h += causesCard(A);
-  if (A.length) h += '<section class="card" id="mkSec"><div class="sc-hd"><h3>Your mistakes to learn from</h3></div><p class="mu sm">The position before each mistake, newest first. Red is what you played, green is what the engine wanted. Click one to review it, or practise them as puzzles: find the better move, then go on to the next.</p><div class="mkf" id="mkF"></div><div id="mkList"></div></section>';
   box.innerHTML = h;
   charts();
   if (keep) { const a = $('#mvList'), b = $('#mkList'); if (a) a.innerHTML = keep.mv; if (b) b.innerHTML = keep.mk; }
   if (A.length) drawMk();
   const done = MV.c ? moveList(quiet) : null;
+  warmIndex();
   if (quiet) { scrollTo(0, y); Promise.resolve(done).then(() => { box.style.minHeight = ''; scrollTo(0, y); }); }
 }
 
@@ -254,8 +288,8 @@ const roll = (a, n = 10) => a.map((_, i) => { const s = a.slice(Math.max(0, i - 
 
 const CH = {
   rating(G, A, w) {
-    const sp = SPEEDS.filter(s => G.some(g => g.r.speed === s && g.me)).filter((s, i, a) => !(s === 'daily' && a.includes('classical')));
-    const series = sp.map(s => ({ n: cap(s), c: SER[s], pts: G.filter(g => g.r.speed === s && g.me).map(g => [g.t, g.me, (g.o ? WDLN[g.o].toLowerCase() : '') + ' vs ' + (g.opp || '?')]) })).filter(s => s.pts.length);
+    const sp = speedsIn(G);
+    const series = sp.map(s => ({ n: SPN(s), c: SER[s], pts: G.filter(g => g.r.speed === s && g.me).map(g => [g.t, g.me, (g.o ? WDLN[g.o].toLowerCase() : '') + ' vs ' + (g.opp || '?')]) })).filter(s => s.pts.length);
     if (!series.length) return { html: '<p class="mu">No ratings in these games.</p>', table: '' };
     const r = lineChart(w, series);
     return { html: r.html, hover: r.hover, table: '<tr><th>Time control</th><th>First</th><th>Latest</th><th>Lowest</th><th>Highest</th><th>Games</th></tr>' + series.map(s => { const v = s.pts.map(p => p[1]); return '<tr><td>' + s.n + '</td><td>' + v[0] + '</td><td>' + v[v.length - 1] + '</td><td>' + Math.min(...v) + '</td><td>' + Math.max(...v) + '</td><td>' + v.length + '</td></tr>'; }).join('') };
@@ -321,21 +355,51 @@ function wdlRows(groups, extra) {
 // 'brilliant move' / 'brilliant moves', 'inaccuracy' / 'inaccuracies'
 const PL = { inaccuracy: 'inaccuracies', mistake: 'mistakes', miss: 'misses', blunder: 'blunders' };
 const noun = (c, many) => BAD[c] ? (many ? PL[c] : c) : CL[c].n.toLowerCase() + (many ? ' moves' : ' move');
+// Finding every move of one rating means re-reading each game, so each game's rated moves are worked out
+// once (in the background as soon as Stats opens) and kept while the app is open.
+const IDX = new Map();
+const idxKey = r => r.id + '|' + (r.analysedAt || 0) + '|' + (r.depth || '');
+function indexOf(r) {
+  const key = idxKey(r); let v = IDX.get(key);
+  if (v) return v;
+  v = [];
+  try {
+    const g = parseGame(r.pgn); g.an = unpack(r.an, g.fens.length); reviewGame(g);
+    g.cls.forEach((k, j) => { if (k) v.push({ c: k, side: g.moves[j].color, f: g.fens[j], u: g.moves[j].uci, b: (g.an[j] && g.an[j][1] || '').split(' ')[0], k: j }); });
+  } catch (e) { /* unreadable game */ }
+  IDX.set(key, v); return v;
+}
+let idxRun = 0;
+// work through the games newest first, a little at a time, so the page stays smooth
+function warmIndex() {
+  if (!data) return;
+  const run = ++idxRun, todo = data.A.slice().reverse().map(g => g.r).filter(r => !IDX.has(idxKey(r)));
+  const step = dl => {
+    if (run !== idxRun) return;
+    const t0 = performance.now();
+    while (todo.length && (dl ? dl.timeRemaining() > 2 : performance.now() - t0 < 8)) indexOf(todo.shift());
+    if (todo.length) idle(step);
+  };
+  idle(step);
+}
+const idle = f => window.requestIdleCallback ? requestIdleCallback(f, { timeout: 400 }) : setTimeout(() => f(null), 16);
+
 async function moveList(quiet) {
   const box = $('#mvList'); if (!box || !data) return;
   const c = MV.c, want = MV.shown, run = ++MV.run;
   if (!c) { box.innerHTML = ''; return; }
   const total = data.tot.me[c] || 0;
   if (!total) { box.innerHTML = '<p class="mu">No ' + noun(c, true) + ' in these games yet.</p>'; return; }
-  if (!quiet) box.innerHTML = '<p class="mu sm">Finding them…</p>';
   const items = [], games = data.A.filter(g => (g.s.cnt[g.c] || {})[c]).reverse();
+  let t0 = performance.now(), slow = false;
   for (let i = 0; i < games.length && items.length < want; i++) {
     const { r, c: side } = games[i];
-    try {
-      const g = parseGame(r.pgn); g.an = unpack(r.an, g.fens.length); reviewGame(g);
-      g.cls.forEach((k, j) => { if (k === c && g.moves[j].color === side) items.push({ r, side, f: g.fens[j], u: g.moves[j].uci, san: g.moves[j].san, b: (g.an[j] && g.an[j][1] || '').split(' ')[0], k: j }); });
-    } catch (e) { /* unreadable game */ }
-    if (i % 8 === 7) { await new Promise(res => setTimeout(res)); if (run !== MV.run) return; }
+    for (const m of indexOf(r)) if (m.c === c && m.side === side) items.push({ r, side, f: m.f, u: m.u, b: m.b, k: m.k });
+    // only games not worked out yet take time: show that, and let the page breathe
+    if (performance.now() - t0 > 40) {
+      if (!slow && !quiet) { slow = true; box.innerHTML = '<p class="mu sm">Finding them…</p>'; }
+      await new Promise(res => setTimeout(res)); if (run !== MV.run) return; t0 = performance.now();
+    }
   }
   if (run !== MV.run) return;
   const bad = !!BAD[c], shown = items.slice(0, want);
@@ -398,10 +462,14 @@ const CAUSES = [
 function causesCard(A) {
   const ex = {}, n = {};
   for (const g of [...A].reverse()) for (const b of (g.s.bad || [])) if (b.f && b.f.split(' ')[1] === g.c && b.code) { n[b.code] = (n[b.code] || 0) + 1; if (!ex[b.code]) ex[b.code] = { g, b }; }
+  // causes you have made come first, most often first, each with your latest example; the rest fold into one line
+  const seen = CAUSES.filter(c => n[c[0]]).sort((a, b) => n[b[0]] - n[a[0]]), unseen = CAUSES.filter(c => !n[c[0]]);
+  const cx = ([k, what, eg]) => { const e = ex[k];
+    return '<div class="cx"><div class="cxt"><h4>' + esc(TAGS[k]) + (n[k] ? ' <span class="mu sm">' + plural(n[k], 'time') + '</span>' : '') + '</h4><p>' + esc(what) + '</p><p class="mu sm"><b>For example:</b> ' + esc(eg) + '</p></div>' +
+      (e ? '<div class="cxe">' + tileHtml(e.g.r, e.g.c, e.b.k, e.b.f, e.b.u, e.b.b, e.b.c) + '</div>' : '') + '</div>'; };
   return '<section class="card" id="causes"><div class="sc-hd"><h3>The mistake causes, explained</h3></div><p class="mu sm">How the app decides why a move went wrong, what it looks like over the board, and your most recent one of each. Click an example to review it.</p><div class="cxs">' +
-    CAUSES.map(([k, what, eg]) => { const e = ex[k];
-      return '<div class="cx"><div class="cxt"><h4>' + esc(TAGS[k]) + (n[k] ? ' <span class="mu sm">' + plural(n[k], 'time') + '</span>' : '') + '</h4><p>' + esc(what) + '</p><p class="mu sm"><b>For example:</b> ' + esc(eg) + '</p></div>' +
-        (e ? '<div class="cxe">' + tileHtml(e.g.r, e.g.c, e.b.k, e.b.f, e.b.u, e.b.b, e.b.c) + '</div>' : '<div class="cxe cxn mu sm">None in these games</div>') + '</div>'; }).join('') + '</div></section>';
+    seen.map(cx).join('') + '</div>' +
+    (unseen.length ? '<details class="cxu"><summary>Not in these games: ' + esc(unseen.map(c => TAGS[c[0]]).join(', ')) + '</summary><div class="cxs">' + unseen.map(cx).join('') + '</div></details>' : '') + '</section>';
 }
 function mini(fen, orient, played, best, good) {
   const xy = sq => { const f = FL.indexOf(sq[0]), r = +sq[1] - 1; return orient === 'w' ? [f, 7 - r] : [7 - f, r]; };
@@ -416,6 +484,8 @@ function onClick(e) {
   if (t) { const sec = t.closest('.sc'), on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', on); t.textContent = on ? 'Chart' : 'Table'; sec.querySelector('.chart').hidden = on; sec.querySelector('.tbw').hidden = !on; return; }
   const gi = e.target.closest('.gi'); if (gi) { onOpen({ id: gi.dataset.id, ply: +gi.dataset.k }); return; }
   const dg = e.target.closest('.dg[data-open]'); if (dg) { onOpen({ id: dg.dataset.open }); return; }
+  const lk = e.target.closest('[data-leak]');
+  if (lk) { MK.type = 'all'; MK.cause = lk.dataset.leak; MK.shown = 24; drawMk(); $('#mkSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   const mv = e.target.closest('[data-mv]');
   if (mv) {
     const k = mv.dataset.mv, fromTile = mv.classList.contains('tbtn');
