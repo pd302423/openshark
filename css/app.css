@@ -346,3 +346,37 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
   .nav{gap:4px;flex-wrap:nowrap}.nav button{min-width:0;flex:1 1 0;max-width:52px;padding:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* coach crab */
+.crabrow{display:flex;align-items:flex-end;gap:12px;margin-top:8px}
+.crab{flex:0 0 76px;width:76px;height:64px}
+.crab-svg{display:block;width:100%;height:100%;overflow:visible;animation:crIdle 3.4s ease-in-out infinite}
+.crab .m,.crab .sweat,.crab .spark{display:none}
+.crab.m-happy .smile,.crab.m-wow .grin,.crab.m-hmm .flat,.crab.m-think .flat,.crab.m-worried .frown,.crab.m-shock .oh{display:inline}
+.crab.m-worried .sweat,.crab.m-shock .sweat,.crab.m-wow .spark{display:inline}
+.crab .pu,.crab .eyes,.crab .arm,.crab .jaw{transform-box:fill-box}
+.crab .pu{transform-origin:center;transition:transform .3s}
+.crab.m-think .pu{transform:translate(-2px,-3px)}
+.crab.m-hmm .pu{transform:translate(3px,1px)}
+.crab.m-shock .pu{transform:scale(.7)}
+.crab.m-worried .lid{transform:translateY(2px)}
+.crab .eyes{transform-origin:center;animation:crBlink 5.5s infinite}
+.crab .arm.l{transform-origin:100% 100%}.crab .arm.r{transform-origin:0 100%}
+.crab .arm.l .jaw.up{transform-origin:100% 100%}.crab .arm.r .jaw.up{transform-origin:0 100%}
+.crab.hop{animation:crHop .45s cubic-bezier(.3,1.6,.5,1)}
+.crab.hop.m-happy .jaw.up,.crab.hop.m-wow .jaw.up{animation:crSnap .22s ease-in-out 3}
+.crab.hop.m-wow .arm.l{animation:crWaveL .7s ease-in-out}.crab.hop.m-wow .arm.r{animation:crWaveR .7s ease-in-out}
+.crab.hop.m-shock,.crab.hop.m-worried{animation:crShake .45s ease-in-out}
+.crab.m-think .arm.r{transform:rotate(-14deg)}
+.bubble{position:relative;flex:1;min-width:0;background:#f7f3ee;color:#26211d;border-radius:14px;padding:9px 13px;min-height:44px;box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.bubble::before{content:'';position:absolute;left:-8px;bottom:16px;border:8px solid transparent;border-left:0;border-right-color:#f7f3ee}
+.bubble .ch-tx{margin:0;color:inherit;line-height:1.45}
+@keyframes crIdle{50%{transform:translateY(1.5px)}}
+@keyframes crBlink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+@keyframes crHop{0%{transform:translateY(0)}40%{transform:translateY(-9px)}100%{transform:translateY(0)}}
+@keyframes crSnap{50%{transform:rotate(-22deg)}}
+@keyframes crWaveL{30%,70%{transform:rotate(18deg)}50%{transform:rotate(-8deg)}}
+@keyframes crWaveR{30%,70%{transform:rotate(-18deg)}50%{transform:rotate(8deg)}}
+@keyframes crShake{20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
+@media (max-width:560px){.crab{flex-basis:58px;width:58px;height:50px}.crabrow{gap:9px}}
+@media (prefers-reduced-motion:reduce){.crab,.crab *,.crab-svg{animation:none!important;transition:none!important}}

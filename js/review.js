@@ -4,6 +4,7 @@ import { S, setS, meColor } from './settings.js';
 import { C, uo, rec, stm, oth, term, Wstm, Ww, cpW, evStr, scoreStr, sc, Wof, neg, numSan, sanOf, pvMoves, figSan, captured, mat, kingSq, setMe, getMe, moveNo, GL, VAL } from './chessx.js';
 import { CL, ORD, BAD, KEY, LISTED, FINE, art, rate, reviewGame, isDone, keyMoments, PHASES } from './classify.js';
 import { why, note, headline, TAGS } from './coach.js';
+import { talk, CRAB_SVG } from './crab.js';
 import { parseGame, annotatedPgn, tcLabel } from './pgn.js';
 import { BK, bookKey } from './book.js';
 import { Board, pieceUrl } from './board.js';
@@ -53,7 +54,7 @@ export const review = {
     bus.on('analysis', ev => { if (ev.g && ev.g === G) { if (ev.state === 'done' || ev.state === 'error' || ev.state === 'stopped') renderAll(); else paint(); } });
     bus.on('settings', k => {
       if (['theme', 'pieces', 'coords', 'anim', 'hlLast'].includes(k)) applyLook();
-      if (['me', 'notation', 'arrows'].includes(k) && G) { setMe(meColor(G.H.White, G.H.Black)); renderAll(); }
+      if (['me', 'notation', 'arrows', 'crab'].includes(k) && G) { setMe(meColor(G.H.White, G.H.Black)); renderAll(); }
       if (k === 'lines' || k === 'engine' || k === 'threads' || k === 'hash') live.restart();
     });
   },
@@ -299,13 +300,15 @@ function lineHtml(f, pv, n = 8) {
   const mv = pvMoves(f, pv, n); if (!mv.length) return '';
   return '<span class="pvl" data-f="' + esc(f) + '">' + mv.map((x, j) => (stm(x.f) === 'w' ? '<span class="no">' + moveNo(x.f) + '.</span>' : j === 0 ? '<span class="no">' + moveNo(x.f) + '…</span>' : '') + '<button type="button" class="tk" data-u="' + mv.slice(0, j + 1).map(y => y.uci).join(' ') + '">' + sanTxt(x.m) + '</button>').join('') + '</span>';
 }
+let crabSaid = '';
 function drawCoach() {
-  let h = '', t = '', line = '', b = '';
+  let h = '', t = '', line = '', b = '', mood = 'happy', say = null;
   const ev = a => '<span class="ev">' + esc(a) + '</span>';
   const busy = analyzer.has(G.id), done = isDone(G);
   if (mode === 'retry' && rt) {
     const S2 = rt.side, cls = G.cls[rt.k];
     h = (rt.solved ? badge('best', 1) : '<span class="bg l q">?</span>') + '<b>' + (rt.solved ? 'Solved' : 'Find a better move') + '</b>';
+    mood = rt.solved ? 'wow' : rt.msg ? 'hmm' : 'think';
     t = rt.msg || ('It’s ' + (getMe() ? (S2 === getMe() ? 'your' : 'their') : (S2 === 'w' ? 'White’s' : 'Black’s')) + ' move. In the game, ' + numSan(rt.f, G.moves[rt.k].san) + ' was ' + art(cls) + ' ' + CL[cls].n.toLowerCase() + '. Drag a piece or click it, then click a square.');
     if (rt.show) line = lineHtml(rt.f, (G.an[rt.k][1] || '').split(' '));
     b = (rt.solved ? '' : '<button data-a="answer" type="button">Show answer</button>') + '<button data-a="cont" type="button" class="' + (rt.solved ? 'pri' : '') + '">Back to the game</button>';
@@ -313,22 +316,25 @@ function drawCoach() {
     const v = vr.list[vr.cur - 1];
     h = (v.cls ? badge(v.cls, 1) : '') + '<b>' + (v.cls ? esc(headline(numSan(v.f, v.m.san), v.cls)) : esc(numSan(v.f, v.m.san))) + '</b>' + (v.a1 !== undefined ? ev(evStr(v.a1, v.fa)) : '');
     t = v.msg || (v.x ? note(v.x, v.cls) : 'Checking this move…');
+    say = v.msg ? { mood: 'hmm', text: v.msg } : v.x ? talk(v.x, v.cls, { open: G.open }) : { mood: 'think', text: pickWait(v.f) };
     if (v.x && v.cls && !FINE[v.cls] && v.x.a0) line = lineHtml(v.f, (v.x.a0[1] || '').split(' '));
     b = '<button data-a="undo" type="button">Take back</button><button data-a="cont" type="button">Back to the game</button>';
-  } else if (G.err) { h = '<b>Analysis stopped</b>'; t = G.err; b = '<button data-a="resume" type="button" class="pri">Try again</button>'; }
+  } else if (G.err) { h = '<b>Analysis stopped</b>'; t = G.err; mood = 'worried'; b = '<button data-a="resume" type="button" class="pri">Try again</button>'; }
   else if (ply === 0) {
     const a = G.acc, m = getMe(), ks = keyList();
     h = '<b>' + (G.sample ? 'Sample review: the Opera Game' : 'Game review') + '</b>';
     if (a && (a.w != null || a.b != null)) t = (m ? 'Your accuracy: ' + fx(a[m]) + '. Opponent: ' + fx(a[oth(m)]) + '. ' : 'Accuracy: White ' + fx(a.w) + ', Black ' + fx(a.b) + '. ') + (ks.length ? (m ? 'You' : 'The game') + ' had ' + plural(ks.length, 'big mistake') + ', marked on the graph. ' : '') + 'Step through with the arrow keys, or click any move.';
     else t = busy ? 'Moves get their ratings as the engine reaches them.' : 'This game hasn’t been analysed yet. Choose a depth above and press Analyse.';
     if (G.sample && !busy) t += ' Morphy’s famous game from 1858, reviewed in advance by Stockfish 19. Use Import games to review your own.';
+    if (a && (a.w != null || a.b != null)) t = 'Let’s look at this game together! ' + t; else mood = busy ? 'think' : 'happy';
     b = (ks.length ? '<button data-a="next" type="button" class="pri">First mistake</button>' : '') + '<button data-a="step" type="button"' + (ks.length ? '' : ' class="pri"') + '>Start review</button>';
   } else {
     const k = ply - 1, m = G.moves[k], c = G.cls[k];
-    if (!c) { h = '<b>' + label(G.fens[k], m) + '</b>'; t = busy ? 'Waiting for the engine to reach this move.' : 'Not analysed yet.'; }
+    if (!c) { h = '<b>' + label(G.fens[k], m) + '</b>'; t = busy ? 'Waiting for the engine to reach this move.' : 'Not analysed yet.'; mood = 'think'; if (busy) t = pickWait(G.fens[k + 1]); }
     else {
       h = badge(c, 1) + '<b>' + esc(headline(numSan(G.fens[k], m.san), c)) + '</b>' + ev(evStr(G.an[ply], G.fens[ply]));
       t = note(G.ctx[k], c, G.open);
+      say = talk(G.ctx[k], c, { open: G.open });
       if (!FINE[c] && G.ctx[k].a0) line = lineHtml(G.fens[k], (G.ctx[k].a0[1] || '').split(' '));
       if (BAD[c]) b += '<button data-a="retry" type="button" class="pri">Retry</button>';
     }
@@ -339,8 +345,16 @@ function drawCoach() {
   if (busy) b += '<button data-a="stop" type="button">Stop analysis</button>';
   else if (!G.sample && !done && !G.err && G.an.some(a => a !== undefined)) b += '<button data-a="resume" type="button">Finish analysis</button>';
   const prog = busy ? progress() : '';
-  $('#coach').innerHTML = '<div class="ch-hd">' + h + '</div><p class="ch-tx">' + esc(t) + '</p>' + (line ? '<div class="ch-ln"><span class="mu">Best line</span>' + line + '</div>' : '') + prog + (b ? '<div class="bt">' + b + '</div>' : '');
+  let body = '<p class="ch-tx">' + esc(t) + '</p>';
+  if (S.crab) {
+    if (!say) say = { mood, text: t };
+    const hop = say.text !== crabSaid; crabSaid = say.text;
+    body = '<div class="crabrow"><div class="crab m-' + say.mood + (hop ? ' hop' : '') + '" role="img" aria-label="Coach crab">' + CRAB_SVG + '</div><div class="bubble"><p class="ch-tx">' + esc(say.text) + '</p></div></div>';
+  }
+  $('#coach').innerHTML = '<div class="ch-hd">' + h + '</div>' + body + (line ? '<div class="ch-ln"><span class="mu">Best line</span>' + line + '</div>' : '') + prog + (b ? '<div class="bt">' + b + '</div>' : '');
 }
+const WAIT = ['Hmm, let me think about this one…', 'Counting the attackers and defenders…', 'Thinking… my claws are crossed.', 'Give me a second to look deeper…', 'Checking every capture and check…'];
+const pickWait = f => { let h = 0; for (let i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) | 0; return WAIT[Math.abs(h) % WAIT.length]; };
 function progress() {
   const n = G.an.length, d = G.an.filter(a => a !== undefined).length, eng = analyzer.current(), first = eng && eng.g === G;
   const sec = perPos(S.engine, G.depth || S.preset) ?? (PRESETS[G.depth || S.preset] || PRESETS.standard).est, left = Math.round((n - d) * sec);

@@ -9,7 +9,7 @@ export const DEF = {
   hash: 0,              // MB, 0 = automatic
   preset: 'standard',   // analysis depth preset
   lines: 3,             // live engine lines (MultiPV)
-  theme: 'green', pieces: 'cburnett', coords: true, anim: 'normal', arrows: true, hlLast: true,
+  theme: 'green', pieces: 'cburnett', coords: true, anim: 'normal', arrows: true, hlLast: true, crab: true,
   sound: 'wood', volume: 0.7,
   notation: 'san',      // 'san' or 'figurine'
   live: false,          // live engine lines on
