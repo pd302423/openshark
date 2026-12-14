@@ -1,8 +1,8 @@
 {
   "firestore": { "rules": "firestore.rules" },
   "hosting": {
-    "public": "../_site",
-    "predeploy": "node ../scripts/site.js",
+    "public": "_site",
+    "predeploy": "node \"$PROJECT_DIR/../scripts/site.js\" \"$PROJECT_DIR/_site\"",
     "cleanUrls": false,
     "headers": [
       { "source": "**", "headers": [
