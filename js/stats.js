@@ -3,7 +3,9 @@
 // win / draw / loss as two poles with a neutral middle, always shown with labels.
 import { $, $$, esc, bus, plural, niceDate, debounce, MON, clamp } from './util.js';
 import { S, addMe, meColor } from './settings.js';
-import { CL, ORD } from './classify.js';
+import { CL, ORD, BAD, reviewGame } from './classify.js';
+import { parseGame } from './pgn.js';
+import { unpack } from './store.js';
 import { TAGS } from './coach.js';
 import { numSan, sanOf, FL } from './chessx.js';
 import { pieceUrl } from './board.js';
@@ -14,6 +16,7 @@ const YOU = '#338ced', OPP = '#e76624', WDL = { w: '#0aac23', d: '#8f8a82', l: '
 const SPEEDS = ['bullet', 'blitz', 'rapid', 'classical', 'daily'];
 const F = { acct: '', speed: '', period: '0' };
 let getGames = () => [], onOpen = null, data = null;
+const MV = { c: null, shown: 24, run: 0 };   // the move-totals list: which rating is open, how many shown
 const fx = (v, d = 1) => v == null || isNaN(v) ? '–' : v.toFixed(d);
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
@@ -59,20 +62,26 @@ function draw() {
   const G = gather();
   if (!G.length) { box.innerHTML = '<div class="empty card"><p><b>No games to count yet.</b></p><p class="mu">' + (games.length ? 'None of your saved games match these filters, or none were played by ' + esc(S.me.join(', ')) + '.' : 'Import your games to see your stats.') + '</p><p><button type="button" class="pri" data-act="import">Import games</button></p></div>'; data = null; return; }
   const A = G.filter(g => g.s);
-  data = { G, A };
   const wdl = { w: 0, d: 0, l: 0 }; for (const g of G) if (g.o) wdl[g.o]++;
   const mainSpeed = F.speed || Object.entries(G.reduce((m, g) => (m[g.r.speed] = (m[g.r.speed] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1])[0][0];
   const rs = G.filter(g => g.r.speed === mainSpeed && g.me), r1 = rs.length ? rs[rs.length - 1].me : null, r0 = rs.length ? rs[0].me : null;
   const accs = A.map(g => g.s.acc && g.s.acc[g.c]).filter(v => v != null), bl = A.map(g => (g.s.cnt[g.c].blunder || 0)), mi = A.map(g => (g.s.cnt[g.c].mistake || 0) + (g.s.cnt[g.c].miss || 0));
   const cpl = A.map(g => g.s.acpl && g.s.acpl[g.c]).filter(v => v != null);
   const tile = (l, v, sub) => '<div class="tile"><div class="tl">' + l + '</div><div class="tv">' + v + '</div><div class="ts">' + sub + '</div></div>';
+  const tot = { w: {}, me: {} }; for (const g of A) for (const [k, v] of Object.entries(g.s.cnt[g.c] || {})) tot.me[k] = (tot.me[k] || 0) + v;
+  for (const g of A) for (const [k, v] of Object.entries(g.s.cnt[g.oc] || {})) tot.w[k] = (tot.w[k] || 0) + v;
+  data = { G, A, tot };
   let h = '<div class="tiles">' +
+    (A.length ? '<button type="button" class="tile tbtn" data-mv="brilliant" style="--c:' + CL.brilliant.c + '"><div class="tl"><span class="bg" style="--c:' + CL.brilliant.c + ';--t:' + CL.brilliant.t + '">' + CL.brilliant.s + '</span> Brilliant moves</div><div class="tv">' + (tot.me.brilliant || 0) + '</div><div class="ts">' + plural(tot.me.great || 0, 'great move') + ' · see them all</div></button>' : '') +
     tile('Games', G.length, '<span class="wdl">' + ['w', 'd', 'l'].filter(k => wdl[k]).map(k => '<i style="flex:' + wdl[k] + ';background:' + WDL[k] + '" title="' + WDLN[k] + ' ' + wdl[k] + '"></i>').join('') + '</span>' + wdl.w + ' won · ' + wdl.d + ' drawn · ' + wdl.l + ' lost') +
     tile(cap(mainSpeed) + ' rating', r1 ?? '–', r1 != null && rs.length > 1 ? '<span class="' + (r1 >= r0 ? 'up' : 'dn') + '">' + (r1 >= r0 ? '▲ +' : '▼ ') + (r1 - r0) + '</span> since ' + esc(niceDate(rs[0].r.date)) : 'from ' + plural(rs.length, 'game')) +
     tile('Accuracy', fx(avg(accs)), A.length ? 'average of ' + plural(A.length, 'analysed game') : 'analyse games to see this') +
     tile('Blunders per game', fx(avg(bl), 2), A.length ? fx(avg(mi), 2) + ' mistakes and misses per game' : '–') +
     tile('Centipawn loss', fx(avg(cpl), 0), 'average per move; lower is better') +
     '</div>';
+  if (A.length) h += '<section class="card" id="mvTot"><div class="sc-hd"><h3>Your move totals</h3></div><p class="mu sm">Every rated move you played in ' + plural(A.length, 'analysed game') + '. Click a rating to see those moves.</p><div class="mt" role="group" aria-label="Move ratings">' +
+    ORD.map(k => '<button type="button" data-mv="' + k + '" aria-pressed="' + (MV.c === k) + '" style="--c:' + CL[k].c + '" title="Opponents: ' + (tot.w[k] || 0) + '"><span class="bg" style="--c:' + CL[k].c + ';--t:' + CL[k].t + '">' + CL[k].s + '</span>' + CL[k].n + ' <b class="n">' + (tot.me[k] || 0).toLocaleString() + '</b></button>').join('') +
+    '</div><div id="mvList"></div></section>';
   if (A.length < G.length) h += '<p class="note card">' + plural(G.length - A.length, 'game') + ' in this view ' + (G.length - A.length === 1 ? 'is' : 'are') + ' not analysed, so move-by-move stats use ' + plural(A.length, 'game') + '. <a href="#library">Analyse more in the library</a>.</p>';
   const card = (id, title, sub, legend, wide) => '<section class="card sc' + (wide ? ' wide' : '') + '" data-ch="' + id + '"><div class="sc-hd"><h3>' + title + '</h3><button type="button" class="tbl sm" aria-pressed="false">Table</button></div>' + (sub ? '<p class="mu sm">' + sub + '</p>' : '') + (legend || '') + '<div class="chart"></div><div class="tbw" hidden></div></section>';
   const leg = items => '<div class="leg">' + items.map(([n, c, line]) => '<span><i class="' + (line ? 'ln' : '') + '" style="background:' + c + '"></i>' + esc(n) + '</span>').join('') + '</div>';
@@ -92,6 +101,7 @@ function draw() {
   if (A.length) h += '<section class="card"><div class="sc-hd"><h3>Your recent blunders and misses</h3></div><p class="mu sm">The position before each one. Red is what was played, green is what the engine wanted. Click one to review it.</p><div class="gal" id="gal"></div></section>';
   box.innerHTML = h;
   charts();
+  if (MV.c) moveList();
 }
 
 function charts() {
@@ -123,7 +133,13 @@ function timeTicks(x0, x1, maxN) {
     return out;
   }
   const a = new Date(x0), b = new Date(x1), months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth();
-  const stepM = [1, 2, 3, 6, 12, 24].find(k => months / k <= maxN) || 24, multi = a.getUTCFullYear() !== b.getUTCFullYear();
+  const stepM = [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200, 2400].find(k => months / k <= maxN) || 2400, multi = a.getUTCFullYear() !== b.getUTCFullYear();
+  // spans of years (say an old famous game among recent ones): ticks on round years, labelled by year
+  if (stepM >= 12) {
+    const sy = stepM / 12;
+    for (let y = Math.ceil((a.getUTCFullYear() + 1) / sy) * sy; ; y += sy) { const t = Date.UTC(y, 0, 1); if (t > x1) break; out.push([t, String(y)]); }
+    if (out.length) return out;
+  }
   for (let m = a.getUTCMonth() + 1; ; m += stepM) {
     const t = Date.UTC(a.getUTCFullYear(), m, 1); if (t > x1) break;
     const d = new Date(t); out.push([t, MON[d.getUTCMonth()] + (multi && (d.getUTCMonth() < stepM || !out.length) ? ' ' + d.getUTCFullYear() : '')]);
@@ -245,6 +261,37 @@ function wdlRows(groups, extra) {
   return { html, hover: tipHover, table: '<tr><th></th><th>Games</th><th>Won</th><th>Drawn</th><th>Lost</th>' + (extra ? '<th>Accuracy</th>' : '') + '</tr>' + rows.map(r => '<tr><td>' + esc(r.n) + '</td><td>' + r.gs.length + '</td><td>' + r.o.w + '</td><td>' + r.o.d + '</td><td>' + r.o.l + '</td>' + (extra ? '<td>' + extra(r.gs) + '</td>' : '') + '</tr>').join('') };
 }
 
+/* ---------- the moves behind a total ---------- */
+// The saved summary keeps counts, not positions, so the games are rated again from their saved engine
+// results (no new analysis), newest first, only until enough moves are found to show.
+// 'brilliant move' / 'brilliant moves', 'inaccuracy' / 'inaccuracies'
+const PL = { inaccuracy: 'inaccuracies', mistake: 'mistakes', miss: 'misses', blunder: 'blunders' };
+const noun = (c, many) => BAD[c] ? (many ? PL[c] : c) : CL[c].n.toLowerCase() + (many ? ' moves' : ' move');
+async function moveList() {
+  const box = $('#mvList'); if (!box || !data) return;
+  const c = MV.c, want = MV.shown, run = ++MV.run;
+  if (!c) { box.innerHTML = ''; return; }
+  const total = data.tot.me[c] || 0;
+  if (!total) { box.innerHTML = '<p class="mu">No ' + noun(c, true) + ' in these games yet.</p>'; return; }
+  box.innerHTML = '<p class="mu sm">Finding them…</p>';
+  const items = [], games = data.A.filter(g => (g.s.cnt[g.c] || {})[c]).reverse();
+  for (let i = 0; i < games.length && items.length < want; i++) {
+    const { r, c: side } = games[i];
+    try {
+      const g = parseGame(r.pgn); g.an = unpack(r.an, g.fens.length); reviewGame(g);
+      g.cls.forEach((k, j) => { if (k === c && g.moves[j].color === side) items.push({ r, side, f: g.fens[j], u: g.moves[j].uci, san: g.moves[j].san, b: (g.an[j] && g.an[j][1] || '').split(' ')[0], k: j }); });
+    } catch (e) { /* unreadable game */ }
+    if (i % 8 === 7) { await new Promise(res => setTimeout(res)); if (run !== MV.run) return; }
+  }
+  if (run !== MV.run) return;
+  const bad = !!BAD[c], shown = items.slice(0, want);
+  box.innerHTML = '<p class="mu sm">' + (total === 1 ? 'Your only ' + noun(c) + '.' : 'Newest first: ' + shown.length + ' of ' + total.toLocaleString() + '.') + (bad ? ' Red is what you played, green is what the engine wanted.' : '') + ' Click one to review it.</p>' +
+    '<div class="gal">' + shown.map(m => '<button type="button" class="gi" data-id="' + esc(m.r.id) + '" data-k="' + m.k + '">' + mini(m.f, m.side, m.u, bad && m.b !== m.u ? m.b : '', !bad) +
+      '<span class="gt"><b>' + esc(numSan(m.f, m.san)) + '</b> <span class="bg" style="--c:' + CL[c].c + ';--t:' + CL[c].t + '" title="' + CL[c].n + '">' + CL[c].s + '</span>' + (bad && m.b && m.b !== m.u ? ' best ' + esc(sanOf(m.f, m.b)) : '') +
+      '<br><span class="mu">' + esc(niceDate(m.r.date)) + ' vs ' + esc(m.side === 'w' ? m.r.black : m.r.white) + '</span></span></button>').join('') + '</div>' +
+    (shown.length < total && items.length >= want ? '<p><button type="button" id="mvMore">Show more</button></p>' : '');
+}
+
 /* ---------- blunder gallery ---------- */
 function gallery(A) {
   const items = [];
@@ -252,18 +299,28 @@ function gallery(A) {
   if (!items.length) return '<p class="mu">No blunders in these games.</p>';
   return items.slice(0, 12).map(({ g, b }) => '<button type="button" class="gi" data-id="' + esc(g.r.id) + '" data-k="' + b.k + '">' + mini(b.f, g.c, b.u, b.b) + '<span class="gt"><b>' + esc(numSan(b.f, sanOf(b.f, b.u))) + '</b> <span class="bg" style="--c:' + CL[b.c].c + ';--t:' + CL[b.c].t + '" title="' + CL[b.c].n + '">' + CL[b.c].s + '</span> best ' + esc(sanOf(b.f, b.b)) + '<br><span class="mu">' + esc(niceDate(g.r.date)) + ' vs ' + esc(g.c === 'w' ? g.r.black : g.r.white) + '</span></span></button>').join('');
 }
-function mini(fen, orient, played, best) {
+function mini(fen, orient, played, best, good) {
   const xy = sq => { const f = FL.indexOf(sq[0]), r = +sq[1] - 1; return orient === 'w' ? [f, 7 - r] : [7 - f, r]; };
   let h = '<span class="mb">';
   fen.split(' ')[0].split('/').forEach((row, ri) => { let fi = 0; for (const ch of row) { if (/\d/.test(ch)) { fi += +ch; continue; } const t = ch.toLowerCase(), [x, y] = xy(FL[fi] + (8 - ri)); h += '<img alt="" src="' + pieceUrl(S.pieces === 'symbols' ? 'cburnett' : S.pieces, (ch === t ? 'b' : 'w') + t) + '" style="left:' + x * 12.5 + '%;top:' + y * 12.5 + '%">'; fi++; } });
   const ar = (u, c) => { if (!u) return ''; const [a, b] = [xy(u.slice(0, 2)), xy(u.slice(2, 4))]; return '<line x1="' + (a[0] * 10 + 5) + '" y1="' + (a[1] * 10 + 5) + '" x2="' + (b[0] * 10 + 5) + '" y2="' + (b[1] * 10 + 5) + '" stroke="' + c + '" stroke-width="1.6" stroke-linecap="round" marker-end="url(#mh' + c.slice(1) + ')" opacity=".9"/>'; };
-  h += '<svg viewBox="0 0 80 80"><defs>' + ['d9433b', '5dbb46'].map(c => '<marker id="mh' + c + '" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0L10,5L0,10z" fill="#' + c + '"/></marker>').join('') + '</defs>' + ar(played, '#d9433b') + ar(best, '#5dbb46') + '</svg></span>';
+  h += '<svg viewBox="0 0 80 80"><defs>' + ['d9433b', '5dbb46'].map(c => '<marker id="mh' + c + '" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0L10,5L0,10z" fill="#' + c + '"/></marker>').join('') + '</defs>' + ar(played, good ? '#5dbb46' : '#d9433b') + ar(best, '#5dbb46') + '</svg></span>';
   return h;
 }
 function onClick(e) {
   const t = e.target.closest('.tbl');
   if (t) { const sec = t.closest('.sc'), on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', on); t.textContent = on ? 'Chart' : 'Table'; sec.querySelector('.chart').hidden = on; sec.querySelector('.tbw').hidden = !on; return; }
   const gi = e.target.closest('.gi'); if (gi) { onOpen({ id: gi.dataset.id, ply: +gi.dataset.k }); return; }
+  const mv = e.target.closest('[data-mv]');
+  if (mv) {
+    const k = mv.dataset.mv, fromTile = mv.classList.contains('tbtn');
+    MV.c = MV.c === k && !fromTile ? null : k; MV.shown = 24;
+    for (const b of $$('#mvTot [data-mv]')) b.setAttribute('aria-pressed', b.dataset.mv === MV.c);
+    moveList();
+    if (fromTile) $('#mvTot').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (e.target.closest('#mvMore')) { MV.shown += 24; moveList(); return; }
   const a = e.target.closest('[data-act]'); if (!a) return;
   if (a.dataset.act === 'me') { const v = $('#stMe').value.trim(); if (v) { addMe(v); draw(); } }
   else if (a.dataset.act === 'import') onOpen({ act: 'import' });

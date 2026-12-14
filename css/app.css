@@ -383,3 +383,14 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 @keyframes crDots{0%{opacity:.25}50%{opacity:1}}
 @media (max-width:560px){.crab{flex-basis:74px;width:74px;height:53px}.crabrow{gap:9px}}
 @media (prefers-reduced-motion:reduce){.crab,.crab *{animation:none!important}}
+
+/* move totals */
+.tile.tbtn{border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c) 45%,transparent)}
+.tile.tbtn:hover{box-shadow:inset 0 0 0 2px var(--c)}
+.tile.tbtn .tl{display:flex;align-items:center;gap:6px}.tile.tbtn .bg{width:18px;height:18px;font-size:10px}
+.mt{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+.mt button{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 7px;border-radius:999px;background:var(--p2);font-weight:600;min-height:36px}
+.mt button .bg{width:20px;height:20px;font-size:10px}
+.mt button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--c);background:color-mix(in srgb,var(--c) 18%,var(--p2))}
+.mt .n{font-variant-numeric:tabular-nums;font-weight:800}
+#mvList .gal{margin-top:4px}

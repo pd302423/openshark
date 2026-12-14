@@ -85,7 +85,9 @@ Then choose the engine in Settings. Setup accepts these options:
 Stats are based on your own username or usernames, set in Settings or when you import. The page shows:
 
 - games, results and rating change;
+- your total number of brilliant moves, as a button that lists them all;
 - your average accuracy, blunders per game and centipawn loss;
+- your move totals: how many brilliant, great, best … blunder moves you have played. Click a rating to see every one of those moves, newest first, and open any of them;
 - your rating over time and your rolling accuracy;
 - how often you play each rating of move, per game;
 - your most common mistake causes;
