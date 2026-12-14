@@ -41,6 +41,9 @@ function load() {
     const ses = [];
     for (const [p] of PARTS) ses.push(await ort.InferenceSession.create(new Uint8Array(await part(p, tick)), opt));
     tts = new TextToSpeech(cfg, new UnicodeProcessor(idx), ...ses);
+    // the first line made is about a second slower than the rest (the engine sets itself up): make a short
+    // one now, before saying it is ready, so the crab's first real line comes out at full speed
+    try { await tts.batch(['Hello there.'], ['en'], await style('M3'), STEPS, 1.05); } catch (e) { /* only a warm-up */ }
     return tts;
   })().catch(e => { loading = null; throw e; });
   return loading;

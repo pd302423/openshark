@@ -118,11 +118,16 @@ export function speakable(t) {
     .replace(/\s+/g, ' ').trim()
     .replace(/(^|[.!?]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase());
 }
-// Two pieces: the first sentence (short, so it is ready at once) and the rest of the line in one go, which keeps
-// its flow natural. Sentences end at . ! ? or … followed by a space (so 1.5 or e.p. stay whole).
+// Pieces, each made while the one before plays: the first is short, so it is ready at once (a long first
+// sentence is split at a comma); after that one sentence each, with very short ones joined to the next, so no
+// piece takes long to make. Sentences end at . ! ? or … followed by a space (so 1.5 or e.p. stay whole).
 const sentences = t => {
-  const out = String(t).split(/(?<=[.!?…]["’”)]*)\s+/).map(s => s.trim()).filter(s => /\w/.test(s));
-  return out.length > 1 ? [out[0], out.slice(1).join(' ')] : out;
+  const ss = String(t).split(/(?<=[.!?…]["’”)]*)\s+/).map(s => s.trim()).filter(s => /\w/.test(s)), out = [];
+  if (!ss.length) return out;
+  const f = ss.shift(), c = f.length > 80 ? f.indexOf(', ', 24) : -1;
+  if (c > 0 && c < f.length - 20) out.push(f.slice(0, c + 1), f.slice(c + 2)); else out.push(f);
+  for (const s of ss) { const l = out.length > 1 ? out[out.length - 1] : null; if (l && l.length < 28) out[out.length - 1] = l + ' ' + s; else out.push(s); }
+  return out;
 };
 
 /* ---------- the AI voice ---------- */

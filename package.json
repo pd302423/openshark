@@ -1,6 +1,6 @@
 {
   "name": "openshark",
-  "version": "2.15.1",
+  "version": "2.15.2",
   "description": "Review your chess games with Stockfish on your own computer: move ratings, accuracy, coach notes in plain English, live engine lines, a saved game library and stats.",
   "license": "GPL-3.0-or-later",
   "private": true,

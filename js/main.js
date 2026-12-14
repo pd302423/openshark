@@ -321,6 +321,8 @@ async function boot() {
   $('#app').classList.add('ready');
   watch.init();
   sync.init();
+  // the crab's voice: load it soon after the app opens (if it is downloaded), so its first line comes at once
+  if (S.voice === 'ai') voice.downloaded().then(d => { if (d) setTimeout(() => voice.warm(), 2500); });
   if (!(await db.ok())) toast('This browser is blocking storage, so games will not be kept after you close the tab.', 6000);
 }
 boot();
