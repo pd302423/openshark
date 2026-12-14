@@ -11,7 +11,7 @@ export const DEF = {
   lines: 3,             // live engine lines (MultiPV)
   theme: 'green', pieces: 'cburnett', coords: true, anim: 'normal', arrows: true, hlLast: true, crab: true,
   sound: 'wood', volume: 0.7,
-  voice: 'off', voiceName: 'af_heart', voiceSpeed: 1, voiceVol: 1,   // the crab's voice: 'off', 'ai' or 'device' (voice.js)
+  voice: 'off', voiceName: '*coach', voiceSpeed: 1, voiceVol: 1,   // the crab's voice: 'off', 'ai' or 'device' (voice.js)
   notation: 'san',      // 'san' or 'figurine'
   live: false,          // live engine lines on
   watchOn: false, watchSite: 'chess.com', watchUser: '', watchAnalyse: true,   // add new games automatically (watch.js)

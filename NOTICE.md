@@ -38,16 +38,11 @@ The "Symbols" set draws the Unicode chess symbols in the Noto Sans Symbols 2 fon
 
 ## The crab's voice
 
-`vendor/kokoro/` contains:
-- `kokoro.web.js`, the browser build of [kokoro-js](https://github.com/hexgrad/kokoro/tree/main/kokoro.js) 1.2.1, unchanged. It bundles:
-  - [Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0);
-  - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT);
-  - [phonemizer.js](https://github.com/xenova/phonemizer.js) (Apache-2.0), which includes [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0).
-- `ort-wasm-simd-threaded.jsep.wasm`, the ONNX Runtime Web 1.22.0-dev.20250409-89f8206ba4 binary (MIT), taken from the @huggingface/transformers 3.8.1 package.
-- The 28 English voice files from the kokoro-js package (Apache-2.0).
-- The Apache-2.0 licence texts of kokoro-js and Transformers.js.
+`vendor/ort/` contains [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1 (MIT): `ort.wasm.min.mjs`, `ort-wasm-simd-threaded.mjs` and `ort-wasm-simd-threaded.wasm`, unchanged from the npm package, with its licence.
 
-The speech model, [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad (Apache-2.0), is not stored here. The browser downloads its quantised ONNX version from [onnx-community/Kokoro-82M-v1.0-ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) the first time the voice is used.
+`vendor/supertonic/` contains `helper.js`, the browser helper from [Supertonic](https://github.com/supertone-oss-archive/supertonic) (MIT, Supertone Inc.), changed only to import ONNX Runtime from `vendor/ort/`; the MIT licence of that code; and the BigScience OpenRAIL-M licence of the model.
+
+The speech model, [Supertonic 2](https://huggingface.co/supertone-oss-archive/supertonic-2) by Supertone Inc. (OpenRAIL-M), is not stored here. The browser downloads it (about 263 MB, one fixed version) from Hugging Face the first time the voice is used. Its use restrictions (Attachment A of the licence) apply to anyone using it. `sounds/voices/` holds a short sample of each of its ten voices, made with the model.
 
 ## Loaded from the web when the page opens
 

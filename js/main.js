@@ -9,7 +9,7 @@ import { watch } from './watch.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
-import { voice, voiceOptions, MODEL_MB, localStatus, sendRecording, forgetRecording } from './voice.js';
+import { voice, voiceOptions, MODEL_MB, localStatus, sendRecording, forgetRecording, SPEAKERS, CHARACTERS, sampleUrl } from './voice.js';
 import { sync, COARSE } from './sync.js';
 import { account } from './account.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
@@ -68,8 +68,9 @@ async function openSettings(at) {
     '<p class="mu sm">Listen:</p><div class="fr">' + KINDS.map(k => '<button type="button" class="sm" data-test="' + k + '">' + KIND_NAMES[k] + '</button>').join('') + '</div>' +
     '<div id="setCustom"' + (S.sound === 'custom' ? '' : ' hidden') + '><p class="mu sm">Choose a sound file for each event. They stay in this browser. You can also put files named move.mp3, capture.mp3, castle.mp3, check.mp3, promote.mp3, end.mp3 and illegal.mp3 in the app’s <code>sounds/custom</code> folder.</p><div class="cs">' +
     KINDS.map(k => '<label class="btn sm">' + k + '<input type="file" accept="audio/*" data-snd="' + k + '" hidden></label>').join('') + '<button type="button" class="sm" id="setSndClr">Forget my files</button></div></div></section>' +
-    '<section id="setVoiceS"><h3>Crab voice</h3><p class="mu sm">The coach crab can say its comments out loud. The natural voice is an AI speech model (Kokoro) that runs in this browser: it downloads about ' + MODEL_MB + ' MB from Hugging Face the first time, then works offline, and nothing you do is sent anywhere. This device’s voice needs no download, but how it sounds depends on your system.</p>' +
+    '<section id="setVoiceS"><h3>Crab voice</h3><p class="mu sm">The coach crab can say its comments out loud. The natural voice is an AI speech model (Supertonic) that runs in this browser: it downloads about ' + MODEL_MB + ' MB from Hugging Face the first time, then works offline, and nothing you do is sent anywhere. It makes speech about ten times faster than it is spoken, so the crab answers at once. This device’s voice needs no download, but how it sounds depends on your system.</p>' +
     '<div class="fr2"><label>Voice' + sel('setVoice', [['off', 'Off'], ['ai', 'Natural AI voice'], ['mine', 'My own voice (this computer)'], ['device', 'This device’s voice']], S.voice) + '</label><label>Speaker' + '<select id="setVoiceName">' + voiceOptions(S.voiceName) + '</select>' + '</label></div>' +
+    '<div class="vsamp" id="setVoiceSamp"><p class="mu sm">Tap a voice to hear it and use it:</p><div class="vchips">' + SPEAKERS.map(([id, n]) => '<button type="button" class="vchip" data-v="' + id + '" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>' + n + '</button>').join('') + '</div></div>' +
     '<div class="fr2"><label>Speed' + sel('setVoiceSpeed', [['0.9', 'Slower'], ['1', 'Normal'], ['1.1', 'Faster'], ['1.25', 'Fastest']], String(S.voiceSpeed)) + '</label><label>Volume<input type="range" id="setVoiceVol" min="0" max="1" step="0.05" value="' + S.voiceVol + '"></label></div>' +
     '<p class="mu sm"><span id="setVoiceSt"></span> <button type="button" class="lnk sm" id="setVoiceTest">Hear it</button> <button type="button" class="lnk sm" id="setVoiceDel">Remove the downloaded voice</button></p>' +
     '<div id="myVoice" class="myv" hidden><p class="sm" id="myVoiceSt"></p>' +
@@ -158,6 +159,8 @@ async function voiceStatus() {
     : st === 'ready' ? 'Ready.' : (await voice.downloaded()) ? 'Downloaded; it starts when the crab first speaks.' : 'Not downloaded yet.';
   $('#setVoiceDel').hidden = !(await voice.downloaded()) && st !== 'ready';
   $('#setVoiceName').disabled = S.voice !== 'ai';
+  $('#setVoiceSamp').hidden = S.voice !== 'ai';
+  chipsOn();
   myVoiceStatus();
 }
 /* your own voice: the program on this computer (voice/server.py) clones it from a short recording */
@@ -198,10 +201,25 @@ async function recordVoice() {
     await myVoiceStatus(); unlock(); voice.say(SAMPLE);
   } catch (e) { toast('Your recording could not be used: ' + e.message); myVoiceStatus(); }
 }
+// the speaker in use (a character's speaker, or a plain one), marked in the sample list
+const speakerOf = n => (CHARACTERS[n] ? CHARACTERS[n][1] : n);
+function chipsOn() { for (const b of document.querySelectorAll('.vchip')) b.setAttribute('aria-pressed', String(b.dataset.v === speakerOf(S.voiceName))); }
+let sampleAudio = null;
+function playSample(v) {
+  voice.stop();
+  if (sampleAudio) sampleAudio.pause();
+  sampleAudio = new Audio(sampleUrl(v)); sampleAudio.volume = S.voiceVol ?? 1; sampleAudio.play().catch(() => {});
+}
 function voiceControls() {
   const test = () => { unlock(); voice.say(SAMPLE); };
   $('#setVoice').onchange = e => { setS('voice', e.target.value); if (S.voice === 'ai') voice.warm(); if (S.voice !== 'off') test(); voiceStatus(); };
-  $('#setVoiceName').onchange = e => { setS('voiceName', e.target.value); test(); };
+  $('#setVoiceName').onchange = e => { setS('voiceName', e.target.value); chipsOn(); playSample(speakerOf(e.target.value)); };
+  for (const b of document.querySelectorAll('.vchip')) b.onclick = () => {
+    // a plain voice; a character that uses this speaker keeps its own pace
+    if (speakerOf(S.voiceName) !== b.dataset.v) setS('voiceName', b.dataset.v);
+    $('#setVoiceName').value = S.voiceName; chipsOn(); playSample(b.dataset.v);
+    if (S.voice === 'ai') voice.warm();
+  };
   $('#setVoiceSpeed').onchange = e => { setS('voiceSpeed', +e.target.value); test(); };
   $('#setVoiceVol').oninput = e => { setS('voiceVol', +e.target.value); voice.setVolume(+e.target.value); };
   $('#setVoiceTest').onclick = () => { if (S.voice === 'off') { setS('voice', 'ai'); $('#setVoice').value = 'ai'; voice.warm(); } test(); voiceStatus(); };

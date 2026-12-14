@@ -566,3 +566,10 @@ kbd{display:inline-block;min-width:26px;padding:3px 7px;border-radius:6px;backgr
 .myv .bt{display:flex;gap:8px;flex-wrap:wrap}
 .myv-q{margin:8px 0;padding:10px 12px;border-left:3px solid var(--acc);background:var(--p3);border-radius:6px;font-size:15px;line-height:1.5}
 .myv code{font-size:12px;background:var(--p3);padding:1px 5px;border-radius:4px}
+/* the crab's voices, with samples, in Settings */
+.vsamp{margin:6px 0 10px}.vsamp .mu{margin:0 0 6px}
+.vchips{display:flex;flex-wrap:wrap;gap:6px}
+.vchip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px 6px 8px;border-radius:999px;background:var(--p3);color:var(--ink);font-size:14px;font-weight:600;border:2px solid transparent}
+.vchip svg{width:16px;height:16px;fill:currentColor;opacity:.8}
+.vchip[aria-pressed=true]{border-color:var(--acc);background:rgba(129,182,76,.16)}
+.vchip:hover{background:var(--p4,#4a4744)}

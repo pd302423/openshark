@@ -1,42 +1,42 @@
-// The coach crab speaks its lines. Two kinds of voice:
-//  - 'ai': Kokoro-82M running in this browser (voice-worker.js). Natural and flowing; the model is
-//    downloaded once (about 92 MB) and then works offline.
+// The coach crab speaks its lines. Kinds of voice:
+//  - 'ai': Supertonic 2 running in this browser (voice-worker.js). Natural, and made about ten times faster
+//    than it is spoken; the model is downloaded once (about 263 MB) and then works offline.
 //  - 'device': the voices of the browser and operating system (speechSynthesis). Instant, but the
 //    quality depends on the device, and some browsers send the text to an online service.
 //  - 'mine': your own voice, cloned from a short recording by a program on this computer (voice/server.py,
 //    Qwen3-TTS on the graphics card). When that program is not running, the AI voice speaks instead.
-// A line is split into sentences: the first plays while the next ones are made, back to back.
+// A line is made in two pieces: its first sentence, which is ready at once, and the rest, made while it plays.
 import { bus } from './util.js';
 import { S, setS } from './settings.js';
 
-// Kokoro's English speakers, best first in each group (grades from the model's makers).
-const SPK = [
-  ['American women', 'af_heart Heart A|af_bella Bella A-|af_nicole Nicole B-|af_aoede Aoede C+|af_kore Kore C+|af_sarah Sarah C+|af_alloy Alloy C|af_nova Nova C|af_sky Sky C-|af_jessica Jessica D|af_river River D'],
-  ['American men', 'am_fenrir Fenrir C+|am_michael Michael C+|am_puck Puck C+|am_echo Echo D|am_eric Eric D|am_liam Liam D|am_onyx Onyx D|am_santa Santa D-|am_adam Adam F+'],
-  ['British women', 'bf_emma Emma B-|bf_isabella Isabella C|bf_alice Alice D|bf_lily Lily D'],
-  ['British men', 'bm_fable Fable C|bm_george George C|bm_daniel Daniel D|bm_lewis Lewis D+'],
-].map(([g, l]) => [g, l.split('|').map(x => x.split(' '))]);
-// Characters: an original voice and pace for the crab (not imitations of real people).
+// Supertonic's ten speakers, and a short sample of each (sounds/voices/, made with the same model).
+export const SPEAKERS = [['M3', 'Male 3'], ['M1', 'Male 1'], ['M2', 'Male 2'], ['M4', 'Male 4'], ['M5', 'Male 5'], ['F1', 'Female 1'], ['F2', 'Female 2'], ['F3', 'Female 3'], ['F4', 'Female 4'], ['F5', 'Female 5']];
+export const sampleUrl = v => new URL('../sounds/voices/' + v + '.mp3', import.meta.url).href;
+// Characters: a speaker and a pace for the crab (original characters, not imitations of real people).
 export const CHARACTERS = {
-  '*coach': ['Coach crab (warm)', 'af_heart', 1],
-  '*hype': ['Hype streamer', 'am_puck', 1.15],
-  '*gm': ['Calm grandmaster', 'bm_george', 0.9],
-  '*prof': ['Old professor', 'bm_fable', 0.92],
-  '*rival': ['Friendly rival', 'af_bella', 1.06],
-  '*announcer': ['Tournament announcer', 'am_michael', 0.97],
-  '*commentator': ['British commentator', 'bf_emma', 1.04],
-  '*santa': ['Holiday crab', 'am_santa', 0.95],
+  '*coach': ['Coach crab', 'M3', 1],
+  '*hype': ['Hype streamer', 'M1', 1.12],
+  '*gm': ['Calm grandmaster', 'M4', 0.92],
+  '*prof': ['Old professor', 'M5', 0.94],
+  '*rival': ['Friendly rival', 'F2', 1.05],
+  '*announcer': ['Tournament announcer', 'M2', 0.98],
+  '*commentator': ['Quick commentator', 'F1', 1.06],
 };
-export const VOICES = Object.fromEntries(SPK.flatMap(([g, l]) => l.map(([id, n]) => [id, n + ' (' + g.split(' ')[0] + ')'])));
+export const VOICES = Object.fromEntries(SPEAKERS);
 // <option>s for a voice picker, grouped
 export function voiceOptions(cur) {
+  if (!CHARACTERS[cur] && !VOICES[cur]) cur = '*coach';
   const o = (v, n) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + n + '</option>';
-  return '<optgroup label="Characters">' + Object.entries(CHARACTERS).map(([k, c]) => o(k, c[0])).join('') + '</optgroup>' +
-    SPK.map(([g, l]) => '<optgroup label="' + g + '">' + l.map(([id, n, gr]) => o(id, n + ' · ' + gr)).join('') + '</optgroup>').join('');
+  return '<optgroup label="Characters">' + Object.entries(CHARACTERS).map(([k, c]) => o(k, c[0] + ' (' + c[1] + ')')).join('') + '</optgroup>' +
+    '<optgroup label="Voices">' + SPEAKERS.map(([id, n]) => o(id, n + ' (' + id + ')')).join('') + '</optgroup>';
 }
-// the speaker and pace to use: a character's, or a plain speaker at the chosen speed
-const pick = () => { if (mineOK()) return { v: 'mine', s: 1 }; const c = CHARACTERS[S.voiceName]; return c ? { v: c[1], s: +(c[2] * (S.voiceSpeed || 1)).toFixed(2) } : { v: VOICES[S.voiceName] ? S.voiceName : 'af_heart', s: S.voiceSpeed || 1 }; };
-export const MODEL_MB = 92;
+// the speaker and pace to use: a character's, or a plain speaker at the chosen speed (the coach crab's if unknown)
+const pick = () => {
+  if (mineOK()) return { v: 'mine', s: 1 };
+  const c = CHARACTERS[S.voiceName] || (VOICES[S.voiceName] ? null : CHARACTERS['*coach']);
+  return c ? { v: c[1], s: +(c[2] * (S.voiceSpeed || 1)).toFixed(2) } : { v: S.voiceName, s: S.voiceSpeed || 1 };
+};
+export const MODEL_MB = 263;
 
 /* ---------- your own voice: the program on this computer ---------- */
 export const LOCAL = 'http://127.0.0.1:8643';
@@ -83,32 +83,46 @@ const MADE_MAX = 120;
 
 /* ---------- words to say ---------- */
 const PIECE = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' };
-const sqSay = s => s[0].toUpperCase() + ' ' + s[1];
-// "16. Qb8+" -> "16, queen B 8, check". Squares are spelled as letter names, which every voice reads well.
+const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+// 0..9999 as words: the speech model reads words more reliably than digits
+export function numWords(n) {
+  n = Math.floor(n);
+  if (n < 20) return ONES[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : '');
+  if (n < 1000) return ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' and ' + numWords(n % 100) : '');
+  if (n < 10000) return numWords(Math.floor(n / 1000)) + ' thousand' + (n % 1000 ? (n % 1000 < 100 ? ' and ' : ' ') + numWords(n % 1000) : '');
+  return String(n);
+}
+const sqSay = s => s[0].toUpperCase() + ' ' + ONES[+s[1]];
+const SAN = /(?:[KQRBN][a-h1-8x]|[a-h](?:[1-8]|x[a-h])|O-O)(?![a-z]{2})/.source;
+// "16. Qb8+" -> "queen B eight, check". The move number is left out (it is on the screen); squares are a
+// capital letter and a number word, which the voice reads as a square.
 export function speakable(t) {
   return String(t)
-    .replace(/\b(\d+)\.(?:\.\.)?\s+(?=(?:[KQRBN][a-h1-8x]|[a-h](?:[1-8]|x[a-h])|O-O)(?![a-z]{2}))/g, '$1, ')
-    .replace(/\bO-O-O([+#]?)/g, (m, c) => 'castles long' + (c === '#' ? ', checkmate' : c ? ', check' : ''))
-    .replace(/\bO-O([+#]?)/g, (m, c) => 'castles' + (c === '#' ? ', checkmate' : c ? ', check' : ''))
+    .replace(new RegExp('\\b\\d+\\.(?:\\.\\.|…)?\\s*(?=' + SAN + ')', 'g'), '')
+    .replace(/\bO-O-O([+#]?)/g, (m, c) => 'castles long' + (c === '#' ? ', checkmate' : c ? ', check' : '') + '\u0001')
+    .replace(/\bO-O([+#]?)/g, (m, c) => 'castles' + (c === '#' ? ', checkmate' : c ? ', check' : '') + '\u0001')
     .replace(/\b([KQRBN])?([a-h])?([1-8])?(x)?([a-h][1-8])(?:=([QRBN]))?([+#])?(?![\w])/g, (m, p, df, dr, x, to, pr, ck) => {
       if (!p && !x && !pr && !ck && (df || dr)) return m;                       // not a move
-      const from = p ? ((df || '') + (dr || '')).toUpperCase().split('').join(' ') : df ? df.toUpperCase() : '';
+      const from = p ? [df && df.toUpperCase(), dr && ONES[+dr]].filter(Boolean).join(' ') : df ? df.toUpperCase() : '';
       return [p ? PIECE[p] : from && x ? from : '', p && from ? from : '', x ? 'takes' : '', sqSay(to), pr ? 'promotes to ' + PIECE[pr] : '', ck === '#' ? ', checkmate' : ck ? ', check' : '']
-        .filter(Boolean).join(' ').replace(' ,', ',');
+        .filter(Boolean).join(' ').replace(' ,', ',') + '\u0001';
     })
-    .replace(/\s+/g, ' ').trim();
+    // a short pause between moves that follow each other
+    .replace(/\u0001(\s+)(?=(?:king|queen|rook|bishop|knight|castles|[A-H] (?:takes|one|two|three|four|five|six|seven|eight)\b))/g, ',$1').replace(/\u0001/g, '')
+    // squares named in the text ("the pawn on E 5") and any other numbers
+    .replace(/\b([A-H]) ([1-8])\b/g, (m, f, r) => f + ' ' + ONES[+r])
+    .replace(/(\d+)\.(\d+)/g, (m, a, b) => numWords(+a) + ' point ' + b.split('').map(d => ONES[+d]).join(' '))
+    .replace(/\d+/g, m => numWords(+m))
+    .replace(/\s+/g, ' ').trim()
+    .replace(/(^|[.!?]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase());
 }
-// Split after . ! ? or … followed by a space (so 1.5 or e.p. stay whole). A long first sentence is cut at a
-// comma too: the first piece is made faster, so the crab starts talking sooner.
+// Two pieces: the first sentence (short, so it is ready at once) and the rest of the line in one go, which keeps
+// its flow natural. Sentences end at . ! ? or … followed by a space (so 1.5 or e.p. stay whole).
 const sentences = t => {
   const out = String(t).split(/(?<=[.!?…]["’”)]*)\s+/).map(s => s.trim()).filter(s => /\w/.test(s));
-  const res = [];
-  for (const s of out) {
-    let rest = s;
-    while (rest.length > 64) { const c = rest.indexOf(', ', 20); if (c < 0 || c > rest.length - 14) break; res.push(rest.slice(0, c + 1)); rest = rest.slice(c + 2); }
-    res.push(rest);
-  }
-  return res;
+  return out.length > 1 ? [out[0], out.slice(1).join(' ')] : out;
 };
 
 /* ---------- the AI voice ---------- */
@@ -225,7 +239,7 @@ export const voice = {
       const c = audio(), src = c.createBufferSource(); src.buffer = b; src.connect(gain);
       at = Math.max(at, c.currentTime + 0.02); src.start(at); srcs.push(src);
       setTalking(true);
-      at += b.duration + 0.14;                          // a short breath between sentences
+      at += b.duration + 0.2;                           // a short breath between sentences
     }
     if (my !== gen) return;
     clearTimeout(endT); endT = setTimeout(() => { if (my === gen) setTalking(false); }, Math.max(0, (at - audio().currentTime) * 1000));
@@ -242,10 +256,10 @@ export const voice = {
     this.stop();
     if (worker) { worker.terminate(); worker = null; }
     ready = false; prog = null; failed = ''; made.clear(); ahead.clear();
-    for (const k of await caches.keys()) if (k === 'transformers-cache' || k === 'kokoro-voices' || k === 'crab-audio') await caches.delete(k);
+    for (const k of await caches.keys()) if (['supertonic-2', 'crab-audio-2', 'transformers-cache', 'kokoro-voices', 'crab-audio'].includes(k)) await caches.delete(k);
     if (S.voice === 'ai') setS('voice', 'off');
     bus.emit('voice', { state: 'off' });
   },
-  async downloaded() { try { const c = await caches.open('transformers-cache'); return (await c.keys()).some(r => /model_quantized\.onnx/.test(r.url)); } catch (e) { return false; } },
+  async downloaded() { try { const c = await caches.open('supertonic-2'); return (await c.keys()).some(r => /vocoder\.onnx/.test(r.url)); } catch (e) { return false; } },
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) voice.stop(); });

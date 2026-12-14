@@ -3,7 +3,7 @@
 //    to run on several CPU cores. Plain hosts such as GitHub Pages cannot send these headers themselves.
 //    This is the approach of coi-serviceworker by Guido Zuidhof.
 // 2. It keeps a copy of the app, so the app opens and analyses games offline after the first visit.
-const VERSION = 'openshark-2.14.0';
+const VERSION = 'openshark-2.15.0';
 const APP = ['./', 'index.html', 'signin.html', 'css/app.css', 'favicon.svg', 'manifest.webmanifest', 'sample/opera-game.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   ...['pwa', 'main', 'util', 'settings', 'store', 'chessx', 'book', 'pgn', 'classify', 'coach', 'engine', 'analyzer',
@@ -62,7 +62,7 @@ self.addEventListener('fetch', e => {
 
 // the app's own files: the network first, so updates arrive at once; the copy when offline
 // (third-party libraries in vendor/ never change under the same name: kept in their own cache across releases)
-const VENDOR = 'osk-vendor-kokoro-1.2.1';
+const VENDOR = 'osk-vendor-supertonic-2-ort-1.31.1';
 async function own(req, url) {
   if (url.pathname.includes('/vendor/')) {
     const v = await caches.open(VENDOR), hit = await v.match(req, { ignoreSearch: true }); if (hit) return isolate(hit);
