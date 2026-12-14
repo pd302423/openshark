@@ -24,12 +24,30 @@ const setState = s => { state = s; bus.emit('sync', { state: s }); };
 const ref = id => FS.doc(fs, 'users', user.uid, 'games', id);
 
 // every change to the library made on this device
+// (after the saved outbox is read back, so saving it never drops what was waiting)
 setSink(ch => {
   if (!S.syncOn) return;
-  for (const id of ch.put || []) { out.put.add(id); out.del.delete(id); }
-  for (const id of ch.del || []) { out.del.add(id); out.put.delete(id); }
-  saveOut(); schedule();
+  outReady.then(() => {
+    for (const id of ch.put || []) { out.put.add(id); out.del.delete(id); }
+    for (const id of ch.del || []) { out.del.add(id); out.put.delete(id); }
+    saveOut(); schedule();
+  });
 });
+
+// Two copies of one game (this device's and the cloud's) are combined, not one thrown away: the game's
+// details come from the newer copy and the analysis from whichever copy has the newest finished analysis.
+// (A phone that brings in a game from chess.com before the computer's analysed copy arrives used to
+// overwrite that analysis with its own bare copy, on every device.)
+const ANALYSIS = ['an', 'sum', 'depth', 'engine', 'analysedAt'];
+const done_ = r => (r.sum ? r.analysedAt || 1 : 0);
+export function mergeGame(a, b) {
+  const [old, neu] = (a.u || 0) > (b.u || 0) ? [b, a] : [a, b];
+  const m = { ...old, ...neu }, from = done_(old) > done_(neu) || (!done_(neu) && !neu.an && old.an) ? old : neu;
+  for (const k of ANALYSIS) { if (from[k] !== undefined) m[k] = from[k]; else delete m[k]; }
+  m.u = Math.max(a.u || 0, b.u || 0);
+  return m;
+}
+const same = (a, b) => { const ks = new Set([...Object.keys(a), ...Object.keys(b)]); for (const k of ks) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false; return true; };
 function schedule() { clearTimeout(flushT); flushT = setTimeout(flush, 800); }
 
 async function load() {
@@ -69,46 +87,70 @@ async function flush() {
   flushing = false;
 }
 
+// Take in a set of cloud records: new games are added, copies are combined, and where this device's copy has
+// something the cloud lacks it goes back up. With full (a whole check), games the cloud lacks go up too.
+export async function take(docs, { full = false, first = false, quiet = false } = {}) {
+  const local = new Map((await db.all()).map(r => [r.id, r])), puts = [], dels = [], seen = new Set();
+  let max = 0, fixed = 0, sent = 0;
+  for (const doc of docs) {
+    const d = doc.data({ serverTimestamps: 'none' }), id = doc.id;
+    if (!d.u) continue;                                  // our own change, not saved yet
+    max = Math.max(max, d.u.toMillis()); seen.add(id);
+    if (d.del) { if (local.has(id) && !out.put.has(id)) dels.push(id); continue; }
+    if (out.del.has(id)) continue;                       // deleted here meanwhile: the deletion goes up and wins
+    let r; try { r = JSON.parse(d.j); } catch (e) { continue; }
+    const mine = local.get(id);
+    if (!mine) { puts.push(r); continue; }
+    const m = mergeGame(mine, r);
+    if (!same(m, mine)) { puts.push(m); fixed++; }
+    if (!same(m, r) && !out.put.has(id)) { out.put.add(id); sent++; }
+  }
+  if (full || first) for (const id of local.keys()) if (!seen.has(id) && !out.put.has(id)) { out.put.add(id); sent++; }
+  if (puts.length || dels.length) await db.applyRemote(puts, dels);
+  if (sent) saveOut();
+  const added = puts.filter(r => !local.has(r.id));
+  if (!quiet) {
+    if (added.length) toast(plural(added.length, 'game') + ' arrived from your other device.', 4000);
+    else if (puts.some(r => r.sum && !(local.get(r.id) || {}).sum)) toast('New analysis arrived from your other device.', 4000);
+  }
+  // the computer does the analysing for games a phone brought in
+  if (!COARSE && S.watchAnalyse) for (const r of puts) {
+    if (r.sum || analyzer.has(r.id) || Date.now() - (r.added || 0) > 3 * 864e5) continue;
+    try { const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); analyzer.add(g, S.preset, 0); } catch (e) { /* unreadable */ }
+  }
+  return { max, added: added.length, fixed, sent };
+}
+
+// A whole check: every game in the cloud against every game here. Run once on each device after this update
+// (to mend games an earlier version left out of step), and from the Account page.
+const CHECK = 'merge-1';
+async function check(quiet) {
+  if (!user) throw new Error('not signed in');
+  await outReady;
+  const snap = await FS.getDocs(FS.collection(fs, 'users', user.uid, 'games'));
+  const r = await take(snap.docs, { full: true, quiet });
+  await db.setBlob('sync:checked', CHECK);
+  lastOk = Date.now(); schedule();
+  return r;
+}
+
 async function listen(uid) {
+  await outReady;
   const first = (await db.blob('sync:uid')) !== uid;   // the first time this account is used on this device
-  let since = first ? 0 : (await db.blob('sync:since')) || 0, initial = true;
+  let since = first ? 0 : (await db.blob('sync:since')) || 0, initial = true, chain = Promise.resolve();
   const q = FS.query(FS.collection(fs, 'users', uid, 'games'), FS.where('u', '>', FS.Timestamp.fromMillis(since)));
-  stops.push(FS.onSnapshot(q, async snap => {
-    const local = new Map((await db.all()).map(r => [r.id, r])), puts = [], dels = [], seen = new Map();
-    let max = since;
-    for (const ch of snap.docChanges()) {
-      if (ch.type === 'removed') continue;
-      const d = ch.doc.data({ serverTimestamps: 'none' }), id = ch.doc.id;
-      if (!d.u) continue;                                  // our own change, not saved yet
-      max = Math.max(max, d.u.toMillis());
-      if (out.put.has(id) || out.del.has(id)) continue;    // changed here meanwhile: ours goes up and wins
-      if (d.del) { seen.set(id, Infinity); if (local.has(id)) dels.push(id); continue; }
-      let r; try { r = JSON.parse(d.j); } catch (e) { continue; }
-      seen.set(id, r.u || 0);
-      const mine = local.get(id);
-      if (!mine || (r.u || 0) > (mine.u || 0)) puts.push(r);
-    }
-    if (puts.length || dels.length) await db.applyRemote(puts, dels);
-    if (first && initial) {
-      // this device's games go up, unless the cloud has a newer copy
-      for (const [id, r] of local) if (!seen.has(id) || (r.u || 0) > seen.get(id)) out.put.add(id);
-      saveOut(); await db.setBlob('sync:uid', uid);
-    }
-    since = max; db.setBlob('sync:since', since).catch(() => {});
-    const added = puts.filter(r => !local.has(r.id));
-    if (!initial || !first) {
-      if (added.length) toast(plural(added.length, 'game') + ' arrived from your other device.', 4000);
-      else if (puts.some(r => r.sum && !(local.get(r.id) || {}).sum)) toast('New analysis arrived from your other device.', 4000);
-    }
-    // the computer does the analysing for games a phone brought in
-    if (!COARSE && S.watchAnalyse) for (const r of added) {
-      if (r.sum || analyzer.has(r.id) || Date.now() - (r.added || 0) > 3 * 864e5) continue;
-      try { const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); analyzer.add(g, S.preset, 0); } catch (e) { /* unreadable */ }
-    }
-    initial = false; lastOk = Date.now();
+  // one batch of changes at a time, in order
+  stops.push(FS.onSnapshot(q, snap => { chain = chain.then(async () => {
+    const changes = snap.docChanges().filter(ch => ch.type !== 'removed').map(ch => ch.doc);
+    const r = await take(changes, { first: first && initial, quiet: initial && first });
+    if (first && initial) await db.setBlob('sync:uid', uid);
+    if (r.max > since) { since = r.max; db.setBlob('sync:since', since).catch(() => {}); }
+    const wasInitial = initial; initial = false; lastOk = Date.now();
     if (state !== 'saving') setState(out.put.size || out.del.size ? 'saving' : 'synced');
     schedule();
-  }, e => { err = e.message || String(e); setState('error'); }));
+    if (wasInitial && !first && (await db.blob('sync:checked')) !== CHECK) check(true).catch(() => {});
+    else if (wasInitial && first) db.setBlob('sync:checked', CHECK).catch(() => {});
+  }).catch(e => { err = e.message || String(e); setState('error'); }); }, e => { err = e.message || String(e); setState('error'); }));
   // your usernames, merged across devices
   const prefs = FS.doc(fs, 'users', uid, 'meta', 'prefs');
   stops.push(FS.onSnapshot(prefs, s => {
@@ -149,6 +191,8 @@ export const sync = {
   get error() { return err; },
   get lastOk() { return lastOk; },
   get pending() { return out.put.size + out.del.size; },
+  // compare every game with the cloud now: { added, fixed, sent }
+  check() { return check(false); },
   // a phone leaves analysing new games to the computer, when both are signed in
   get analysesElsewhere() { return !!user && COARSE; },
   async init() {

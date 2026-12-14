@@ -54,7 +54,7 @@ function draw() {
     '<dt>Member since</dt><dd>' + longDate(u.created) + '</dd>' +
     '<dt>Last sign-in</dt><dd>' + longDate(u.last) + '</dd></dl>' +
     '<div class="row">' + (u.provider === 'Email and password' ? '<button type="button" data-a="reset">Change password</button>' : '') + '<button type="button" data-a="out">Sign out</button></div></section>' +
-    '<section class="card"><h3>Sync</h3><p>' + esc(syncLine) + '</p>' + (st === 'verify' ? '<div class="row"><button type="button" class="pri" data-a="recheck">I’ve confirmed it</button><button type="button" data-a="verify">Send the link again</button></div>' : '') + '<p class="mu sm">Your games, their analysis and your usernames are kept in step on every device where you sign in. ' + (sync.analysesElsewhere ? 'This phone leaves analysis to your computer.' : 'This device analyses new games that arrive from your phone.') + ' Only you can read your games.</p></section>' +
+    '<section class="card"><h3>Sync</h3><p>' + esc(syncLine) + '</p>' + (st === 'verify' ? '<div class="row"><button type="button" class="pri" data-a="recheck">I’ve confirmed it</button><button type="button" data-a="verify">Send the link again</button></div>' : '<div class="row"><button type="button" data-a="check">Check every game now</button></div>') + '<p class="mu sm">Your games, their analysis and your usernames are kept in step on every device where you sign in. ' + (sync.analysesElsewhere ? 'This phone leaves analysis to your computer.' : 'This device analyses new games that arrive from your phone.') + ' Only you can read your games.</p></section>' +
     chess + '</div>';
   paint($('#aAva'), u);
 }
@@ -66,6 +66,14 @@ async function onClick(e) {
     if (a === 'settings') { $('#bSettings').click(); setTimeout(() => { const m = $('#setMe'); if (m) { m.scrollIntoView({ block: 'center' }); m.focus(); } }, 200); }
     else if (a === 'rename') { const n = prompt('Your name', sync.user.name); if (n != null && n.trim()) { await sync.rename(n); toast('Name changed.'); draw(); menu(); } }
     else if (a === 'recheck') { toast(await sync.recheck() ? 'Email confirmed. Syncing now.' : 'Not confirmed yet. Open the link in the email we sent, then try again.', 5000); }
+    else if (a === 'check') {
+      b.disabled = true; b.textContent = 'Checking…';
+      try {
+        const r = await sync.check(), bits = [r.added && plural(r.added, 'game') + ' arrived', r.fixed && plural(r.fixed, 'game') + ' updated here', r.sent && plural(r.sent, 'game') + ' sent to the cloud'].filter(Boolean);
+        toast(bits.length ? 'Sync check done: ' + bits.join(', ') + '.' : 'Every game is in step.', 6000);
+      } catch (e) { toast('The check failed: ' + (e.message || e), 6000); }
+      draw();
+    }
     else if (a === 'verify') { await sync.verifyEmail(); toast('We sent a confirmation link to ' + sync.user.email + '.'); }
     else if (a === 'reset') { await sync.resetPassword(); toast('We sent a link to change your password to ' + sync.user.email + '.', 6000); }
     else if (a === 'out') { if (!confirm('Sign out on this device? Its library stays here, but it stops syncing.')) return; await sync.signOut(); toast('Signed out. This device keeps its games but no longer syncs.'); }
