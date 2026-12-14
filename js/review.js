@@ -274,7 +274,22 @@ function drawBar() {
   eb.classList.toggle('wait', c.a === undefined);
   eb.querySelector('i').style.height = (w * 100) + '%';
   const sp = eb.querySelector('span'), wl = w >= 0.5;
-  sp.textContent = t; sp.className = wl ? 'onw' : 'onb'; sp.style.top = (wl === flip) ? '0' : 'auto'; sp.style.bottom = (wl === flip) ? 'auto' : '0';
+  barLabel(sp, t); sp.className = wl ? 'onw' : 'onb'; sp.style.top = (wl === flip) ? '0' : 'auto'; sp.style.bottom = (wl === flip) ? 'auto' : '0';
+}
+// The number on the bar counts to its new value while the bar glides there (both take BAR_MS).
+const BAR_MS = 900;
+let numShown = null, numRaf = 0;
+function barLabel(sp, t) {
+  cancelAnimationFrame(numRaf);
+  const to = /^\d+(\.\d)?$/.test(t) ? parseFloat(t) : null, from = numShown;
+  if (to == null || from == null || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { sp.textContent = t; numShown = to; return; }
+  const t0 = performance.now(), ease = x => 1 - Math.pow(1 - x, 3);
+  const step = now => {
+    const k = Math.min(1, (now - t0) / BAR_MS), v = from + (to - from) * ease(k);
+    sp.textContent = k < 1 ? v.toFixed(1) : t; numShown = k < 1 ? v : to;
+    if (k < 1) numRaf = requestAnimationFrame(step);
+  };
+  numRaf = requestAnimationFrame(step);
 }
 function clockAt(col) {
   if (!G.moves.some(m => m.clk != null)) return null;

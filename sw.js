@@ -3,7 +3,7 @@
 //    to run on several CPU cores. Plain hosts such as GitHub Pages cannot send these headers themselves.
 //    This is the approach of coi-serviceworker by Guido Zuidhof.
 // 2. It keeps a copy of the app, so the app opens and analyses games offline after the first visit.
-const VERSION = 'openshark-2.4.1';
+const VERSION = 'openshark-2.4.2';
 const APP = ['./', 'index.html', 'css/app.css', 'favicon.svg', 'manifest.webmanifest', 'sample/opera-game.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   ...['pwa', 'main', 'util', 'settings', 'store', 'chessx', 'book', 'pgn', 'classify', 'coach', 'engine', 'analyzer',
@@ -64,7 +64,9 @@ async function own(req, url) {
   const c = await caches.open(VERSION);
   if (FIXED.test(url.href)) { const hit = await c.match(req, { ignoreSearch: true }); if (hit) return isolate(hit); }
   try {
-    const res = await fetch(req);
+    // revalidate with the server: GitHub Pages lets browsers reuse files for 10 minutes, which would
+    // otherwise serve old (or a mix of old and new) files right after an update
+    const res = await fetch(req, FIXED.test(url.href) ? {} : { cache: 'no-cache' });
     if (res.ok && res.type === 'basic' && !url.search) c.put(req, res.clone()).catch(() => {});
     return isolate(res);
   } catch (err) {
