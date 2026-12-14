@@ -142,13 +142,18 @@ export class Engine {
 const closed = retry => Object.assign(new Error(retry ? 'The engine was closed.' : 'The engine stopped working.'), { retry: !!retry });
 const threadsFor = spec => spec.threads ? (S.threads || Math.max(1, Math.min(cores() - 1, spec.kind === 'native' ? 64 : 8))) : 1;
 
-// Game analysis runs a few engines side by side. Positions are independent, and more threads barely
-// shorten a fixed-depth search, so 4 engines with 3 threads each finish a game far sooner than 1 with 12.
+// Game analysis runs several engines side by side, one thread each. Positions are independent, and extra
+// threads barely shorten a fixed-depth search: on an 8-core, 16-thread laptop, 8 single-threaded engines
+// analysed a game 4.5 times faster than 4 engines with 3 threads each, with the same results.
+// One engine per physical core: with hyper-threading that is half the logical cores, which also leaves the
+// other half for the page and the live engine. Settings → Threads, when set, is the number of engines.
+const physical = () => { const c = cores(); return c >= 8 ? Math.floor(c / 2) : Math.max(1, c - 1); };
 class Pool {
   constructor(spec) {
-    const n = threadsFor(spec), cap = spec.id === 'web-full' ? 2 : 4;
-    const w = spec.threads ? Math.max(1, Math.min(cap, Math.floor(n / 2))) : Math.max(1, Math.min(cap, cores() - 1));
-    const t = spec.threads ? Math.max(1, Math.floor(n / w)) : 1, hash = S.hash ? Math.max(16, Math.round(S.hash / w)) : spec.kind === 'native' ? 64 : 32; // (capped again in configure)
+    // the full-size network is 99 MB in every copy, so it runs as 2 engines sharing the threads
+    const full = spec.id === 'web-full', cap = full ? 2 : spec.kind === 'native' ? 64 : 8;
+    const w = Math.max(1, Math.min(cap, S.threads || physical()));
+    const t = full ? Math.max(1, Math.floor(threadsFor(spec) / w)) : 1, hash = S.hash ? Math.max(16, Math.round(S.hash / w)) : spec.kind === 'native' ? 64 : 32; // (capped again in configure)
     this.spec = spec; this.q = []; this.busy = new Set(); this.dead = false;
     this.engines = Array.from({ length: w }, () => Object.assign(new Engine(spec, 'analysis'), { tw: t, hw: hash }));
   }

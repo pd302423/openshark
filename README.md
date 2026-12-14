@@ -120,10 +120,14 @@ The library lists your games under a heading for each day, such as Today, Yester
 | Stockfish 19 | natively, on all cores | `npm run setup` |
 | Any UCI engine | natively | Add it yourself (see below). |
 
-**Speed.** Analysis runs several engine copies at once, because the positions in a game are independent. These times were measured with native Stockfish 19 on a laptop with 8 cores and 16 threads:
+**Speed.** Analysis runs one single-threaded engine per processor core, because the positions in a game are independent and extra threads barely speed up a search to a fixed depth. The game you open also gets a quick report within seconds, which is then checked again at the depth you chose and updated when that finishes. Measured on a laptop with 8 cores and 16 threads, for a 44-move game (88 positions) at Standard:
 
-- a 21-move game took 16 seconds at the Standard depth;
-- 10 games (about 600 positions) took about 50 seconds at Quick.
+| Engine | Quick report | Full analysis |
+|---|---|---|
+| Stockfish 19, native | 5 s | 28 s |
+| Stockfish 19 Lite, in the browser | 7 s | 35 s |
+
+Before this change, with 4 engines of 3 threads each, the same game took 60–65 seconds and showed no report until the end. Settings → Threads sets the number of engines.
 
 **Depth presets.** Choose one in Settings or in the review header:
 

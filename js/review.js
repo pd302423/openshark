@@ -52,7 +52,7 @@ export const review = {
     document.addEventListener('keydown', onKey);
     live.init({ onPlay: playLine, onArrows: () => { drawArrows(); if (G) drawBar(); } });
     tab(S.tab);
-    bus.on('analysis', ev => { if (ev.g && ev.g === G) { if (ev.state === 'done' || ev.state === 'error' || ev.state === 'stopped') renderAll(); else paint(); } });
+    bus.on('analysis', ev => { if (ev.g && ev.g === G) { if (ev.state === 'done' || ev.state === 'quick' || ev.state === 'error' || ev.state === 'stopped') renderAll(); else if (G.refining && ev.state === 'progress') refineNote(); else paint(); } });
     // the crab's voice: talking animation, and the download note under its words
     $('#coach').addEventListener('change', e => { if (e.target.classList.contains('vpick')) { setS('voiceName', e.target.value); if (crabLine) voice.say(crabLine); } });
     bus.on('voice', e => {
@@ -384,7 +384,7 @@ function drawCoach() {
   }
   if (busy) b += '<button data-a="stop" type="button">Stop analysis</button>';
   else if (!G.sample && !done && !G.err && G.an.some(a => a !== undefined)) b += '<button data-a="resume" type="button">Finish analysis</button>';
-  const prog = busy ? progress() : '';
+  const prog = busy && !G.refining ? progress() : '';
   let body = '<p class="ch-tx">' + esc(t) + '</p>';
   if (S.crab) {
     if (!say) say = { mood, text: t };
@@ -396,6 +396,12 @@ function drawCoach() {
 }
 const WAIT = ['Hmm, let me think about this one…', 'Counting the attackers and defenders…', 'Thinking… beep boop.', 'Give me a second to look deeper…', 'Checking every capture and check…'];
 const pickWait = f => { let h = 0; for (let i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) | 0; return WAIT[Math.abs(h) % WAIT.length]; };
+// while a quick report is upgraded to the chosen depth: a slim bar and a line above the report
+function refining() {
+  const r = analyzer.refined(G.id) || [0, 1], P = PRESETS[G.depth] || PRESETS.standard;
+  return '<div class="refine" id="refine"><div class="pg"><i style="width:' + (r[0] / Math.max(1, r[1]) * 100).toFixed(1) + '%"></i></div><p class="mu sm">Quick report. Checking every move again at ' + esc(P.n) + ' depth: ' + r[0] + ' of ' + r[1] + '. The report updates when that finishes.</p></div>';
+}
+function refineNote() { const el = $('#refine'); if (el) el.outerHTML = refining(); }
 function progress() {
   const n = G.an.length, d = G.an.filter(a => a !== undefined).length, eng = analyzer.current(), first = eng && eng.g === G;
   const sec = perPos(S.engine, G.depth || S.preset) ?? (PRESETS[G.depth || S.preset] || PRESETS.standard).est, left = Math.round((n - d) * sec);
@@ -458,7 +464,7 @@ function drawReport() {
   const res = G.H.Result || '*', won = c => (res === '1-0' && c === 'w') || (res === '0-1' && c === 'b');
   const pl = c => '<div class="rp-pl' + (me === c ? ' me' : '') + '"><div class="rp-who"><span class="nm"><span class="av ' + c + '"></span><b>' + esc(name(c)) + '</b></span>' + (me === c ? '<span class="chip">You</span>' : '') + (won(c) ? '<span class="chip win">Won</span>' : '') + '</div>' +
     '<div class="rp-acc">' + fx(a && a[c]) + '</div><div class="rp-sub">Accuracy' + (G.acpl && G.acpl[c] != null ? ' · ' + G.acpl[c] + ' avg. centipawn loss' : '') + '</div></div>';
-  let s = (busy ? progress() : !done ? '<p class="mu">' + (G.an.some(x => x !== undefined) ? 'Part of this game is analysed. Finish the analysis for the full report.' : 'Analyse this game to get the report.') + '</p>' : '');
+  let s = (G.refining ? refining() : busy ? progress() : !done ? '<p class="mu">' + (G.an.some(x => x !== undefined) ? 'Part of this game is analysed. Finish the analysis for the full report.' : 'Analyse this game to get the report.') + '</p>' : '');
   s += '<div class="rp-top">' + pl('w') + pl('b') + '</div>';
   // classification table: icon | name | White | Black
   s += '<div class="rg"><span></span><span class="rg-h">Move ratings</span><span class="rg-c"><span class="av w" title="' + esc(name('w')) + '"></span></span><span class="rg-c"><span class="av b" title="' + esc(name('b')) + '"></span></span>';

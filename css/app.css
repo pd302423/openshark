@@ -501,3 +501,4 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 @media(min-width:1000px){.panel{top:16px;max-height:calc(100dvh - 32px)}}
 .acc-hd .ava svg{width:44px;height:44px}
 .acc-grid{align-items:start}
+.refine{margin:0 0 10px}.refine .pg{height:4px}.refine p{margin:4px 0 0}
