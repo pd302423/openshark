@@ -367,7 +367,7 @@ function lineHtml(f, pv, n = 8) {
   const mv = pvMoves(f, pv, n); if (!mv.length) return '';
   return '<span class="pvl" data-f="' + esc(f) + '">' + mv.map((x, j) => (stm(x.f) === 'w' ? '<span class="no">' + moveNo(x.f) + '.</span>' : j === 0 ? '<span class="no">' + moveNo(x.f) + '…</span>' : '') + '<button type="button" class="tk" data-u="' + mv.slice(0, j + 1).map(y => y.uci).join(' ') + '">' + sanTxt(x.m) + '</button>').join('') + '</span>';
 }
-let crabSaid = '', crabLine = '', crabAt = '';
+let crabSaid = '', crabLine = '', crabAt = '', crabSpoken = '';
 // The crab says its line out loud (voice.js), once you have used the page: browsers only play sound then.
 function speak(say) {
   crabLine = say.mood === 'think' ? '' : say.text;
@@ -376,7 +376,7 @@ function speak(say) {
   // The same move, with a line reworded because the analysis got deeper: let the crab finish what it is saying.
   const at = (G && G.id) + '|' + ply + '|' + mode + '|' + (vr ? vr.length : 0);
   if (at === crabAt && voice.active) return;
-  crabAt = at;
+  crabAt = at; crabSpoken = crabLine;
   voice.say(crabLine);
   // the next move's line, made while this one plays
   if (mode === 'review' && !vr && G && ply < G.moves.length && G.cls[ply] && G.ctx[ply]) { try { voice.prefetch(talk(G.ctx[ply], G.cls[ply], { open: G.open }).text); } catch (e) { /* no line */ } }
@@ -441,6 +441,8 @@ function drawCoach() {
     if (!say) say = { mood, text: t };
     const hop = say.text !== crabSaid; crabSaid = say.text;
     if (hop) speak(say);
+    const atNow = (G && G.id) + '|' + ply + '|' + mode + '|' + (vr ? vr.length : 0);
+    if (voice.active && crabSpoken && atNow === crabAt && say.mood !== 'think') say = { ...say, text: crabSpoken };
     body = '<div class="crabrow"><div class="crab m-' + say.mood + (hop ? ' hop' : '') + (voice.talking && !hop ? ' talk' : '') + '" role="img" aria-label="Coach crab">' + CRAB_SVG + '</div><div class="bubble"><p class="ch-tx">' + esc(say.text) + '</p>' + voiceBits() + '</div></div>';
   }
   $('#coach').innerHTML = '<div class="ch-hd">' + h + '</div>' + body + (line ? '<div class="ch-ln"><span class="mu">Best line</span>' + line + '</div>' : '') + prog + (b ? '<div class="bt">' + b + '</div>' : '');

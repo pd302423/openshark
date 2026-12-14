@@ -49,7 +49,7 @@ const sqSay = s => s[0].toUpperCase() + ' ' + s[1];
 // "16. Qb8+" -> "16, queen B 8, check". Squares are spelled as letter names, which every voice reads well.
 export function speakable(t) {
   return String(t)
-    .replace(/\b(\d+)\.(?:\.\.)?\s+(?=[KQRBNa-hO])/g, '$1, ')
+    .replace(/\b(\d+)\.(?:\.\.)?\s+(?=(?:[KQRBN][a-h1-8x]|[a-h](?:[1-8]|x[a-h])|O-O)(?![a-z]{2}))/g, '$1, ')
     .replace(/\bO-O-O([+#]?)/g, (m, c) => 'castles long' + (c === '#' ? ', checkmate' : c ? ', check' : ''))
     .replace(/\bO-O([+#]?)/g, (m, c) => 'castles' + (c === '#' ? ', checkmate' : c ? ', check' : ''))
     .replace(/\b([KQRBN])?([a-h])?([1-8])?(x)?([a-h][1-8])(?:=([QRBN]))?([+#])?(?![\w])/g, (m, p, df, dr, x, to, pr, ck) => {
@@ -143,10 +143,11 @@ export const voice = {
     this.stop();
     if (!this.on || !text) return;
     const words = speakable(text), my0 = gen; active = gen;
-    // the AI voice takes a moment to start; if it is still downloading, this device's voice speaks instead
+    // the AI voice takes a moment to start: wait for it rather than switch to this device's (robotic) voice.
+    // Only while the model is still downloading for the first time, or if it cannot run, does the device voice speak.
     if (S.voice === 'ai' && !ready) {
       getWorker();
-      for (let i = 0; i < 40 && !ready && !failed; i++) await new Promise(r => setTimeout(r, 100));
+      for (let i = 0; i < 300 && !ready && !failed && (prog == null || i < 40); i++) await new Promise(r => setTimeout(r, 100));
       if (my0 !== gen) return;
     }
     if (S.voice === 'device' || !ready) {
@@ -157,14 +158,20 @@ export const voice = {
       u.onstart = () => setTalking(true); u.onend = u.onerror = () => setTalking(false);
       speechSynthesis.speak(u); return;
     }
-    const my = gen, parts = sentences(words).map(s => make(s, true));
+    const my = gen, texts = sentences(words), parts = texts.map(s => make(s, true));
     // ask the analysis to leave some of the computer free while the lines are made
     bus.emit('voicebusy', true);
     Promise.allSettled(parts).then(() => bus.emit('voicebusy', false));
     let at = 0;
-    for (const p of parts) {
-      let b; try { b = await p; } catch (e) { if (my === gen) setTalking(false); return; }
+    for (let i = 0; i < parts.length; i++) {
+      let b = null;
+      try { b = await parts[i]; } catch (e) {
+        if (my !== gen) return;
+        const P = pick(); made.delete(texts[i] + '|' + P.v + '|' + P.s);
+        try { b = await make(texts[i], true); } catch (e2) { b = null; }
+      }
       if (my !== gen) return;
+      if (!b) continue;
       const c = audio(), src = c.createBufferSource(); src.buffer = b; src.connect(gain);
       at = Math.max(at, c.currentTime + 0.02); src.start(at); srcs.push(src);
       setTalking(true);
