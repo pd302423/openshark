@@ -272,7 +272,7 @@ button.rg-v:disabled{opacity:1}
 .tl{color:var(--mu);font-size:13px;font-weight:600;align-self:end}
 .tv{font-size:32px;font-weight:800;line-height:1.2}
 .ts{font-size:13px;color:var(--mu)}
-.ts .up{color:#6fd16f;font-weight:700}.ts .dn{color:#ff8f80;font-weight:700}
+.ts .rup{color:#6fd16f;font-weight:700}.ts .rdn{color:#ff8f80;font-weight:700}
 .wdl{display:flex;gap:2px;height:8px;margin:4px 0 6px}.wdl i{border-radius:4px;min-width:2px}
 .note{margin:0 0 12px;font-size:14px}
 .sgrid{display:grid;gap:12px;margin-bottom:12px}
@@ -488,7 +488,7 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
   .sat{display:grid;min-width:0}.sat b,.sat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sat span{font-size:12px}
 }
 /* the account page */
-.acc{max-width:880px}
+.acc #accBody{max-width:880px}
 .acc-hd{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .acc-hd .ava{width:84px;height:84px;font-size:36px;border:3px solid var(--p3)}
 .acc-hd h1{margin:0;font-size:26px}

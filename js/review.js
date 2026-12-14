@@ -85,7 +85,7 @@ export const review = {
   render: () => renderAll(),
   goto(p) { go(p); tab('analysis'); },
   // play move k again as a puzzle; q = { i, n, next } when it is one of a series from the stats page
-  practise(k, q) { pq = q || null; go(k + 1); startRetry(k); },
+  practise(k, q) { pq = q || null; go(k + 1); tab('analysis'); startRetry(k); if (innerWidth < 1000) setTimeout(() => $('#coach').scrollIntoView({ block: 'start', behavior: 'smooth' }), 150); },
   show() { drawGraph(); drawClock(); },
 };
 

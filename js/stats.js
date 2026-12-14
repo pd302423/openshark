@@ -105,7 +105,7 @@ function draw(quiet) {
   let h = '<div class="tiles">' +
     (A.length ? '<button type="button" class="tile tbtn" data-mv="brilliant" style="--c:' + CL.brilliant.c + '"><div class="tl"><span class="bg" style="--c:' + CL.brilliant.c + ';--t:' + CL.brilliant.t + '">' + CL.brilliant.s + '</span> Brilliant moves</div><div class="tv">' + (tot.me.brilliant || 0) + '</div><div class="ts">' + plural(tot.me.great || 0, 'great move') + ' · see them all</div></button>' : '') +
     tile('Games', G.length, '<span class="wdl">' + ['w', 'd', 'l'].filter(k => wdl[k]).map(k => '<i style="flex:' + wdl[k] + ';background:' + WDL[k] + '" title="' + WDLN[k] + ' ' + wdl[k] + '"></i>').join('') + '</span>' + wdl.w + ' won · ' + wdl.d + ' drawn · ' + wdl.l + ' lost') +
-    tile(cap(mainSpeed) + ' rating', r1 ?? '–', r1 != null && (rs.length > 1 || r1 !== r0) ? '<span class="' + (r1 >= r0 ? 'up' : 'dn') + '">' + (r1 > r0 ? '▲ +' : r1 < r0 ? '▼ ' : '± ') + (r1 - r0) + '</span>' + since : 'from ' + plural(rs.length, 'game')) +
+    tile(cap(mainSpeed) + ' rating', r1 ?? '–', r1 != null && (rs.length > 1 || r1 !== r0) ? '<span class="' + (r1 >= r0 ? 'rup' : 'rdn') + '">' + (r1 > r0 ? '▲ +' : r1 < r0 ? '▼ ' : '± ') + (r1 - r0) + '</span>' + since : 'from ' + plural(rs.length, 'game')) +
     tile('Accuracy', fx(avg(accs)), A.length ? 'average of ' + plural(A.length, 'analysed game') : 'analyse games to see this') +
     tile('Blunders per game', fx(avg(bl), 2), A.length ? fx(avg(mi), 2) + ' mistakes and misses per game' : '–') +
     tile('Centipawn loss', fx(avg(cpl), 0), 'average per move; lower is better') +
