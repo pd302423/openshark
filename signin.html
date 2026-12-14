@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <!-- Welcome and sign-in. Unlike the app, this page is not cross-origin isolated, so Google's sign-in window
-     and the phone check (reCAPTCHA) can work. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com https://www.gstatic.com; connect-src 'self' https://*.googleapis.com https://www.google.com; frame-src https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://recaptcha.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+     can work. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com https://www.gstatic.com; connect-src 'self' https://*.googleapis.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1f1d1a">
 <title>OpenShark · Review your chess games</title>
@@ -38,7 +38,6 @@
   .auth input{min-height:44px;background:var(--bg);border:1px solid #45413c;border-radius:9px;padding:0 12px;font-size:16px;color:var(--ink)}
   .auth input:focus{outline:2px solid var(--acc);outline-offset:0;border-color:transparent}
   .auth form button[type=submit]{min-height:44px}
-  .ph{display:grid;grid-template-columns:96px 1fr;gap:8px}
   .msg{font-size:14px;margin:0}.msg.err{color:#ff8f80}.msg.ok{color:#a5d97c}
   .skip{text-align:center;font-size:14px}.skip a{color:var(--mu)}
   .who{display:flex;align-items:center;gap:12px}.who .ava{width:44px;height:44px;font-size:20px}
@@ -65,7 +64,6 @@
     <div id="aBody"><p class="mu">Loading…</p></div>
   </section>
 </div>
-<div id="rc"></div>
 <script type="module" src="js/signin.js"></script>
 </body>
 </html>

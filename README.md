@@ -205,10 +205,12 @@ Any event without a file of its own plays the wooden board sound.
 
 ## Accounts and sync
 
-Sign in with Google (Settings → Account and sync) on your computer and your phone to have the same library on both. Games, their analysis and your usernames are copied between your devices as they change, usually within a second or two. Each device still keeps its whole library in the browser, so it works offline; changes made offline are sent when you are back online.
+Sign in with Google, or with an email and password, on your computer and your phone to have the same library on both. Games, their analysis and your usernames are copied between your devices as they change, usually within a second or two. Each device still keeps its whole library in the browser, so it works offline; changes made offline are sent when you are back online.
 
 - **Your computer does the analysing.** Games a signed-in phone adds (for example through *New games*) are analysed by your computer the next time OpenShark is open there, and the results appear on the phone.
 - **Privacy:** your games are stored in [Google Firebase](https://firebase.google.com/) (Cloud Firestore) under your account, and the database rules let only you read or change them.
+- **Email accounts** start syncing once the address is confirmed with the link we email you. Google accounts sync straight away.
+- **Limits:** the database rules only accept the records the app writes (a game under 128 KB, up to 20 usernames), so the project can't be used to store anything else. On the free plan the shared project allows about 20,000 saves a day; if that runs out, syncing waits until the next day and nothing is lost.
 - **Signing out** stops syncing on that device. Its library stays there.
 
 ### Setting up sync for your own copy
@@ -216,19 +218,8 @@ Sign in with Google (Settings → Account and sync) on your computer and your ph
 Accounts are switched off until `js/firebase-config.js` has a Firebase project's config. To use your own project, on the free Spark plan:
 
 1. In the [Firebase console](https://console.firebase.google.com/), create a project.
-2. Go to **Authentication → Sign-in method** and enable **Google**. Under **Authentication → Settings → Authorized domains**, add the domain you serve OpenShark from, and `127.0.0.1` for `npm start`.
-3. Go to **Firestore Database**, create a database in production mode, and publish these rules:
-
-   ```
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       match /users/{uid}/{document=**} {
-         allow read, write: if request.auth != null && request.auth.uid == uid;
-       }
-     }
-   }
-   ```
+2. Go to **Authentication → Sign-in method** and enable **Google** and **Email/Password**. Leave **Phone** off: text messages cost money and are a target for abuse. Under **Authentication → Settings → Authorized domains**, add the domain you serve OpenShark from, and `127.0.0.1` for `npm start`.
+3. Go to **Firestore Database**, create a database in production mode, and publish the rules in [`firebase/firestore.rules`](firebase/firestore.rules). With the Firebase CLI: `cd firebase && firebase deploy --only firestore:rules --project <your-project-id>`.
 
 4. Under **Project settings → Your apps**, add a web app. Copy its `firebaseConfig` object into `js/firebase-config.js` as `export const FIREBASE = { ... };`. These values only identify the project; they are not secrets.
 

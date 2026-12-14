@@ -3,7 +3,7 @@
 // win / draw / loss as two poles with a neutral middle, always shown with labels.
 import { $, $$, esc, bus, plural, niceDate, debounce, MON, clamp, gameTime, dayKey, dayStart, nextDay, dayName, clock } from './util.js';
 import { S, addMe, meColor } from './settings.js';
-import { CL, ORD, BAD, reviewGame } from './classify.js';
+import { CL, ORD, BAD, KEY, reviewGame } from './classify.js';
 import { parseGame } from './pgn.js';
 import { unpack } from './store.js';
 import { TAGS } from './coach.js';
@@ -18,6 +18,8 @@ const F = { acct: '', speed: '', period: '0', day: '' };
 const PERIODS = [['today', 'Today'], ['yest', 'Yesterday'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months'], ['0', 'All time'], ['day', 'A day you pick…']];
 let getGames = () => [], onOpen = null, data = null;
 const MV = { c: null, shown: 24, run: 0 };   // the move-totals list: which rating is open, how many shown
+const MK = { type: 'bm', cause: '', shown: 24 };   // the mistakes list: which kind, which cause, how many shown
+const MKT = [['bm', 'Blunders and misses'], ['blunder', 'Blunders'], ['miss', 'Misses'], ['mistake', 'Mistakes'], ['all', 'All of these']];
 const fx = (v, d = 1) => v == null || isNaN(v) ? '–' : v.toFixed(d);
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
@@ -27,6 +29,7 @@ export const stats = {
   init(o) {
     getGames = o.games; onOpen = o.open;
     $('#vStats').addEventListener('input', e => {
+      const m = e.target.dataset.mk; if (m) { MK[m] = e.target.value; MK.shown = 24; drawMk(); return; }
       const k = e.target.dataset.f; if (!k) return;
       F[k] = e.target.value;
       if (k === 'period' && F.period === 'day' && !F.day) F.day = dayKey(Date.now());   // a day you pick starts as today
@@ -35,7 +38,8 @@ export const stats = {
     $('#vStats').addEventListener('click', onClick);
     $('#stF').addEventListener('click', e => { const b = e.target.closest('[data-per]'); if (b) { F.period = b.dataset.per; draw(); } });
     new ResizeObserver(debounce(() => { if (!$('#vStats').hidden && data) charts(); }, 120)).observe($('#vStats'));
-    bus.on('library', () => { if (!$('#vStats').hidden) draw(); });
+    // a game finishing analysis updates the page in place, once things settle, without moving it
+    bus.on('library', debounce(() => { if (!$('#vStats').hidden) draw(true); }, 1500));
     bus.on('settings', k => { if (k === 'me' && !$('#vStats').hidden) draw(); });
   },
   show() { draw(); },
@@ -64,8 +68,12 @@ function gather() {
   return out.sort((a, b) => a.t - b.t || (a.r.time || '').localeCompare(b.r.time || ''));
 }
 
-function draw() {
-  const box = $('#statsBody'), games = getGames();
+// quiet: a background update. The page keeps its height and scroll position, and the open lists keep
+// showing until their new contents are ready, so nothing jumps.
+function draw(quiet) {
+  const box = $('#statsBody'), games = getGames(), y = scrollY;
+  const keep = quiet ? { mv: ($('#mvList') || {}).innerHTML || '', mk: ($('#mkList') || {}).innerHTML || '' } : null;
+  if (quiet) box.style.minHeight = box.offsetHeight + 'px';
   const accts = [...new Set(games.map(r => meColor(r.white, r.black) === 'w' ? r.white : meColor(r.white, r.black) === 'b' ? r.black : null).filter(Boolean))];
   $('#stF').innerHTML = '<label>Account<select data-f="acct"><option value="">All my accounts</option>' + accts.map(a => '<option' + (F.acct === a ? ' selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></label>' +
     '<label>Time control<select data-f="speed"><option value="">All</option>' + SPEEDS.map(s => '<option value="' + s + '"' + (F.speed === s ? ' selected' : '') + '>' + cap(s) + '</option>').join('') + '</select></label>' +
@@ -122,10 +130,14 @@ function draw() {
     (A.length ? card('conv', 'Winning and saving positions', 'From the engine’s evaluation during each game') : '') +
     (A.some(g => g.s.time) ? card('time', 'Time trouble', 'Mistakes and blunders per 100 moves') : '') +
     '</div>';
-  if (A.length) h += '<section class="card"><div class="sc-hd"><h3>Your recent blunders and misses</h3></div><p class="mu sm">The position before each one. Red is what was played, green is what the engine wanted. Click one to review it.</p><div class="gal" id="gal"></div></section>';
+  if (A.length) h += causesCard(A);
+  if (A.length) h += '<section class="card" id="mkSec"><div class="sc-hd"><h3>Your mistakes to learn from</h3></div><p class="mu sm">The position before each mistake, newest first. Red is what you played, green is what the engine wanted. Click one to review it, or practise them as puzzles: find the better move, then go on to the next.</p><div class="mkf" id="mkF"></div><div id="mkList"></div></section>';
   box.innerHTML = h;
   charts();
-  if (MV.c) moveList();
+  if (keep) { const a = $('#mvList'), b = $('#mkList'); if (a) a.innerHTML = keep.mv; if (b) b.innerHTML = keep.mk; }
+  if (A.length) drawMk();
+  const done = MV.c ? moveList(quiet) : null;
+  if (quiet) { scrollTo(0, y); Promise.resolve(done).then(() => { box.style.minHeight = ''; scrollTo(0, y); }); }
 }
 
 // One day at a glance: how many you won, drew and lost, and each game in order.
@@ -151,7 +163,6 @@ function charts() {
     box.innerHTML = r.html; tb.innerHTML = '<table>' + r.table + '</table>';
     if (r.hover) r.hover(box);
   }
-  const gal = $('#gal'); if (gal) gal.innerHTML = gallery(A);
 }
 
 /* ---------- charts ---------- */
@@ -310,13 +321,13 @@ function wdlRows(groups, extra) {
 // 'brilliant move' / 'brilliant moves', 'inaccuracy' / 'inaccuracies'
 const PL = { inaccuracy: 'inaccuracies', mistake: 'mistakes', miss: 'misses', blunder: 'blunders' };
 const noun = (c, many) => BAD[c] ? (many ? PL[c] : c) : CL[c].n.toLowerCase() + (many ? ' moves' : ' move');
-async function moveList() {
+async function moveList(quiet) {
   const box = $('#mvList'); if (!box || !data) return;
   const c = MV.c, want = MV.shown, run = ++MV.run;
   if (!c) { box.innerHTML = ''; return; }
   const total = data.tot.me[c] || 0;
   if (!total) { box.innerHTML = '<p class="mu">No ' + noun(c, true) + ' in these games yet.</p>'; return; }
-  box.innerHTML = '<p class="mu sm">Finding them…</p>';
+  if (!quiet) box.innerHTML = '<p class="mu sm">Finding them…</p>';
   const items = [], games = data.A.filter(g => (g.s.cnt[g.c] || {})[c]).reverse();
   for (let i = 0; i < games.length && items.length < want; i++) {
     const { r, c: side } = games[i];
@@ -329,18 +340,68 @@ async function moveList() {
   if (run !== MV.run) return;
   const bad = !!BAD[c], shown = items.slice(0, want);
   box.innerHTML = '<p class="mu sm">' + (total === 1 ? 'Your only ' + noun(c) + '.' : 'Newest first: ' + shown.length + ' of ' + total.toLocaleString() + '.') + (bad ? ' Red is what you played, green is what the engine wanted.' : '') + ' Click one to review it.</p>' +
-    '<div class="gal">' + shown.map(m => '<button type="button" class="gi" data-id="' + esc(m.r.id) + '" data-k="' + m.k + '">' + mini(m.f, m.side, m.u, bad && m.b !== m.u ? m.b : '', !bad) +
-      '<span class="gt"><b>' + esc(numSan(m.f, m.san)) + '</b> <span class="bg" style="--c:' + CL[c].c + ';--t:' + CL[c].t + '" title="' + CL[c].n + '">' + CL[c].s + '</span>' + (bad && m.b && m.b !== m.u ? ' best ' + esc(sanOf(m.f, m.b)) : '') +
-      '<br><span class="mu">' + esc(niceDate(m.r.date)) + ' vs ' + esc(m.side === 'w' ? m.r.black : m.r.white) + '</span></span></button>').join('') + '</div>' +
+    '<div class="gal">' + shown.map(m => tileHtml(m.r, m.side, m.k, m.f, m.u, bad ? m.b : '', c, !bad)).join('') + '</div>' +
     (shown.length < total && items.length >= want ? '<p><button type="button" id="mvMore">Show more</button></p>' : '');
 }
 
-/* ---------- blunder gallery ---------- */
-function gallery(A) {
-  const items = [];
-  for (const g of [...A].reverse()) { for (const b of (g.s.bad || [])) if (g.r && b.f && b.f.split(' ')[1] === g.c && (b.c === 'blunder' || b.c === 'miss')) items.push({ g, b }); if (items.length >= 12) break; }
-  if (!items.length) return '<p class="mu">No blunders in these games.</p>';
-  return items.slice(0, 12).map(({ g, b }) => '<button type="button" class="gi" data-id="' + esc(g.r.id) + '" data-k="' + b.k + '">' + mini(b.f, g.c, b.u, b.b) + '<span class="gt"><b>' + esc(numSan(b.f, sanOf(b.f, b.u))) + '</b> <span class="bg" style="--c:' + CL[b.c].c + ';--t:' + CL[b.c].t + '" title="' + CL[b.c].n + '">' + CL[b.c].s + '</span> best ' + esc(sanOf(b.f, b.b)) + '<br><span class="mu">' + esc(niceDate(g.r.date)) + ' vs ' + esc(g.c === 'w' ? g.r.black : g.r.white) + '</span></span></button>').join('');
+/* ---------- one position as a tile: small board, the move, its rating, the better move, the game ---------- */
+function tileHtml(r, side, k, f, u, best, c, good) {
+  const b = best && best !== u ? best : '';
+  return '<button type="button" class="gi" data-id="' + esc(r.id) + '" data-k="' + k + '">' + mini(f, side, u, b, good) +
+    '<span class="gt"><span class="g1"><b>' + esc(numSan(f, sanOf(f, u))) + '</b><span class="bg" style="--c:' + CL[c].c + ';--t:' + CL[c].t + '" title="' + CL[c].n + '">' + CL[c].s + '</span>' + (b ? '<span class="mu">best ' + esc(sanOf(f, b)) + '</span>' : '') + '</span>' +
+    '<span class="mu">' + esc(niceDate(r.date)) + ' vs ' + esc(side === 'w' ? r.black : r.white) + '</span></span></button>';
+}
+
+/* ---------- your mistakes, all of them, to review or practise ---------- */
+// From each analysed game's saved summary (its biggest mistakes, for both players), yours only.
+const mkType = c => MK.type === 'all' ? !!KEY[c] : MK.type === 'bm' ? c === 'blunder' || c === 'miss' : c === MK.type;
+function mkItems(cause = MK.cause) {
+  const out = [];
+  for (const g of [...data.A].reverse()) {
+    const its = (g.s.bad || []).filter(b => b.f && b.f.split(' ')[1] === g.c && mkType(b.c) && (!cause || b.code === cause)).sort((a, b) => a.k - b.k);
+    for (const b of its) out.push({ g, b });
+  }
+  return out;
+}
+function drawMk() {
+  const fb = $('#mkF'), box = $('#mkList'); if (!fb || !box || !data) return;
+  const all = mkItems(''), by = {}; for (const { b } of all) by[b.code] = (by[b.code] || 0) + 1;
+  if (MK.cause && !by[MK.cause]) MK.cause = '';
+  const items = MK.cause ? all.filter(({ b }) => b.code === MK.cause) : all, shown = items.slice(0, MK.shown);
+  fb.innerHTML = '<label>Show<select data-mk="type">' + MKT.map(([v, n]) => '<option value="' + v + '"' + (MK.type === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' +
+    '<label>Cause<select data-mk="cause"><option value="">Any cause (' + all.length + ')</option>' + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => '<option value="' + esc(k) + '"' + (MK.cause === k ? ' selected' : '') + '>' + esc(TAGS[k] || 'Other') + ' (' + n + ')</option>').join('') + '</select></label>' +
+    (items.length ? '<button type="button" class="pri" data-pz="0">Practise ' + (items.length === 1 ? 'it' : 'these ' + items.length) + ' as puzzles</button>' : '');
+  if (!items.length) { box.innerHTML = '<p class="mu">None in these games. Nice.</p>'; return; }
+  box.innerHTML = '<p class="mu sm">' + (items.length > shown.length ? 'Newest first: ' + shown.length + ' of ' + items.length.toLocaleString() + '.' : plural(items.length, 'position') + ', newest first.') + '</p>' +
+    '<div class="gal">' + shown.map(({ g, b }, i) => '<div class="gw">' + tileHtml(g.r, g.c, b.k, b.f, b.u, b.b, b.c) + '<button type="button" class="sm gpr" data-pz="' + i + '">Practise</button></div>').join('') + '</div>' +
+    (items.length > shown.length ? '<p><button type="button" id="mkMore">Show more</button></p>' : '');
+}
+// open item i of the current list as a puzzle; solving or skipping it goes on to the next
+function practise(list, i) {
+  if (i >= list.length) return;
+  const { g, b } = list[i];
+  onOpen({ id: g.r.id, ply: b.k, practise: { i, n: list.length, next: i + 1 < list.length ? () => practise(list, i + 1) : null } });
+}
+
+/* ---------- what each mistake cause means, with an example from your own games ---------- */
+const CAUSES = [
+  ['hung', 'Your move left a piece or pawn where your opponent could simply take it, for free or for less than it is worth.', 'You move a knight forward to attack, but it was the only thing guarding your bishop, and the bishop is taken next move.'],
+  ['fork-allowed', 'Your move let one enemy piece attack two of yours at once, so you could only save one.', 'Your king and rook both sit a knight’s jump from the same square. Their knight lands there with check, and takes the rook next move.'],
+  ['material-allowed', 'Your move let your opponent win material with a short forcing sequence: a pin, a skewer, a discovered attack or taking away a defender.', 'You move the pawn that blocked a bishop’s diagonal, and the bishop now pins your knight to your queen.'],
+  ['mate-allowed', 'Your move let your opponent force checkmate.', 'You go after a pawn on the other side of the board, and their rook drops to your back rank for mate because your king has no escape square.'],
+  ['mate-missed', 'You had a forced checkmate and played something else.', 'Your queen could go to h7 with your bishop behind it for mate, but you took a pawn instead.'],
+  ['capture-missed', 'Your opponent left something you could take for free, or for less than it is worth, and you didn’t take it.', 'They move their bishop and leave a knight undefended; you play a quiet move and they save it.'],
+  ['fork-missed', 'You could have attacked two of their pieces at once with one move.', 'A knight move would have checked their king and attacked their queen at the same time.'],
+  ['material-missed', 'You had a short forcing sequence that wins material, and missed it.', 'Checking first with your rook would have pulled their king away from defending their queen.'],
+  ['positional', 'Nothing was lost straight away; the move just made your position worse. Usually a passive or misplaced piece, lost time, weakened pawns or king, or a better plan left out.', 'Moving the same piece three times in the opening while your opponent develops, or pushing the pawns in front of your castled king.'],
+];
+function causesCard(A) {
+  const ex = {}, n = {};
+  for (const g of [...A].reverse()) for (const b of (g.s.bad || [])) if (b.f && b.f.split(' ')[1] === g.c && b.code) { n[b.code] = (n[b.code] || 0) + 1; if (!ex[b.code]) ex[b.code] = { g, b }; }
+  return '<section class="card" id="causes"><div class="sc-hd"><h3>The mistake causes, explained</h3></div><p class="mu sm">How the app decides why a move went wrong, what it looks like over the board, and your most recent one of each. Click an example to review it.</p><div class="cxs">' +
+    CAUSES.map(([k, what, eg]) => { const e = ex[k];
+      return '<div class="cx"><div class="cxt"><h4>' + esc(TAGS[k]) + (n[k] ? ' <span class="mu sm">' + plural(n[k], 'time') + '</span>' : '') + '</h4><p>' + esc(what) + '</p><p class="mu sm"><b>For example:</b> ' + esc(eg) + '</p></div>' +
+        (e ? '<div class="cxe">' + tileHtml(e.g.r, e.g.c, e.b.k, e.b.f, e.b.u, e.b.b, e.b.c) + '</div>' : '<div class="cxe cxn mu sm">None in these games</div>') + '</div>'; }).join('') + '</div></section>';
 }
 function mini(fen, orient, played, best, good) {
   const xy = sq => { const f = FL.indexOf(sq[0]), r = +sq[1] - 1; return orient === 'w' ? [f, 7 - r] : [7 - f, r]; };
@@ -365,6 +426,8 @@ function onClick(e) {
     return;
   }
   if (e.target.closest('#mvMore')) { MV.shown += 24; moveList(); return; }
+  if (e.target.closest('#mkMore')) { MK.shown += 24; drawMk(); return; }
+  const pz = e.target.closest('[data-pz]'); if (pz) { practise(mkItems(), +pz.dataset.pz); return; }
   const a = e.target.closest('[data-act]'); if (!a) return;
   if (a.dataset.act === 'me') { const v = $('#stMe').value.trim(); if (v) { addMe(v); draw(); } }
   else if (a.dataset.act === 'import') onOpen({ act: 'import' });

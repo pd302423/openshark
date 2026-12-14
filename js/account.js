@@ -22,7 +22,7 @@ function menu() {
   paint($('#sAva'), u); paint($('#tAva'), u);
   const n = $('#sName'), sub = $('#sSub');
   if (n) n.textContent = u ? (u.name || (u.email || u.phone).split('@')[0]) : 'Account';
-  if (sub) sub.textContent = u ? (sync.state === 'saving' ? 'Syncing…' : sync.state === 'error' ? 'Sync stopped' : sync.state === 'offline' ? 'Offline' : 'Synced') : sync.state === 'starting' ? 'Checking…' : sync.available ? 'Not signed in' : 'This browser only';
+  if (sub) sub.textContent = u ? (sync.state === 'saving' ? 'Syncing…' : sync.state === 'verify' ? 'Confirm your email' : sync.state === 'error' ? 'Sync stopped' : sync.state === 'offline' ? 'Offline' : 'Synced') : sync.state === 'starting' ? 'Checking…' : sync.available ? 'Not signed in' : 'This browser only';
 }
 
 function draw() {
@@ -39,11 +39,11 @@ function draw() {
     '<div class="row"><a class="btn" href="#stats">See your stats</a><button type="button" data-a="settings">Change usernames</button></div></section>';
   if (!u) {
     box.innerHTML = '<div class="acc-hd"><span class="ava none">' + PERSON + '</span><div><h1>' + (sync.state === 'starting' ? 'Checking your sign-in…' : 'Not signed in') + '</h1><p class="mu">Your library is kept in this browser only.</p></div></div>' +
-      '<div class="acc-grid">' + (sync.available ? '<section class="card"><h3>Sign in to sync</h3><p class="mu sm">With an account, your games, their analysis and your usernames are the same on your computer and your phone, kept in step as you go. Sign in with Google, email or your phone number.</p><div class="row"><a class="btn pri" href="signin.html">Sign in</a><a class="btn" href="signin.html#create">Create an account</a></div></section>' : '') + chess + '</div>';
+      '<div class="acc-grid">' + (sync.available ? '<section class="card"><h3>Sign in to sync</h3><p class="mu sm">With an account, your games, their analysis and your usernames are the same on your computer and your phone, kept in step as you go. Sign in with Google or with an email and password.</p><div class="row"><a class="btn pri" href="signin.html">Sign in</a><a class="btn" href="signin.html#create">Create an account</a></div></section>' : '') + chess + '</div>';
     return;
   }
   const st = sync.state, left = sync.pending;
-  const syncLine = st === 'saving' ? 'Saving ' + (left ? plural(left, 'change') : 'changes') + '…' : st === 'offline' ? 'Offline: ' + plural(left, 'change') + ' will sync when you are back online.' : st === 'error' ? 'Sync stopped: ' + sync.error : 'Up to date' + (sync.lastOk ? ', checked ' + ago(sync.lastOk) : '') + '.';
+  const syncLine = st === 'verify' ? 'Waiting for you to confirm your email. Open the link we sent to ' + u.email + ', then press “I’ve confirmed it”.' : st === 'saving' ? 'Saving ' + (left ? plural(left, 'change') : 'changes') + '…' : st === 'offline' ? 'Offline: ' + plural(left, 'change') + ' will sync when you are back online.' : st === 'error' ? 'Sync stopped: ' + sync.error : 'Up to date' + (sync.lastOk ? ', checked ' + ago(sync.lastOk) : '') + '.';
   box.innerHTML = '<div class="acc-hd"><span class="ava" id="aAva"></span><div><h1>' + esc(u.name || (u.email || u.phone).split('@')[0]) + '</h1><p class="mu">' + esc(u.email || u.phone) + '</p></div></div>' +
     '<div class="acc-grid">' +
     '<section class="card"><h3>Account</h3><dl class="kv">' +
@@ -54,7 +54,7 @@ function draw() {
     '<dt>Member since</dt><dd>' + longDate(u.created) + '</dd>' +
     '<dt>Last sign-in</dt><dd>' + longDate(u.last) + '</dd></dl>' +
     '<div class="row">' + (u.provider === 'Email and password' ? '<button type="button" data-a="reset">Change password</button>' : '') + '<button type="button" data-a="out">Sign out</button></div></section>' +
-    '<section class="card"><h3>Sync</h3><p>' + esc(syncLine) + '</p><p class="mu sm">Your games, their analysis and your usernames are kept in step on every device where you sign in. ' + (sync.analysesElsewhere ? 'This phone leaves analysis to your computer.' : 'This device analyses new games that arrive from your phone.') + ' Only you can read your games.</p></section>' +
+    '<section class="card"><h3>Sync</h3><p>' + esc(syncLine) + '</p>' + (st === 'verify' ? '<div class="row"><button type="button" class="pri" data-a="recheck">I’ve confirmed it</button><button type="button" data-a="verify">Send the link again</button></div>' : '') + '<p class="mu sm">Your games, their analysis and your usernames are kept in step on every device where you sign in. ' + (sync.analysesElsewhere ? 'This phone leaves analysis to your computer.' : 'This device analyses new games that arrive from your phone.') + ' Only you can read your games.</p></section>' +
     chess + '</div>';
   paint($('#aAva'), u);
 }
@@ -65,6 +65,7 @@ async function onClick(e) {
   try {
     if (a === 'settings') { $('#bSettings').click(); setTimeout(() => { const m = $('#setMe'); if (m) { m.scrollIntoView({ block: 'center' }); m.focus(); } }, 200); }
     else if (a === 'rename') { const n = prompt('Your name', sync.user.name); if (n != null && n.trim()) { await sync.rename(n); toast('Name changed.'); draw(); menu(); } }
+    else if (a === 'recheck') { toast(await sync.recheck() ? 'Email confirmed. Syncing now.' : 'Not confirmed yet. Open the link in the email we sent, then try again.', 5000); }
     else if (a === 'verify') { await sync.verifyEmail(); toast('We sent a confirmation link to ' + sync.user.email + '.'); }
     else if (a === 'reset') { await sync.resetPassword(); toast('We sent a link to change your password to ' + sync.user.email + '.', 6000); }
     else if (a === 'out') { if (!confirm('Sign out on this device? Its library stays here, but it stops syncing.')) return; await sync.signOut(); toast('Signed out. This device keeps its games but no longer syncs.'); }

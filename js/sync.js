@@ -119,19 +119,33 @@ async function listen(uid) {
   }, () => {}));
 }
 
+// the database only accepts accounts with a confirmed email (Google's always are)
+function start() {
+  if (!user.emailVerified) { err = ''; setState('verify'); return; }
+  listen(user.uid).catch(e => { err = e.message || String(e); setState('error'); });
+}
+
 export const sync = {
   get available() { return !!FIREBASE; },
   get user() {
     if (!user) return null;
     const pr = (user.providerData[0] || {}).providerId || '';
     return { uid: user.uid, name: user.displayName || '', email: user.email || '', phone: user.phoneNumber || '', photo: user.photoURL || '', verified: !!user.emailVerified,
-      provider: pr === 'google.com' ? 'Google' : pr === 'password' ? 'Email and password' : pr === 'phone' ? 'Phone number' : pr,
+      provider: pr === 'google.com' ? 'Google' : pr === 'password' ? 'Email and password' : pr === 'phone' ? 'Phone number (no longer offered)' : pr,
       created: Date.parse(user.metadata.creationTime) || 0, last: Date.parse(user.metadata.lastSignInTime) || 0 };
   },
   async rename(name) { if (!user) return; await A.updateProfile(user, { displayName: String(name).trim().slice(0, 60) }); bus.emit('sync', { state }); },
   async verifyEmail() { if (user && user.email && !user.emailVerified) await A.sendEmailVerification(user); },
   async resetPassword() { if (user && user.email) await A.sendPasswordResetEmail(auth, user.email); },
-  get state() { return state; },     // off | starting | saving | synced | offline | error
+  // after the person clicks the link in the confirmation email: check, and start syncing if it is confirmed
+  async recheck() {
+    if (!user) return false;
+    await user.reload(); user = auth.currentUser;
+    if (!user.emailVerified) return false;
+    await user.getIdToken(true);
+    setState('starting'); start(); return true;
+  },
+  get state() { return state; },     // off | starting | verify | saving | synced | offline | error
   get error() { return err; },
   get lastOk() { return lastOk; },
   get pending() { return out.put.size + out.del.size; },
@@ -148,7 +162,7 @@ export const sync = {
       user = u;
       if (!u) { setS('syncOn', false); setState('off'); return; }
       bus.emit('sync', { state, user: true });
-      listen(u.uid).catch(e => { err = e.message || String(e); setState('error'); });
+      start();
     });
   },
   // signing in happens on its own page: Google's sign-in window can't talk to this (isolated) page

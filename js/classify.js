@@ -185,7 +185,7 @@ export function summary(g) {
   return {
     v: 1, acc: g.acc ? { w: r1(g.acc.w), b: r1(g.acc.b) } : null, acpl: g.acpl, cnt,
     ph: g.phAcc ? { w: g.phAcc.w.map(r1), b: g.phAcc.b.map(r1) } : null,
-    tags: g.tags, time: tm, adv: g.adv, book: g.bookN || 0, bad: bad.slice(0, 12),
+    tags: g.tags, time: tm, adv: g.adv, book: g.bookN || 0, bad: bad.slice(0, 30),
     moves: { w: g.moves.filter(m => m.color === 'w').length, b: g.moves.filter(m => m.color === 'b').length },
   };
 }

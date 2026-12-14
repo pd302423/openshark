@@ -1,5 +1,5 @@
-// The welcome and sign-in page (signin.html): Google, email and password, or a phone number with a text
-// message code. After signing in it returns to the app, which picks up the account from the browser's
+// The welcome and sign-in page (signin.html): Google, or an email and password (confirmed by a link before
+// the account can sync). After signing in it returns to the app, which picks up the account from the browser's
 // storage and starts syncing (sync.js). "Continue without an account" goes straight to the app.
 import { FIREBASE } from './firebase-config.js';
 import { setS } from './settings.js';
@@ -25,17 +25,10 @@ function why(e) {
     'auth/email-already-in-use': 'There is already an account with that email. Sign in instead.',
     'auth/weak-password': 'Choose a password of at least 6 characters.',
     'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.',
-    'auth/invalid-phone-number': 'That phone number doesn’t look right. Include the country code.',
-    'auth/missing-phone-number': 'Enter your phone number.',
-    'auth/invalid-verification-code': 'That code isn’t right. Check the text message and try again.',
-    'auth/code-expired': 'That code has expired. Send a new one.',
-    'auth/quota-exceeded': 'Too many text messages were sent today. Try again tomorrow, or use email.',
-    'auth/billing-not-enabled': 'Sign-in by phone isn’t available on this project’s current Firebase plan. Use Google or email for now.',
     'auth/operation-not-allowed': 'This way of signing in isn’t switched on for this project.',
     'auth/unauthorized-domain': 'This address (' + location.host + ') isn’t on the project’s list of authorised domains.',
     'auth/popup-blocked': 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.',
     'auth/network-request-failed': 'Couldn’t reach the sign-in service. Check your connection.',
-    'auth/captcha-check-failed': 'The “I’m not a robot” check failed. Try again.',
   })[c] || 'Sign-in failed' + (c ? ' (' + c.replace('auth/', '') + ')' : ': ' + (e && e.message || e)) + '.';
 }
 
@@ -45,13 +38,14 @@ async function main() {
   const auth = A.getAuth(F.initializeApp(FIREBASE));
   auth.useDeviceLanguage();
   await auth.authStateReady();
-  let mode = location.hash === '#create' ? 'create' : 'in', how = 'email', confirm = null, verifier = null;
+  let mode = location.hash === '#create' ? 'create' : 'in';
 
   function draw(msg, ok) {
     const u = auth.currentUser;
     if (u) {
-      const nm = u.displayName || u.email || u.phoneNumber || 'your account';
-      box.innerHTML = '<h2 id="aT">You’re signed in</h2><div class="who"><span class="ava" style="' + (u.photoURL ? 'background-image:url(&quot;' + esc(u.photoURL) + '&quot;)' : '') + '">' + (u.photoURL ? '' : esc(nm.replace(/^\+/, '')[0] || '?')) + '</span><div><b>' + esc(nm) + '</b><br><span class="mu sm">' + esc(u.email || u.phoneNumber || '') + '</span></div></div>' +
+      const nm = u.displayName || u.email || 'your account';
+      box.innerHTML = '<h2 id="aT">You’re signed in</h2><div class="who"><span class="ava" style="' + (u.photoURL ? 'background-image:url(&quot;' + esc(u.photoURL) + '&quot;)' : '') + '">' + (u.photoURL ? '' : esc(nm.replace(/^\+/, '')[0] || '?')) + '</span><div><b>' + esc(nm) + '</b><br><span class="mu sm">' + esc(u.email || '') + '</span></div></div>' +
+        (u.emailVerified ? '' : '<p class="msg">Before this account can sync, confirm your email: we sent a link to ' + esc(u.email) + '. You can use OpenShark meanwhile.</p>') +
         '<button type="button" class="pri" id="aGo">Continue to OpenShark</button><button type="button" id="aOut">Use another account</button>';
       $('#aGo').onclick = signedIn;
       $('#aOut').onclick = async () => { await A.signOut(auth); setS('syncOn', false); draw(); };
@@ -62,54 +56,34 @@ async function main() {
       '<div class="tabs2" role="tablist"><button type="button" role="tab" data-m="in" aria-selected="' + !create + '">Sign in</button><button type="button" role="tab" data-m="create" aria-selected="' + create + '">Create account</button></div>' +
       '<button type="button" class="gbtn" id="aG">' + G + 'Continue with Google</button>' +
       '<div class="or">or</div>' +
-      '<div class="tabs2" role="tablist" aria-label="Sign in with"><button type="button" role="tab" data-h="email" aria-selected="' + (how === 'email') + '">Email</button><button type="button" role="tab" data-h="phone" aria-selected="' + (how === 'phone') + '">Phone number</button></div>' +
-      (how === 'email'
-        ? '<form id="aE" novalidate>' + (create ? '<label>Your name<input id="aName" autocomplete="name" maxlength="60"></label>' : '') +
+      '<form id="aE" novalidate>' + (create ? '<label>Your name<input id="aName" autocomplete="name" maxlength="60"></label>' : '') +
           '<label>Email<input id="aEm" type="email" autocomplete="email" required></label>' +
           '<label>Password<input id="aPw" type="password" autocomplete="' + (create ? 'new-password' : 'current-password') + '" minlength="6" required></label>' +
           '<button type="submit" class="pri">' + (create ? 'Create account' : 'Sign in') + '</button>' +
-          (create ? '' : '<button type="button" class="lnk sm" id="aForgot" style="justify-self:start">Forgot your password?</button>') + '</form>'
-        : confirm
-          ? '<form id="aC" novalidate><label>The 6-digit code we texted you<input id="aCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button type="submit" class="pri">Verify and ' + (create ? 'create account' : 'sign in') + '</button><button type="button" class="lnk sm" id="aAgain" style="justify-self:start">Use a different number</button></form>'
-          : '<form id="aP" novalidate><label>Phone number<span class="ph"><input id="aCc" value="+91" inputmode="tel" aria-label="Country code" maxlength="5"><input id="aNum" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="98765 43210" aria-label="Number" required></span></label>' +
-            '<button type="submit" class="pri">Text me a code</button><p class="fine">Standard text message rates may apply.</p></form>') +
+          (create ? '<p class="fine">We’ll email you a link to confirm the address. Syncing starts once it’s confirmed.</p>' : '<button type="button" class="lnk sm" id="aForgot" style="justify-self:start">Forgot your password?</button>') + '</form>' +
       (msg ? '<p class="msg ' + (ok ? 'ok' : 'err') + '" role="' + (ok ? 'status' : 'alert') + '">' + esc(msg) + '</p>' : '') +
       '<p class="skip"><a href="#" id="aSkip">Continue without an account</a></p>' +
       '<p class="fine">Without an account your games stay in this browser only. With one, they sync between your devices, and only you can read them.</p>';
     for (const b of box.querySelectorAll('[data-m]')) b.onclick = () => { mode = b.dataset.m; draw(); };
-    for (const b of box.querySelectorAll('[data-h]')) b.onclick = () => { how = b.dataset.h; draw(); };
     $('#aSkip').onclick = e => { e.preventDefault(); go(); };
     $('#aG').onclick = async () => {
       try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); signedIn(); }
       catch (e) { if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return; draw(why(e)); }
     };
-    const form = $('#aE') || $('#aP') || $('#aC');
+    const form = $('#aE');
     form.onsubmit = async e => {
       e.preventDefault();
       const btn = form.querySelector('[type=submit]'); btn.disabled = true;
       try {
-        if (form.id === 'aE') {
-          const em = $('#aEm').value.trim(), pw = $('#aPw').value;
-          if (create) {
-            const name = $('#aName').value.trim();
-            const cred = await A.createUserWithEmailAndPassword(auth, em, pw);
-            if (name) await A.updateProfile(cred.user, { displayName: name });
-            A.sendEmailVerification(cred.user).catch(() => {});
-          } else await A.signInWithEmailAndPassword(auth, em, pw);
-          signedIn();
-        } else if (form.id === 'aP') {
-          const num = ($('#aCc').value.trim().replace(/^(?!\+)/, '+') + $('#aNum').value).replace(/[\s()-]/g, '');
-          verifier = verifier || new A.RecaptchaVerifier(auth, 'rc', { size: 'invisible' });
-          confirm = await A.signInWithPhoneNumber(auth, num, verifier);
-          draw('We texted a code to ' + num + '.', true);
-        } else {
-          await confirm.confirm($('#aCode').value.trim());
-          signedIn();
-        }
-      } catch (err) {
-        if (form.id === 'aP' && verifier) { try { verifier.clear(); } catch (x) { /* gone */ } verifier = null; document.getElementById('rc').innerHTML = ''; }
-        draw(why(err));
-      }
+        const em = $('#aEm').value.trim(), pw = $('#aPw').value;
+        if (create) {
+          const name = $('#aName').value.trim();
+          const cred = await A.createUserWithEmailAndPassword(auth, em, pw);
+          if (name) await A.updateProfile(cred.user, { displayName: name });
+          await A.sendEmailVerification(cred.user).catch(() => {});
+        } else await A.signInWithEmailAndPassword(auth, em, pw);
+        signedIn();
+      } catch (err) { draw(why(err)); }
     };
     const forgot = $('#aForgot');
     if (forgot) forgot.onclick = async () => {
@@ -118,7 +92,6 @@ async function main() {
       try { await A.sendPasswordResetEmail(auth, em); draw('If there is an account for ' + em + ', a link to choose a new password is on its way.', true); }
       catch (e) { draw(why(e)); }
     };
-    const again = $('#aAgain'); if (again) again.onclick = () => { confirm = null; draw(); };
   }
   draw();
 }

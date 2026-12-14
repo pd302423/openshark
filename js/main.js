@@ -34,7 +34,7 @@ async function open(o) {
   if (!r) return;
   location.hash = 'review';
   try { await review.openRec(r, o.analyse || (r.sum ? null : S.preset)); } catch (e) { toast(e.message); return; }
-  if (o.ply != null) review.goto(o.ply + 1);
+  if (o.ply != null) { if (o.practise) review.practise(o.ply, o.practise.n ? o.practise : null); else review.goto(o.ply + 1); }
 }
 
 /* ---------- settings ---------- */
@@ -126,16 +126,16 @@ function acctControls() {
   const box = $('#setAcctB'); if (!box) return;
   const u = sync.user, st = sync.state;
   if (!u) {
-    box.innerHTML = '<p class="mu sm">Sign in with Google on your computer and your phone to have the same library, analysis and stats on both, kept in step as you go. ' +
+    box.innerHTML = '<p class="mu sm">Sign in (Google or email) on your computer and your phone to have the same library, analysis and stats on both, kept in step as you go. ' +
       (COARSE ? 'Analysis runs on your computer; this phone shows the results.' : 'This computer analyses new games; your phone shows the results.') + ' Your games are stored privately for your account in Google Firebase.</p>' +
       (st === 'starting' ? '<p class="mu sm">Checking your sign-in…</p>' : st === 'error' ? '<p class="err sm">' + esc(sync.error) + '</p>' : '') +
-      '<p><button type="button" class="pri" id="setSignIn">Sign in with Google</button></p>';
+      '<p><button type="button" class="pri" id="setSignIn">Sign in</button></p>';
     $('#setSignIn').onclick = () => sync.signIn();
     return;
   }
   const left = sync.pending;
   const line = st === 'saving' ? 'Saving ' + (left ? plural(left, 'change') : 'changes') + '…' : st === 'offline' ? 'Offline. ' + plural(left, 'change') + ' will sync when you are back online.'
-    : st === 'error' ? 'Sync stopped: ' + sync.error : 'Up to date' + (sync.lastOk ? ', checked ' + ago(sync.lastOk) : '') + '. Changes from your other devices arrive by themselves.';
+    : st === 'verify' ? 'Confirm your email to start syncing: open the link we sent, then press “I’ve confirmed it” on your Account page.' : st === 'error' ? 'Sync stopped: ' + sync.error : 'Up to date' + (sync.lastOk ? ', checked ' + ago(sync.lastOk) : '') + '. Changes from your other devices arrive by themselves.';
   box.innerHTML = '<div class="acct">' + (u.photo ? '<img src="' + esc(u.photo) + '" alt="" referrerpolicy="no-referrer">' : '') + '<div><b>' + esc(u.name || 'Signed in') + '</b><br><span class="mu sm">' + esc(u.email) + '</span></div>' +
     '<button type="button" class="sm" id="setSignOut">Sign out</button></div><p class="mu sm" id="setSyncSt">' + esc(line) + '</p>';
   $('#setSignOut').onclick = async () => { if (!confirm('Sign out on this device? Its library stays here, but it stops syncing.')) return; await sync.signOut(); toast('Signed out. This device keeps its games but no longer syncs.'); acctControls(); };

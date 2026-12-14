@@ -59,7 +59,9 @@ function draw() {
   let h = '';
   for (const r of list.slice(0, shown)) {
     const c = meColor(r.white, r.black), o = outcome(r, c), s = r.sum;
-    const acc = s && s.acc ? '<span title="Accuracy, White / Black">Accuracy ' + fx(s.acc.w) + ' / ' + fx(s.acc.b) + '</span>' : analyzer.has(r.id) ? '<span>' + (cur && cur.g.id === r.id ? 'Analysing…' : 'Queued for analysis') + '</span>' : '';
+    // each player's accuracy sits beside their score; until then the meta line says where analysis is up to
+    const ac = side => s && s.acc && s.acc[side] != null ? '<span class="ac' + (c === side ? ' me' : '') + '" title="' + (side === 'w' ? 'White' : 'Black') + '’s accuracy">' + fx(s.acc[side]) + '</span>' : '<span></span>';
+    const acc = s && s.acc ? '' : analyzer.has(r.id) ? '<span>' + (cur && cur.g.id === r.id ? 'Analysing…' : 'Queued for analysis') + '</span>' : '';
     const dl = delta.get(r.id);
     const nm = (side, n, e) => '<span class="pl' + (c === side ? ' me' : '') + '"><i class="pcol ' + side + '"></i><b>' + esc(n) + '</b>' + (e ? ' <span class="mu">(' + e + ')</span>' : '') +
       (c === side && dl ? ' <span class="rchg ' + (dl > 0 ? 'pos' : 'neg') + '" title="Your rating change from this game">' + (dl > 0 ? '+' : '') + dl + '</span>' : '') + '</span>';
@@ -75,8 +77,8 @@ function draw() {
       '<button type="button" class="th" data-act="open" aria-label="Review this game"><span class="mb" data-fen-of="' + esc(r.id) + '" data-or="' + (c || 'w') + '"></span></button>' +
       '<span class="tc" title="' + esc(cap(r.speed)) + '">' + (SPEED_ICON[r.speed] || SPEED_ICON.rapid) + '<span>' + esc(tcLabel(r.tc) || cap(r.speed)) + '</span></span>' +
       '<span class="pp">' + nm('w', r.white, r.welo) + nm('b', r.black, r.belo) + '</span>' +
-      '<span class="sc"><span>' + sc[0] + '<br>' + sc[1] + '</span>' + (o ? '<i class="ri ' + o + '" title="' + { w: 'You won', l: 'You lost', d: 'Draw' }[o] + '">' + { w: '+', l: '−', d: '=' }[o] + '</i>' : '') + '</span>' +
-      '<span class="gopen"><button type="button" data-act="open" class="sm">Review</button></span>' +
+      '<span class="sc"><span class="scg">' + ac('w') + '<b>' + sc[0] + '</b>' + ac('b') + '<b>' + sc[1] + '</b></span>' + (o ? '<i class="ri ' + o + '" title="' + { w: 'You won', l: 'You lost', d: 'Draw' }[o] + '">' + { w: '+', l: '−', d: '=' }[o] + '</i>' : '') + '</span>' +
+      '<span class="gopen"><button type="button" data-act="open" class="sm' + (s ? '' : ' pri') + '" title="' + (s ? 'Analysed: open the review' : 'Not analysed yet: open it and analyse') + '">Review</button></span>' +
       '<span class="tm mu" title="' + esc(niceDate(r.date)) + '">' + (r.date ? (/^\d\d:\d\d/.test(r.time || '') ? clock(t) : '') : '–') + '</span>' +
       '<span class="dx"><button type="button" data-act="del" class="sm ghost" aria-label="Delete this game" title="Delete">✕</button></span>' +
       '<span class="mt">' + [r.opening ? '<span class="op" title="' + esc((r.eco ? r.eco + ' ' : '') + r.opening) + '">' + BOOK + esc(r.opening) + '</span>' : '', moves ? plural(moves, 'move') : '', how, acc].filter(Boolean).join('<i class="dot">·</i>') + '</span></div>';

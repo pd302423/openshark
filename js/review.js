@@ -17,6 +17,7 @@ import { live, renderLive } from './live.js';
 
 // the game on screen goes ahead of everything queued before it, even another game you opened earlier
 let pri = 10; const front = () => ++pri;
+let pq = null;   // the puzzle series this retry belongs to (stats → practise), or null
 let G = null, ply = 0, vr = null, mode = 'review', rt = null, flip = false, board = null, hoverI = null;
 const badge = (c, big) => c && CL[c] ? '<span class="bg' + (big ? ' l' : '') + '" style="--c:' + CL[c].c + ';--t:' + CL[c].t + '" title="' + CL[c].n + '">' + CL[c].s + '</span>' : '';
 const sanTxt = m => esc(S.notation === 'figurine' ? figSan(m.san, m.color) : m.san);
@@ -69,6 +70,7 @@ export const review = {
   get game() { return G; },
   // open a saved library record; preset = analyse it now if not analysed
   async openRec(r, preset) {
+    pq = null;
     const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); g.depth = r.depth; g.engine = r.engine;
     load(g);
     if (preset && !isDone(g)) analyzer.add(g, preset, front());
@@ -82,6 +84,8 @@ export const review = {
   analyse(preset) { if (!G) return; if (isDone(G) || G.depth !== preset) { G.an = G.an.map(() => undefined); reviewGame(G); if (mode === 'retry') { ply = rt ? rt.k + 1 : ply; mode = 'review'; rt = null; } } G.err = ''; analyzer.add(G, preset, front()); renderAll(); },
   render: () => renderAll(),
   goto(p) { go(p); tab('analysis'); },
+  // play move k again as a puzzle; q = { i, n, next } when it is one of a series from the stats page
+  practise(k, q) { pq = q || null; go(k + 1); startRetry(k); },
   show() { drawGraph(); drawClock(); },
 };
 
@@ -347,11 +351,12 @@ function drawCoach() {
   const busy = analyzer.has(G.id), done = isDone(G);
   if (mode === 'retry' && rt) {
     const S2 = rt.side, cls = G.cls[rt.k];
-    h = (rt.solved ? badge('best', 1) : '<span class="bg l q">?</span>') + '<b>' + (rt.solved ? 'Solved' : 'Find a better move') + '</b>';
+    h = (rt.solved ? badge('best', 1) : '<span class="bg l q">?</span>') + '<b>' + (rt.solved ? 'Solved' : 'Find a better move') + '</b>' + (pq ? '<span class="mu sm" style="margin-left:auto">Puzzle ' + (pq.i + 1) + ' of ' + pq.n + '</span>' : '');
     mood = rt.solved ? 'wow' : rt.msg ? 'hmm' : 'think';
     t = rt.msg || ('It’s ' + (getMe() ? (S2 === getMe() ? 'your' : 'their') : (S2 === 'w' ? 'White’s' : 'Black’s')) + ' move. In the game, ' + numSan(rt.f, G.moves[rt.k].san) + ' was ' + art(cls) + ' ' + CL[cls].n.toLowerCase() + '. Drag a piece or click it, then click a square.');
     if (rt.show) line = lineHtml(rt.f, (G.an[rt.k][1] || '').split(' '));
-    b = (rt.solved ? '' : '<button data-a="answer" type="button">Show answer</button>') + '<button data-a="cont" type="button" class="' + (rt.solved ? 'pri' : '') + '">Back to the game</button>';
+    const nx = pq && pq.next;
+    b = (rt.solved ? '' : '<button data-a="answer" type="button">Show answer</button>') + (nx ? '<button data-a="pnext" type="button" class="' + (rt.solved || rt.show ? 'pri' : '') + '">' + (rt.solved || rt.show ? 'Next puzzle' : 'Skip') + '</button>' : '') + '<button data-a="cont" type="button" class="' + (rt.solved && !nx ? 'pri' : '') + '">Back to the game</button>';
   } else if (vr) {
     const v = vr.list[vr.cur - 1];
     h = (v.cls ? badge(v.cls, 1) : '') + '<b>' + (v.cls ? esc(headline(numSan(v.f, v.m.san), v.cls)) : esc(numSan(v.f, v.m.san))) + '</b>' + (v.a1 !== undefined ? ev(evStr(v.a1, v.fa)) : '');
@@ -413,6 +418,7 @@ function coachClick(e) {
   const b = e.target.closest('button[data-a]'); if (!b || !G) return;
   const a = b.dataset.a, ks = keyList();
   if (a === 'retry') startRetry(ply - 1);
+  else if (a === 'pnext') { if (pq && pq.next) pq.next(); }
   else if (a === 'next') { const p = ks.find(q => q > ply); if (p) go(p); }
   else if (a === 'prev') { const p = [...ks].reverse().find(q => q < ply); if (p) go(p); }
   else if (a === 'step') go(1);

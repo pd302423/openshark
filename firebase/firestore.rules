@@ -1,9 +1,31 @@
 rules_version = '2';
-// OpenShark sync: each signed-in person can read and write only their own games and settings.
+// OpenShark sync. Each person can read and write only their own games and usernames, and only in the
+// shapes the app writes, so the database can't be used to store anything else:
+//   users/{uid}/games/{id}  = { j: the game as JSON text (under 128 KB), u: server time }  or  { del: true, u }
+//   users/{uid}/meta/prefs  = { me: [up to 20 usernames], u: server time }
+// Accounts must have a confirmed email address (Google accounts always do), which keeps throwaway
+// sign-ups out. Records are never deleted from the app (a deleted game becomes { del: true }), so nothing can delete them.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid && request.auth.token.email_verified == true;
+    }
+    function now() { return request.resource.data.u == request.time; }
+    function game(d) {
+      return (d.keys().hasOnly(['j', 'u']) && d.j is string && d.j.size() < 131072)
+          || (d.keys().hasOnly(['del', 'u']) && d.del == true);
+    }
+    function prefs(d) {
+      return d.keys().hasOnly(['me', 'u']) && d.me is list && d.me.size() <= 20;
+    }
+
+    match /users/{uid}/games/{gid} {
+      allow read: if owner(uid);
+      allow create, update: if owner(uid) && gid.size() <= 64 && now() && game(request.resource.data);
+    }
+    match /users/{uid}/meta/prefs {
+      allow read: if owner(uid);
+      allow create, update: if owner(uid) && now() && prefs(request.resource.data);
     }
   }
 }
