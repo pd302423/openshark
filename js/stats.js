@@ -1,7 +1,7 @@
 // Stats across saved games: results, rating, accuracy, move ratings, mistake causes, openings, time trouble.
 // Chart colours are the validated dark-mode categorical slots (rapid, blitz, bullet, classical/daily) and
 // win / draw / loss as two poles with a neutral middle, always shown with labels.
-import { $, $$, esc, bus, plural, niceDate, debounce, MON, clamp } from './util.js';
+import { $, $$, esc, bus, plural, niceDate, debounce, MON, clamp, gameTime, dayKey, dayStart, nextDay, dayName, clock } from './util.js';
 import { S, addMe, meColor } from './settings.js';
 import { CL, ORD, BAD, reviewGame } from './classify.js';
 import { parseGame } from './pgn.js';
@@ -14,20 +14,26 @@ import { outcome } from './library.js';
 const SER = { rapid: '#338ced', blitz: '#e76624', bullet: '#00a888', classical: '#d28e05', daily: '#d28e05' };
 const YOU = '#338ced', OPP = '#e76624', WDL = { w: '#0aac23', d: '#8f8a82', l: '#dc3c3d' }, WDLN = { w: 'Won', d: 'Drawn', l: 'Lost' };
 const SPEEDS = ['bullet', 'blitz', 'rapid', 'classical', 'daily'];
-const F = { acct: '', speed: '', period: '0' };
+const F = { acct: '', speed: '', period: '0', day: '' };
+const PERIODS = [['today', 'Today'], ['yest', 'Yesterday'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months'], ['0', 'All time'], ['day', 'A day you pick…']];
 let getGames = () => [], onOpen = null, data = null;
 const MV = { c: null, shown: 24, run: 0 };   // the move-totals list: which rating is open, how many shown
 const fx = (v, d = 1) => v == null || isNaN(v) ? '–' : v.toFixed(d);
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
-const ms = (d, tm) => Date.parse(d + 'T' + (/^\d\d:\d\d(:\d\d)?$/.test(tm || '') ? tm : '12:00:00') + 'Z');
 
 export const stats = {
   init(o) {
     getGames = o.games; onOpen = o.open;
-    $('#vStats').addEventListener('input', e => { const k = e.target.dataset.f; if (k) { F[k] = e.target.value; draw(); } });
+    $('#vStats').addEventListener('input', e => {
+      const k = e.target.dataset.f; if (!k) return;
+      F[k] = e.target.value;
+      if (k === 'period' && F.period === 'day' && !F.day) F.day = dayKey(Date.now());   // a day you pick starts as today
+      draw();
+    });
     $('#vStats').addEventListener('click', onClick);
+    $('#stF').addEventListener('click', e => { const b = e.target.closest('[data-per]'); if (b) { F.period = b.dataset.per; draw(); } });
     new ResizeObserver(debounce(() => { if (!$('#vStats').hidden && data) charts(); }, 120)).observe($('#vStats'));
     bus.on('library', () => { if (!$('#vStats').hidden) draw(); });
     bus.on('settings', k => { if (k === 'me' && !$('#vStats').hidden) draw(); });
@@ -35,15 +41,24 @@ export const stats = {
   show() { draw(); },
 };
 
+// the period as [from, to) in ms; one day is a day where you are, midnight to midnight
+function span() {
+  const today = dayKey(Date.now());
+  if (F.period === 'today') return [dayStart(today), Infinity];
+  if (F.period === 'yest') return [dayStart(dayKey(dayStart(today) - 1)), dayStart(today)];
+  if (F.period === 'day') return /^\d{4}-\d\d-\d\d$/.test(F.day) ? [dayStart(F.day), nextDay(F.day)] : [0, Infinity];
+  return +F.period ? [Date.now() - +F.period * 864e5, Infinity] : [0, Infinity];
+}
+const oneDay = () => F.period === 'today' || F.period === 'yest' || (F.period === 'day' && /^\d{4}-\d\d-\d\d$/.test(F.day));
 function gather() {
-  const since = +F.period ? Date.now() - +F.period * 864e5 : 0;
+  const [from, to] = span();
   const out = [];
   for (const r of getGames()) {
     const c = meColor(r.white, r.black); if (!c) continue;
     const myName = c === 'w' ? r.white : r.black;
     if (F.acct && myName.toLowerCase() !== F.acct.toLowerCase()) continue;
     if (F.speed && r.speed !== F.speed) continue;
-    const t = r.date ? ms(r.date, r.time) : r.added; if (since && t < since) continue;
+    const t = gameTime(r); if (t < from || t >= to) continue;
     out.push({ r, c, o: outcome(r, c), t, me: c === 'w' ? r.welo : r.belo, opp: c === 'w' ? r.belo : r.welo, s: r.sum, oc: c === 'w' ? 'b' : 'w' });
   }
   return out.sort((a, b) => a.t - b.t || (a.r.time || '').localeCompare(b.r.time || ''));
@@ -54,12 +69,15 @@ function draw() {
   const accts = [...new Set(games.map(r => meColor(r.white, r.black) === 'w' ? r.white : meColor(r.white, r.black) === 'b' ? r.black : null).filter(Boolean))];
   $('#stF').innerHTML = '<label>Account<select data-f="acct"><option value="">All my accounts</option>' + accts.map(a => '<option' + (F.acct === a ? ' selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></label>' +
     '<label>Time control<select data-f="speed"><option value="">All</option>' + SPEEDS.map(s => '<option value="' + s + '"' + (F.speed === s ? ' selected' : '') + '>' + cap(s) + '</option>').join('') + '</select></label>' +
-    '<label>Period<select data-f="period">' + [['0', 'All time'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months']].map(([v, n]) => '<option value="' + v + '"' + (F.period === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
+    '<div class="seg per" role="group" aria-label="Quick periods">' + [['today', 'Today'], ['yest', 'Yesterday'], ['7', '7 days'], ['0', 'All']].map(([v, n]) => '<button type="button" data-per="' + v + '" aria-pressed="' + (F.period === v) + '">' + n + '</button>').join('') + '</div>' +
+    (F.period === 'day' ? '<label>Day<input type="date" data-f="day" value="' + esc(F.day) + '" max="' + dayKey(Date.now()) + '"></label>' : '') +
+    '<label>Period<select data-f="period">' + PERIODS.map(([v, n]) => '<option value="' + v + '"' + (F.period === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>';
   if (!S.me.length) {
     box.innerHTML = '<div class="empty card"><p><b>Which games are yours?</b></p><p class="mu">Stats are about your play, so the app needs your username on chess.com or lichess. Games you import with “This is me” ticked set it automatically.</p><p class="fr"><input type="text" id="stMe" placeholder="Your username" autocomplete="off" spellcheck="false" aria-label="Your username"><button type="button" class="pri" data-act="me">Save</button></p></div>';
     data = null; return;
   }
   const G = gather();
+  if (!G.length && oneDay()) { box.innerHTML = '<div class="empty card"><p><b>No games ' + (F.period === 'today' ? 'today' : F.period === 'yest' ? 'yesterday' : 'on ' + esc(dayName(F.day))) + (F.acct || F.speed ? ' that match these filters' : '') + '.</b></p><p class="mu">' + (F.period === 'today' && S.watchOn ? 'New games from ' + esc(S.watchUser) + ' on ' + esc(S.watchSite) + ' appear here a few minutes after they end.' : 'Games you import show up under the day they were played.') + '</p></div>'; data = null; return; }
   if (!G.length) { box.innerHTML = '<div class="empty card"><p><b>No games to count yet.</b></p><p class="mu">' + (games.length ? 'None of your saved games match these filters, or none were played by ' + esc(S.me.join(', ')) + '.' : 'Import your games to see your stats.') + '</p><p><button type="button" class="pri" data-act="import">Import games</button></p></div>'; data = null; return; }
   const A = G.filter(g => g.s);
   const wdl = { w: 0, d: 0, l: 0 }; for (const g of G) if (g.o) wdl[g.o]++;
@@ -71,7 +89,8 @@ function draw() {
   const tot = { w: {}, me: {} }; for (const g of A) for (const [k, v] of Object.entries(g.s.cnt[g.c] || {})) tot.me[k] = (tot.me[k] || 0) + v;
   for (const g of A) for (const [k, v] of Object.entries(g.s.cnt[g.oc] || {})) tot.w[k] = (tot.w[k] || 0) + v;
   data = { G, A, tot };
-  let h = '<div class="tiles">' +
+  let h = oneDay() ? dayCard(G, wdl) : '';
+  h += '<div class="tiles">' +
     (A.length ? '<button type="button" class="tile tbtn" data-mv="brilliant" style="--c:' + CL.brilliant.c + '"><div class="tl"><span class="bg" style="--c:' + CL.brilliant.c + ';--t:' + CL.brilliant.t + '">' + CL.brilliant.s + '</span> Brilliant moves</div><div class="tv">' + (tot.me.brilliant || 0) + '</div><div class="ts">' + plural(tot.me.great || 0, 'great move') + ' · see them all</div></button>' : '') +
     tile('Games', G.length, '<span class="wdl">' + ['w', 'd', 'l'].filter(k => wdl[k]).map(k => '<i style="flex:' + wdl[k] + ';background:' + WDL[k] + '" title="' + WDLN[k] + ' ' + wdl[k] + '"></i>').join('') + '</span>' + wdl.w + ' won · ' + wdl.d + ' drawn · ' + wdl.l + ' lost') +
     tile(cap(mainSpeed) + ' rating', r1 ?? '–', r1 != null && rs.length > 1 ? '<span class="' + (r1 >= r0 ? 'up' : 'dn') + '">' + (r1 >= r0 ? '▲ +' : '▼ ') + (r1 - r0) + '</span> since ' + esc(niceDate(rs[0].r.date)) : 'from ' + plural(rs.length, 'game')) +
@@ -104,6 +123,20 @@ function draw() {
   if (MV.c) moveList();
 }
 
+// One day at a glance: how many you won, drew and lost, and each game in order.
+function dayCard(G, wdl) {
+  const key = dayKey(G[0].t), n = G.length, score = (wdl.w + wdl.d / 2) / n;
+  const big = (k, label) => '<div class="dn ' + k + (wdl[k] ? '' : ' z') + '"><b>' + wdl[k] + '</b><span>' + label + '</span></div>';
+  const rows = [...G].reverse().map(g => {
+    const acc = g.s && g.s.acc && g.s.acc[g.c] != null ? g.s.acc[g.c].toFixed(1) : '–', opp = g.c === 'w' ? g.r.black : g.r.white;
+    return '<button type="button" class="dg" data-open="' + esc(g.r.id) + '"><span class="mu">' + (/^\d\d:\d\d/.test(g.r.time || '') ? clock(g.t) : '') + '</span><span class="av ' + g.c + '" title="You had ' + (g.c === 'w' ? 'White' : 'Black') + '"></span><span class="op">vs ' + esc(opp) + (g.opp ? ' <span class="mu">' + g.opp + '</span>' : '') + '</span>' +
+      (g.o ? '<span class="res ' + g.o + '">' + { w: 'Won', l: 'Lost', d: 'Draw' }[g.o] + '</span>' : '<span class="res">' + esc(g.r.result || '*') + '</span>') + '<span class="num">' + acc + '</span></button>';
+  }).join('');
+  return '<section class="card day"><div class="sc-hd"><h3>' + esc(dayName(key)) + '</h3><span class="mu sm">' + plural(n, 'game') + ' · you scored ' + Math.round(score * 100) + '%</span></div>' +
+    '<div class="dns">' + big('w', 'won') + big('d', 'drawn') + big('l', 'lost') + '</div>' +
+    '<div class="dgl"><div class="dg dh"><span>Time</span><span></span><span>Opponent</span><span>Result</span><span class="num">Accuracy</span></div>' + rows + '</div></section>';
+}
+
 function charts() {
   const { G, A } = data;
   for (const sec of $$('#statsBody .sc')) {
@@ -127,6 +160,11 @@ function niceTicks(lo, hi, n = 4) {
 // date ticks: days for a short span, otherwise the first of each month (with the year when the span crosses one)
 function timeTicks(x0, x1, maxN) {
   const day = 864e5, out = [];
+  if (x1 - x0 <= 2 * day) {   // one or two days: hours, as the clock shows them where you are
+    const hr = 36e5, step = [1, 2, 3, 4, 6, 12].find(k => (x1 - x0) / (k * hr) <= maxN) * hr || 12 * hr;
+    for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step) out.push([t, clock(t)]);
+    return out;
+  }
   if (x1 - x0 <= 60 * day) {
     const step = Math.max(1, Math.ceil((x1 - x0) / day / maxN)) * day;
     for (let t = Math.ceil(x0 / day) * day; t <= x1; t += step) { const d = new Date(t); out.push([t, d.getUTCDate() + ' ' + MON[d.getUTCMonth()]]); }
@@ -311,6 +349,7 @@ function onClick(e) {
   const t = e.target.closest('.tbl');
   if (t) { const sec = t.closest('.sc'), on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', on); t.textContent = on ? 'Chart' : 'Table'; sec.querySelector('.chart').hidden = on; sec.querySelector('.tbw').hidden = !on; return; }
   const gi = e.target.closest('.gi'); if (gi) { onOpen({ id: gi.dataset.id, ply: +gi.dataset.k }); return; }
+  const dg = e.target.closest('.dg[data-open]'); if (dg) { onOpen({ id: dg.dataset.open }); return; }
   const mv = e.target.closest('[data-mv]');
   if (mv) {
     const k = mv.dataset.mv, fromTile = mv.classList.contains('tbtn');

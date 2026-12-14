@@ -11,10 +11,12 @@ export const DEF = {
   lines: 3,             // live engine lines (MultiPV)
   theme: 'green', pieces: 'cburnett', coords: true, anim: 'normal', arrows: true, hlLast: true, crab: true,
   sound: 'wood', volume: 0.7,
+  voice: 'off', voiceName: 'af_heart', voiceSpeed: 1, voiceVol: 1,   // the crab's voice: 'off', 'ai' or 'device' (voice.js)
   notation: 'san',      // 'san' or 'figurine'
   live: false,          // live engine lines on
   watchOn: false, watchSite: 'chess.com', watchUser: '', watchAnalyse: true,   // add new games automatically (watch.js)
   watchSince: 0, watchLast: 0, watchSeen: [], watchErr: '',
+  watchAuto: false,     // set once the app has tried to turn the watcher on by itself (watch.js auto)
   tab: 'report',
   timing: {},           // measured seconds per position: { 'engineId|preset': [sum, count] }
 };

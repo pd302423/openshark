@@ -97,11 +97,14 @@ Stats are based on your own username or usernames, set in Settings or when you i
 - your blunders when short of time;
 - a gallery of your recent blunders. Click one to open that move.
 
-Every chart has a table view. You can filter by account, time control and period.
+Every chart has a table view. You can filter by account, time control and period. The quick buttons show **Today**, **Yesterday**, the last 7 days or all time. For a single day (today, yesterday or any date you pick), a card at the top shows how many games you won, drew and lost, then lists each game; click one to review it.
+
+The library lists your games under a heading for each day, such as Today, Yesterday or Wednesday 9 Dec, with that day's wins, draws and losses.
 
 ### Board, sound and style
 
 - A pixel coach crab sits beside each move's rating and comments on it: what the move does (develops a piece, castles, wins material, forks, pins, pushes a passed pawn …), why a mistake is one and what was better, and how the game stands. The words come from the position itself, so each move gets its own comment, and the crab's face follows the rating. Turn it off in Settings → Board.
+- The crab can say its comments out loud. Press the speaker button in its speech bubble. The natural voice is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an AI speech model that runs inside your browser. The first time, it downloads about 92 MB from Hugging Face, and this device's own voice speaks until the download finishes. After that it works offline. Move numbers and moves are read as words ("16, queen B 8, check"). The next move's comment is prepared while you read, so stepping forward is instant. Jumping far ahead takes a few seconds, because speech takes about twice as long to make as to play. Settings → Crab voice lets you pick one of six speakers, the speed and the volume, use this device's voice instead, or remove the download.
 
 - Moves, captures and castling are animated. The animation speed is a setting, and animation turns off if your system asks for reduced motion.
 - Sounds play for moves, captures, castling, checks, promotions, game end and illegal moves. They are generated in the browser, so no recordings are shipped. Choose a set with the speaker button under the board: Wooden board (the default), Tournament set (deeper), Marble, Club set (plastic), Soft, Electronic beeps, Off, or your own sound files (see [Custom sounds](#custom-sounds)). Settings → Sound lets you hear each sound before you choose.
@@ -199,7 +202,8 @@ Any event without a file of its own plays the wooden board sound.
 ## Your data and safety
 
 - **Saved games** are kept in your browser's storage for the address you use: the website, or `http://127.0.0.1:8642` when you run it on your computer. Each address, browser and device has its own separate library. Use **Library → Export library** to back yours up or move it.
-- **Imports** go straight from your browser to the public chess.com and lichess APIs. Nothing else is sent anywhere. The page loads its fonts from Google Fonts and the chess.js library from cdnjs.
+- **Imports** go straight from your browser to the public chess.com and lichess APIs. Nothing else is sent anywhere.
+- **The crab's natural voice** downloads its model from Hugging Face once. The speech is made on your device, so the comments are never sent anywhere. If you choose this device's voice instead, some browsers send the text to their own online speech service. The page loads its fonts from Google Fonts and the chess.js library from cdnjs.
 - **The local server** listens only on `127.0.0.1` and only answers its own page, so other websites you visit can't use it to run your engines. It passes only a short list of UCI commands to an engine. It only runs engines that setup installed, that you added to `engines/` or `engines.json`, or that are on your PATH under a known name.
 
 ## Hosting it on a web server

@@ -8,6 +8,21 @@ export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep
 export const plural = (n, w, p = w + 's') => n + ' ' + (n === 1 ? w : p);
 
 // 'YYYY-MM-DD' or 'YYYY.MM.DD' -> '13 Dec 2026'
+// When a game was played (its date and time are UTC in the PGN), and the day it falls on where you are.
+export const gameTime = r => /^\d{4}-\d\d-\d\d$/.test(r.date || '') ? Date.parse(r.date + 'T' + (/^\d\d:\d\d(:\d\d)?$/.test(r.time || '') ? r.time : '12:00:00') + 'Z') : (r.added || 0);
+const p2 = n => String(n).padStart(2, '0');
+export const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+export const dayStart = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+export const nextDay = key => dayStart(dayKey(dayStart(key) + 36e5 * 36));
+const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export function dayName(key) {
+  const today = dayKey(Date.now());
+  if (key === today) return 'Today';
+  if (key === dayKey(dayStart(today) - 1)) return 'Yesterday';
+  const d = new Date(dayStart(key));
+  return WD[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+}
+export const clock = t => { const d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
 export function niceDate(s) {
   const p = String(s || '').split(/[.-]/);
   if (p.length !== 3 || !/^\d+$/.test(p[1]) || !/^\d+$/.test(p[2])) return '';

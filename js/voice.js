@@ -1,0 +1,152 @@
+// The coach crab speaks its lines. Two kinds of voice:
+//  - 'ai': Kokoro-82M running in this browser (voice-worker.js). Natural and flowing; the model is
+//    downloaded once (about 92 MB) and then works offline.
+//  - 'device': the voices of the browser and operating system (speechSynthesis). Instant, but the
+//    quality depends on the device, and some browsers send the text to an online service.
+// A line is split into sentences: the first plays while the next ones are made, back to back.
+import { bus } from './util.js';
+import { S, setS } from './settings.js';
+
+export const VOICES = { af_heart: 'Heart (American)', af_bella: 'Bella (American)', am_michael: 'Michael (American)', am_puck: 'Puck (American)', bf_emma: 'Emma (British)', bm_george: 'George (British)' };
+export const MODEL_MB = 92;
+
+let worker = null, ready = false, failed = '', prog = null, ctx = null, gain = null;
+let gen = 0, srcs = [], nextId = 1, talking = false, endT = null;
+const waiting = new Map();          // id -> { ok, no }
+const made = new Map();             // sentence|voice|speed -> Promise<AudioBuffer>, newest last
+const ahead = new Map();            // the same key -> worker job id, while it waits as a line made in advance
+const MADE_MAX = 120;
+
+/* ---------- words to say ---------- */
+const PIECE = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' };
+const sqSay = s => s[0].toUpperCase() + ' ' + s[1];
+// "16. Qb8+" -> "16, queen B 8, check". Squares are spelled as letter names, which every voice reads well.
+export function speakable(t) {
+  return String(t)
+    .replace(/\b(\d+)\.(?:\.\.)?\s+(?=[KQRBNa-hO])/g, '$1, ')
+    .replace(/\bO-O-O([+#]?)/g, (m, c) => 'castles long' + (c === '#' ? ', checkmate' : c ? ', check' : ''))
+    .replace(/\bO-O([+#]?)/g, (m, c) => 'castles' + (c === '#' ? ', checkmate' : c ? ', check' : ''))
+    .replace(/\b([KQRBN])?([a-h])?([1-8])?(x)?([a-h][1-8])(?:=([QRBN]))?([+#])?(?![\w])/g, (m, p, df, dr, x, to, pr, ck) => {
+      if (!p && !x && !pr && !ck && (df || dr)) return m;                       // not a move
+      const from = p ? ((df || '') + (dr || '')).toUpperCase().split('').join(' ') : df ? df.toUpperCase() : '';
+      return [p ? PIECE[p] : from && x ? from : '', p && from ? from : '', x ? 'takes' : '', sqSay(to), pr ? 'promotes to ' + PIECE[pr] : '', ck === '#' ? ', checkmate' : ck ? ', check' : '']
+        .filter(Boolean).join(' ').replace(' ,', ',');
+    })
+    .replace(/\s+/g, ' ').trim();
+}
+const sentences = t => (t.match(/[^.!?…]+(?:[.!?…]+["’”)]*|$)/g) || []).map(s => s.trim()).filter(s => /\w/.test(s));
+
+/* ---------- the AI voice ---------- */
+function getWorker() {
+  if (worker) return worker;
+  worker = new Worker(new URL('./voice-worker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = e => {
+    const m = e.data;
+    if (m.type === 'progress') { prog = m.total ? m.loaded / m.total : null; bus.emit('voice', { state: 'loading' }); }
+    else if (m.type === 'ready') { ready = true; prog = null; failed = ''; bus.emit('voice', { state: 'ready' }); }
+    else if (m.type === 'audio' || m.type === 'error' || m.type === 'dropped') {
+      if (m.type === 'audio' && !ready) { ready = true; prog = null; bus.emit('voice', { state: 'ready' }); }
+      if (m.type === 'error' && !ready) { failed = m.msg; bus.emit('voice', { state: 'error' }); }
+      const w = waiting.get(m.id); if (!w) return; waiting.delete(m.id);
+      if (m.type === 'audio') w.ok(m); else w.no(new Error(m.msg || 'skipped'));
+    }
+  };
+  worker.onerror = e => { failed = e.message || 'The voice could not start'; bus.emit('voice', { state: 'error' }); };
+  worker.postMessage({ type: 'load' });
+  bus.emit('voice', { state: 'loading' });
+  return worker;
+}
+function audio() {
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); gain = ctx.createGain(); gain.connect(ctx.destination); }
+  gain.gain.value = S.voiceVol ?? 1;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  return ctx;
+}
+// One sentence as sound, made once and kept.
+function make(text, play) {
+  const key = text + '|' + S.voiceName + '|' + S.voiceSpeed;
+  if (made.has(key)) {
+    const p = made.get(key); made.delete(key); made.set(key, p);
+    if (play && ahead.has(key)) { worker.postMessage({ type: 'promote', id: ahead.get(key), gen }); ahead.delete(key); }
+    return p;
+  }
+  const id = nextId++; if (!play) ahead.set(key, id);
+  const p = new Promise((ok, no) => {
+    waiting.set(id, { ok, no });
+    getWorker().postMessage({ type: 'say', id, gen, play, text, voice: S.voiceName, speed: S.voiceSpeed });
+  }).then(m => { const c = audio(), b = c.createBuffer(1, m.audio.length, m.rate); b.copyToChannel(m.audio, 0); return b; });
+  p.then(() => ahead.delete(key), () => { ahead.delete(key); made.delete(key); });
+  made.set(key, p);
+  while (made.size > MADE_MAX) made.delete(made.keys().next().value);
+  return p;
+}
+function setTalking(on) { if (talking !== on) { talking = on; bus.emit('voice', { talking: on }); } }
+
+/* ---------- speaking ---------- */
+export const voice = {
+  get on() { return S.voice === 'ai' || S.voice === 'device'; },
+  // 'off' | 'loading' (with progress 0..1 or null) | 'ready' | 'error'
+  status() { return S.voice !== 'ai' ? S.voice : failed ? 'error' : ready ? 'ready' : worker ? 'loading' : 'idle'; },
+  get progress() { return prog; },
+  get error() { return failed; },
+  get talking() { return talking; },
+  // Start downloading or loading the AI voice without saying anything.
+  warm() { if (S.voice === 'ai') { failed = ''; getWorker(); } },
+  stop() {
+    gen++;
+    if (worker) worker.postMessage({ type: 'cancel', gen });
+    for (const s of srcs) { try { s.stop(); } catch (e) { /* already stopped */ } }
+    srcs = []; clearTimeout(endT);
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    setTalking(false);
+  },
+  async say(text) {
+    this.stop();
+    if (!this.on || !text) return;
+    const words = speakable(text), my0 = gen;
+    // the AI voice takes a moment to start; if it is still downloading, this device's voice speaks instead
+    if (S.voice === 'ai' && !ready) {
+      getWorker();
+      for (let i = 0; i < 40 && !ready && !failed; i++) await new Promise(r => setTimeout(r, 100));
+      if (my0 !== gen) return;
+    }
+    if (S.voice === 'device' || !ready) {
+      if (!window.speechSynthesis) return;
+      const u = new SpeechSynthesisUtterance(words), en = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+      u.voice = en.find(v => v.localService && /natural|neural|premium|enhanced/i.test(v.name)) || en.find(v => v.localService) || en[0] || null;
+      u.rate = S.voiceSpeed || 1; u.volume = S.voiceVol ?? 1;
+      u.onstart = () => setTalking(true); u.onend = u.onerror = () => setTalking(false);
+      speechSynthesis.speak(u); return;
+    }
+    const my = gen, parts = sentences(words).map(s => make(s, true));
+    let at = 0;
+    for (const p of parts) {
+      let b; try { b = await p; } catch (e) { if (my === gen) setTalking(false); return; }
+      if (my !== gen) return;
+      const c = audio(), src = c.createBufferSource(); src.buffer = b; src.connect(gain);
+      at = Math.max(at, c.currentTime + 0.02); src.start(at); srcs.push(src);
+      setTalking(true);
+      at += b.duration + 0.14;                          // a short breath between sentences
+    }
+    if (my !== gen) return;
+    clearTimeout(endT); endT = setTimeout(() => { if (my === gen) setTalking(false); }, Math.max(0, (at - audio().currentTime) * 1000));
+  },
+  // Make a line ahead of time (the next move's), so it plays at once when you get there.
+  prefetch(text) {
+    if (S.voice !== 'ai' || !ready || !text) return;
+    // only the start of it: a sentence being made cannot be stopped, so don't keep the voice busy for long
+    for (const s of sentences(speakable(text)).slice(0, 2)) make(s, false).catch(() => {});
+  },
+  setVolume(v) { if (gain) gain.gain.value = v; },
+  // Remove the downloaded model and voices from this browser.
+  async forget() {
+    this.stop();
+    if (worker) { worker.terminate(); worker = null; }
+    ready = false; prog = null; failed = ''; made.clear(); ahead.clear();
+    for (const k of await caches.keys()) if (k === 'transformers-cache' || k === 'kokoro-voices') await caches.delete(k);
+    if (S.voice === 'ai') setS('voice', 'off');
+    bus.emit('voice', { state: 'off' });
+  },
+  async downloaded() { try { const c = await caches.open('transformers-cache'); return (await c.keys()).some(r => /model_quantized\.onnx/.test(r.url)); } catch (e) { return false; } },
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) voice.stop(); });

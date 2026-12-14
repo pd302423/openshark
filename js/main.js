@@ -9,6 +9,7 @@ import { watch } from './watch.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
+import { voice, VOICES, MODEL_MB } from './voice.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
 import { GL } from './chessx.js';
 
@@ -17,6 +18,7 @@ function route() {
   const v = (location.hash.slice(1) || 'review').split('/')[0], view = VIEWS.includes(v) ? v : 'review';
   for (const n of VIEWS) $('#v' + n[0].toUpperCase() + n.slice(1)).hidden = n !== view;
   for (const a of $$('.tnav a')) a.toggleAttribute('aria-current', a.dataset.v === view);
+  if (view !== 'review') voice.stop();
   if (view === 'library') library.show();
   else if (view === 'stats') stats.show();
   else review.show();
@@ -55,6 +57,10 @@ async function openSettings(at) {
     '<p class="mu sm">Listen:</p><div class="fr">' + KINDS.map(k => '<button type="button" class="sm" data-test="' + k + '">' + KIND_NAMES[k] + '</button>').join('') + '</div>' +
     '<div id="setCustom"' + (S.sound === 'custom' ? '' : ' hidden') + '><p class="mu sm">Choose a sound file for each event. They stay in this browser. You can also put files named move.mp3, capture.mp3, castle.mp3, check.mp3, promote.mp3, end.mp3 and illegal.mp3 in the app’s <code>sounds/custom</code> folder.</p><div class="cs">' +
     KINDS.map(k => '<label class="btn sm">' + k + '<input type="file" accept="audio/*" data-snd="' + k + '" hidden></label>').join('') + '<button type="button" class="sm" id="setSndClr">Forget my files</button></div></div></section>' +
+    '<section id="setVoiceS"><h3>Crab voice</h3><p class="mu sm">The coach crab can say its comments out loud. The natural voice is an AI speech model (Kokoro) that runs in this browser: it downloads about ' + MODEL_MB + ' MB from Hugging Face the first time, then works offline, and nothing you do is sent anywhere. This device’s voice needs no download, but how it sounds depends on your system.</p>' +
+    '<div class="fr2"><label>Voice' + sel('setVoice', [['off', 'Off'], ['ai', 'Natural AI voice'], ['device', 'This device’s voice']], S.voice) + '</label><label>Speaker' + sel('setVoiceName', Object.entries(VOICES), S.voiceName) + '</label></div>' +
+    '<div class="fr2"><label>Speed' + sel('setVoiceSpeed', [['0.9', 'Slower'], ['1', 'Normal'], ['1.1', 'Faster'], ['1.25', 'Fastest']], String(S.voiceSpeed)) + '</label><label>Volume<input type="range" id="setVoiceVol" min="0" max="1" step="0.05" value="' + S.voiceVol + '"></label></div>' +
+    '<p class="mu sm"><span id="setVoiceSt"></span> <button type="button" class="lnk sm" id="setVoiceTest">Hear it</button> <button type="button" class="lnk sm" id="setVoiceDel">Remove the downloaded voice</button></p></section>' +
     appSection() +
     '<section id="setNew"><h3>New games</h3><p class="mu sm">While this app is open it checks for your new games every few minutes and adds them to your library. Games you play while it is closed arrive the next time you open it.</p>' +
     '<div class="fr">' + tog('setWatch', S.watchOn, 'Add new games automatically') + tog('setWatchA', S.watchAnalyse, 'Analyse them straight away') + '</div>' +
@@ -84,6 +90,7 @@ async function openSettings(at) {
   $('#setSndClr').onclick = async () => { for (const k of KINDS) await db.delBlob('sound:' + k); await loadCustom(); toast('Custom sound files removed'); };
   $('#setMe').onchange = e => setS('me', e.target.value.split(',').map(s => s.trim()).filter(Boolean));
   watchControls();
+  voiceControls();
   d.showModal();
   if (at === 'sound') $('#setSound').scrollIntoView({ block: 'start' });
 }
@@ -107,6 +114,29 @@ function watchControls() {
     watchStatus();
   };
   watchStatus();
+}
+
+/* ---------- the crab's voice ---------- */
+const SAMPLE = 'Hi! I’m your coach crab. 1. e4 grabs central space, and 2. Nf3 develops the knight toward the center.';
+async function voiceStatus() {
+  const el = $('#setVoiceSt'); if (!el) return;
+  const st = voice.status(), p = voice.progress;
+  el.textContent = S.voice === 'off' ? 'Off.' : S.voice === 'device' ? 'Using this device’s voice.'
+    : st === 'error' ? 'The voice could not load: ' + voice.error
+    : st === 'loading' ? 'Downloading the voice' + (p != null ? ': ' + Math.round(p * 100) + '%' : '…')
+    : st === 'ready' ? 'Ready.' : (await voice.downloaded()) ? 'Downloaded; it starts when the crab first speaks.' : 'Not downloaded yet.';
+  $('#setVoiceDel').hidden = !(await voice.downloaded()) && st !== 'ready';
+  $('#setVoiceName').disabled = S.voice !== 'ai';
+}
+function voiceControls() {
+  const test = () => { unlock(); voice.say(SAMPLE); };
+  $('#setVoice').onchange = e => { setS('voice', e.target.value); if (S.voice === 'ai') voice.warm(); if (S.voice !== 'off') test(); voiceStatus(); };
+  $('#setVoiceName').onchange = e => { setS('voiceName', e.target.value); test(); };
+  $('#setVoiceSpeed').onchange = e => { setS('voiceSpeed', +e.target.value); test(); };
+  $('#setVoiceVol').oninput = e => { setS('voiceVol', +e.target.value); voice.setVolume(+e.target.value); };
+  $('#setVoiceTest').onclick = () => { if (S.voice === 'off') { setS('voice', 'ai'); $('#setVoice').value = 'ai'; voice.warm(); } test(); voiceStatus(); };
+  $('#setVoiceDel').onclick = async () => { await voice.forget(); $('#setVoice').value = S.voice; toast('The downloaded voice was removed from this browser.'); voiceStatus(); };
+  voiceStatus();
 }
 
 /* ---------- sounds ---------- */
@@ -177,6 +207,8 @@ async function boot() {
   soundMenu();
   initInstall();
   bus.on('watch', watchStatus);
+  bus.on('voice', e => { if (e.state) voiceStatus(); });
+  $('#dSettings').addEventListener('close', () => { if (location.hash.slice(1).split('/')[0] !== 'review' && location.hash) voice.stop(); });
   $('#setX').onclick = () => $('#dSettings').close();
   for (const dlg of $$('dialog')) dlg.addEventListener('click', e => { if (e.target === dlg && !(dlg.id === 'dImport' && $('#impGo').disabled)) dlg.close(); });
   document.addEventListener('pointerdown', unlock, { once: true });

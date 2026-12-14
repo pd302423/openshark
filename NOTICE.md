@@ -36,6 +36,19 @@ The piece sets in `pieces/` were taken from [lichess](https://github.com/lichess
 
 The "Symbols" set draws the Unicode chess symbols in the Noto Sans Symbols 2 font.
 
+## The crab's voice
+
+`vendor/kokoro/` contains:
+- `kokoro.web.js`, the browser build of [kokoro-js](https://github.com/hexgrad/kokoro/tree/main/kokoro.js) 1.2.1, unchanged. It bundles:
+  - [Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0);
+  - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT);
+  - [phonemizer.js](https://github.com/xenova/phonemizer.js) (Apache-2.0), which includes [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0).
+- `ort-wasm-simd-threaded.jsep.wasm`, the ONNX Runtime Web 1.22.0-dev.20250409-89f8206ba4 binary (MIT), taken from the @huggingface/transformers 3.8.1 package.
+- Six voice files from the kokoro-js package: af_heart, af_bella, am_michael, am_puck, bf_emma and bm_george (Apache-2.0).
+- The Apache-2.0 licence texts of kokoro-js and Transformers.js.
+
+The speech model, [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad (Apache-2.0), is not stored here. The browser downloads its quantised ONNX version from [onnx-community/Kokoro-82M-v1.0-ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) the first time the voice is used.
+
 ## Loaded from the web when the page opens
 
 These files are not stored in this repository.

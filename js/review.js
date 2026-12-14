@@ -5,6 +5,7 @@ import { C, uo, rec, stm, oth, term, Wstm, Ww, cpW, evStr, scoreStr, sc, Wof, ne
 import { CL, ORD, BAD, KEY, LISTED, FINE, art, rate, reviewGame, isDone, keyMoments, PHASES } from './classify.js';
 import { why, note, headline, TAGS } from './coach.js';
 import { talk, CRAB_SVG } from './crab.js';
+import { voice, MODEL_MB } from './voice.js';
 import { parseGame, annotatedPgn, tcLabel } from './pgn.js';
 import { BK, bookKey } from './book.js';
 import { Board, pieceUrl } from './board.js';
@@ -52,10 +53,16 @@ export const review = {
     live.init({ onPlay: playLine, onArrows: () => { drawArrows(); if (G) drawBar(); } });
     tab(S.tab);
     bus.on('analysis', ev => { if (ev.g && ev.g === G) { if (ev.state === 'done' || ev.state === 'error' || ev.state === 'stopped') renderAll(); else paint(); } });
+    // the crab's voice: talking animation, and the download note under its words
+    bus.on('voice', e => {
+      const cr = $('#coach .crab'); if (cr && 'talking' in e) cr.classList.toggle('talk', e.talking);
+      const vrw = $('#coach .vrow'); if (vrw && e.state) vrw.outerHTML = voiceBits();
+    });
     bus.on('settings', k => {
       if (['theme', 'pieces', 'coords', 'anim', 'hlLast'].includes(k)) applyLook();
       if (['me', 'notation', 'arrows', 'crab'].includes(k) && G) { setMe(meColor(G.H.White, G.H.Black)); renderAll(); }
       if (k === 'lines' || k === 'engine' || k === 'threads' || k === 'hash') live.restart();
+      if (k === 'voice') { if (S.voice !== 'off') setS('voiceLast', S.voice); else voice.stop(); if (G) drawCoach(); }
     });
   },
   get game() { return G; },
@@ -315,7 +322,24 @@ function lineHtml(f, pv, n = 8) {
   const mv = pvMoves(f, pv, n); if (!mv.length) return '';
   return '<span class="pvl" data-f="' + esc(f) + '">' + mv.map((x, j) => (stm(x.f) === 'w' ? '<span class="no">' + moveNo(x.f) + '.</span>' : j === 0 ? '<span class="no">' + moveNo(x.f) + '…</span>' : '') + '<button type="button" class="tk" data-u="' + mv.slice(0, j + 1).map(y => y.uci).join(' ') + '">' + sanTxt(x.m) + '</button>').join('') + '</span>';
 }
-let crabSaid = '';
+let crabSaid = '', crabLine = '';
+// The crab says its line out loud (voice.js), once you have used the page: browsers only play sound then.
+function speak(say) {
+  crabLine = say.mood === 'think' ? '' : say.text;
+  if (!voice.on || $('#vReview').hidden || !(navigator.userActivation ? navigator.userActivation.hasBeenActive : true)) { voice.stop(); return; }
+  if (!crabLine) { voice.stop(); return; }
+  voice.say(crabLine);
+  // the next move's line, made while this one plays
+  if (mode === 'review' && !vr && G && ply < G.moves.length && G.cls[ply] && G.ctx[ply]) { try { voice.prefetch(talk(G.ctx[ply], G.cls[ply], { open: G.open }).text); } catch (e) { /* no line */ } }
+}
+const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/>';
+function voiceBits() {
+  const on = voice.on, st = voice.status(), p = voice.progress;
+  const note = S.voice === 'ai' && st === 'loading' ? 'Getting my voice ready' + (p != null ? ': ' + Math.round(p * 100) + '% of ' + MODEL_MB + ' MB' : '…') + ' (only the first time)'
+    : S.voice === 'ai' && st === 'error' ? 'My voice could not load: ' + voice.error : '';
+  return '<div class="vrow"><span class="vst">' + esc(note) + '</span><button type="button" class="vbtn" data-a="voice" aria-pressed="' + on + '" title="' + (on ? 'Turn the crab’s voice off' : 'Let the crab speak') + '" aria-label="Crab voice">' + SPK +
+    (on ? '<path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>' : '<path class="w" d="M16 9.5l5 5M21 9.5l-5 5"/>') + '</svg></button></div>';
+}
 function drawCoach() {
   let h = '', t = '', line = '', b = '', mood = 'happy', say = null;
   const ev = a => '<span class="ev">' + esc(a) + '</span>';
@@ -364,7 +388,8 @@ function drawCoach() {
   if (S.crab) {
     if (!say) say = { mood, text: t };
     const hop = say.text !== crabSaid; crabSaid = say.text;
-    body = '<div class="crabrow"><div class="crab m-' + say.mood + (hop ? ' hop' : '') + '" role="img" aria-label="Coach crab">' + CRAB_SVG + '</div><div class="bubble"><p class="ch-tx">' + esc(say.text) + '</p></div></div>';
+    if (hop) speak(say);
+    body = '<div class="crabrow"><div class="crab m-' + say.mood + (hop ? ' hop' : '') + (voice.talking && !hop ? ' talk' : '') + '" role="img" aria-label="Coach crab">' + CRAB_SVG + '</div><div class="bubble"><p class="ch-tx">' + esc(say.text) + '</p>' + voiceBits() + '</div></div>';
   }
   $('#coach').innerHTML = '<div class="ch-hd">' + h + '</div>' + body + (line ? '<div class="ch-ln"><span class="mu">Best line</span>' + line + '</div>' : '') + prog + (b ? '<div class="bt">' + b + '</div>' : '');
 }
@@ -388,6 +413,7 @@ function coachClick(e) {
   else if (a === 'cont') { const p = vr ? vr.base : rt ? rt.k + 1 : ply; vr = null; mode = 'review'; rt = null; ply = p; renderAll({}); }
   else if (a === 'undo') back();
   else if (a === 'stop') { analyzer.remove(G.id); renderAll(); }
+  else if (a === 'voice') { if (voice.on) { setS('voice', 'off'); voice.stop(); } else { setS('voice', S.voiceLast === 'device' ? 'device' : 'ai'); voice.warm(); if (crabLine) voice.say(crabLine); } drawCoach(); }
   else if (a === 'resume') { G.err = ''; analyzer.add(G, G.depth || S.preset, front()); renderAll(); }
 }
 

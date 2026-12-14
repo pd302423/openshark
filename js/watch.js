@@ -49,7 +49,28 @@ export const watch = {
     bus.on('settings', k => { if (k === 'watchOn' || k === 'watchUser' || k === 'watchSite') this.start(true); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (S.watchLast || 0) > AGAIN) this.start(true); });
     addEventListener('online', () => this.start(true));
+    this.auto().catch(() => {});
     this.start(true, 3000);
+  },
+  // Libraries imported before this watcher existed: follow your own account on the site most of your
+  // games come from, and pick up everything since your newest game there. Done once; turning it off sticks.
+  async auto() {
+    if (S.watchAuto || S.watchOn) return;
+    quietSet('watchAuto', true);
+    const me = new Set((S.me || []).map(n => n.toLowerCase())); if (!me.size) return;
+    const tally = new Map();   // site|name -> { n, newest }
+    for (const r of await db.all()) {
+      if (r.src !== 'chess.com' && r.src !== 'lichess') continue;
+      for (const p of [r.white, r.black]) if (p && me.has(p.toLowerCase())) {
+        const k = r.src + '|' + p, t = tally.get(k) || { n: 0, newest: '' };
+        t.n++; if ((r.date || '') > t.newest) t.newest = r.date; tally.set(k, t);
+      }
+    }
+    const best = [...tally].sort((a, b) => b[1].n - a[1].n)[0]; if (!best || S.watchOn) return;
+    const [src, user] = best[0].split('|'), newest = Date.parse(best[1].newest) || 0;
+    quietSet('watchSite', src); quietSet('watchUser', user); quietSet('watchSeen', []);
+    quietSet('watchSince', Math.max(newest - 864e5, Date.now() - 60 * 864e5));
+    setS('watchOn', true);
   },
   // (Re)start the timer; with `soon`, check after `delay` ms first.
   start(soon, delay = 0) {
@@ -73,7 +94,7 @@ export const watch = {
     const started = Date.now(), src = site(), user = S.watchUser;
     let added = [];
     try {
-      const since = Math.min(S.watchSince || started - 864e5, started - LOOK_BACK);
+      const since = Math.min(S.watchSince || started - 864e5, started - LOOK_BACK);   // older than LOOK_BACK only right after auto() or follow()
       const list = src === 'lichess' ? await recentLichess(user, since) : await recentChessCom(user, since);
       const have = await db.ids(), seen = new Set(S.watchSeen || []), fresh = [];
       for (const { pgn, url } of list) {

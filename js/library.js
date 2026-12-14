@@ -1,5 +1,5 @@
 // Library: every saved game, with filters, batch analysis and backup to a JSON file.
-import { $, $$, esc, bus, toast, plural, niceDate, download, throttle, fmtDur } from './util.js';
+import { $, $$, esc, bus, toast, plural, niceDate, download, throttle, fmtDur, gameTime, dayKey, dayName, clock } from './util.js';
 import { S, setS, meColor } from './settings.js';
 import { db, unpack } from './store.js';
 import { parseGame, meta, tcLabel } from './pgn.js';
@@ -49,12 +49,22 @@ function draw() {
   if (!all.length) { box.innerHTML = '<div class="empty"><p><b>No saved games yet.</b></p><p class="mu">Import your games from chess.com or lichess, or paste a PGN. Every game you import is kept in this browser, so you can review it again and see stats across all of them.</p><p><button type="button" class="pri" data-act="import">Import games</button> <button type="button" data-act="sample">Open the sample game</button></p></div>'; drawBatch(); return; }
   if (!list.length) { box.innerHTML = '<p class="mu empty">No games match these filters.</p>'; drawBatch(); return; }
   const cur = analyzer.current();
-  let h = '<div class="lr lh" role="row"><span>Date</span><span>Players</span><span>Result</span><span>Type</span><span>Opening</span><span class="num">Accuracy</span><span></span></div>';
+  // a heading for each day, with how the day went
+  const days = new Map();
+  for (const r of list) { const k = dayKey(gameTime(r)), d = days.get(k) || { n: 0, w: 0, d: 0, l: 0 }; d.n++; const o = outcome(r, meColor(r.white, r.black)); if (o) d[o]++; days.set(k, d); }
+  let day = '';
+  let h = '<div class="lr lh" role="row"><span>Time</span><span>Players</span><span>Result</span><span>Type</span><span>Opening</span><span class="num">Accuracy</span><span></span></div>';
   for (const r of list.slice(0, shown)) {
     const c = meColor(r.white, r.black), o = outcome(r, c), s = r.sum;
     const acc = s && s.acc ? (c ? fx(s.acc[c]) + '<span class="mu"> / ' + fx(s.acc[c === 'w' ? 'b' : 'w']) + '</span>' : fx(s.acc.w) + '<span class="mu"> / ' + fx(s.acc.b) + '</span>') : analyzer.has(r.id) ? '<span class="mu">' + (cur && cur.g.id === r.id ? 'Analysing…' : 'Queued') + '</span>' : '<span class="mu">–</span>';
     const nm = (n, e, mine) => '<span class="' + (mine ? 'me' : '') + '">' + esc(n) + (e ? ' <span class="mu">' + e + '</span>' : '') + '</span>';
-    h += '<div class="lr" role="row" data-id="' + esc(r.id) + '"><span class="dt">' + esc(niceDate(r.date) || '–') + '</span>' +
+    const t = gameTime(r), k = dayKey(t);
+    if (k !== day) {
+      day = k; const d = days.get(k);
+      h += '<div class="lday" role="row"><h3>' + esc(dayName(k)) + '</h3><span class="mu">' + plural(d.n, 'game') + '</span>' +
+        (d.w + d.d + d.l ? '<span class="dwdl">' + [['w', 'won'], ['d', 'drawn'], ['l', 'lost']].map(([o, n]) => '<b class="' + o + (d[o] ? '' : ' z') + '">' + d[o] + ' ' + n + '</b>').join('') + '</span>' : '') + '</div>';
+    }
+    h += '<div class="lr" role="row" data-id="' + esc(r.id) + '"><span class="dt" title="' + esc(niceDate(r.date)) + '">' + (r.date ? (/^\d\d:\d\d/.test(r.time || '') ? clock(t) : '') : '–') + '</span>' +
       '<span class="pp"><span class="av w"></span>' + nm(r.white, r.welo, c === 'w') + '<br><span class="av b"></span>' + nm(r.black, r.belo, c === 'b') + '</span>' +
       '<span>' + (o ? '<span class="res ' + o + '">' + { w: 'Won', l: 'Lost', d: 'Draw' }[o] + '</span>' : '<span class="res">' + esc((r.result || '*').replace('1/2-1/2', '½-½')) + '</span>') + '</span>' +
       '<span class="ty">' + esc(cap(r.speed)) + '<br><span class="mu">' + esc(tcLabel(r.tc)) + '</span></span>' +

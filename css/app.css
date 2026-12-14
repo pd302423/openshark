@@ -394,3 +394,36 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 .mt button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--c);background:color-mix(in srgb,var(--c) 18%,var(--p2))}
 .mt .n{font-variant-numeric:tabular-nums;font-weight:800}
 #mvList .gal{margin-top:4px}
+
+/* the crab's voice */
+.vrow{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:4px;min-height:0}
+.vst{flex:1;font-size:12px;color:#6b635b}
+.vbtn{width:26px;height:26px;min-height:0;padding:0;border-radius:50%;background:transparent;color:#6b635b;display:grid;place-items:center;flex:0 0 auto}
+.vbtn:hover{background:rgba(0,0,0,.08);color:#26211d}
+.vbtn[aria-pressed=true]{color:#d97757}
+.vbtn svg{width:17px;height:17px;fill:currentColor}.vbtn .w{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.crab.talk .cr{animation:crTalk .3s steps(1) infinite}
+.crab.talk .arm{animation:crArm .6s steps(1) infinite}
+@keyframes crTalk{50%{transform:translateY(-.35px)}}
+@media (prefers-reduced-motion:reduce){.crab.talk .cr,.crab.talk .arm{animation:none}}
+
+/* games by day: library headings, and the day card in Stats */
+.lday{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:16px 14px 6px;border-top:1px solid var(--line)}
+.lh+.lday{border-top:0}
+.lday h3{margin:0;font-size:16px}
+.dwdl{display:flex;gap:10px;font-size:13px}.dwdl b{font-weight:700}
+.dwdl .w{color:#8fd16a}.dwdl .d{color:var(--mu)}.dwdl .l{color:#ff8f80}
+.stf .per{padding:2px;align-self:end}.stf .per button{min-height:30px;padding:0 10px;font-size:13px;flex:0 0 auto}
+.stf input[type=date]{min-height:34px}
+.card.day{margin-bottom:12px}
+.dns{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:8px 0 14px}
+.dn{background:var(--p2);border-radius:var(--r);padding:12px 14px;display:flex;align-items:baseline;gap:8px}
+.dn b{font-size:34px;line-height:1;font-variant-numeric:tabular-nums}.dn span{color:var(--mu);font-weight:600}
+.dn.w b{color:#8fd16a}.dn.d b{color:#d7d3cb}.dn.l b{color:#ff8f80}
+.dgl{display:grid;gap:2px}
+.dg{display:grid;grid-template-columns:52px 16px minmax(0,1fr) 64px 70px;gap:10px;align-items:center;text-align:left;background:none;border-radius:8px;padding:6px 8px;min-height:0;font-weight:400}
+.dg:not(.dh):hover{background:var(--p2)}
+.dg.dh{color:var(--mu);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.dg .op{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dg .num{text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:760px){.dns{gap:6px}.dn{flex-direction:column;gap:2px;padding:10px}.dn b{font-size:28px}.dg{grid-template-columns:44px 14px minmax(0,1fr) 56px 44px;gap:6px}}
+.dwdl .z,.dn.z b{color:var(--mu);opacity:.75}
