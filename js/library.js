@@ -6,8 +6,11 @@ import { parseGame, meta, tcLabel } from './pgn.js';
 import { analyzer, isDone } from './analyzer.js';
 import { reviewGame, summary } from './classify.js';
 import { PRESETS, perPos } from './engine.js';
+import { pieceUrl, THEMES } from './board.js';
 
-let all = [], shown = 200, onOpen = null;
+let all = [], shown = 200, onOpen = null, delta = new Map();
+const fens = new Map();   // game id -> final position, worked out when its row first scrolls into view
+const seeThumbs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { seeThumbs.unobserve(e.target); fillThumb(e.target); } }, { rootMargin: '300px' });
 const batch = new Set();
 const F = { q: '', color: '', result: '', speed: '', an: '' };
 export const outcome = (r, c) => { if (!c) return null; if (r.result === '1/2-1/2') return 'd'; if (r.result === '1-0') return c === 'w' ? 'w' : 'l'; if (r.result === '0-1') return c === 'b' ? 'w' : 'l'; return null; };
@@ -24,9 +27,9 @@ export const library = {
     $('#libClear').onclick = async () => { if (!all.length || !confirm('Delete all ' + all.length + ' saved games and their analysis from this browser? This cannot be undone. Export the library first if you want a backup.')) return; analyzer.clear(); await db.clear(); toast('Library cleared'); };
     bus.on('library', throttle(() => this.load(), 400));
     bus.on('analysis', throttle(ev => { if (ev.state === 'done' || ev.state === 'idle') this.load(); else drawBatch(); }, 300));
-    bus.on('settings', k => { if (k === 'me') draw(); });
+    bus.on('settings', k => { if (k === 'me' || k === 'theme' || k === 'pieces') { if (k === 'me') delta = ratingDeltas(all); if (!$('#vLibrary').hidden) draw(); } });
   },
-  async load() { all = await db.all(); all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.added - a.added); $('#libN').textContent = all.length || ''; if (!$('#vLibrary').hidden) draw(); return all; },
+  async load() { all = await db.all(); all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.added - a.added); delta = ratingDeltas(all); $('#libN').textContent = all.length || ''; if (!$('#vLibrary').hidden) draw(); return all; },
   show() { draw(); },
   get games() { return all; },
 };
@@ -53,29 +56,80 @@ function draw() {
   const days = new Map();
   for (const r of list) { const k = dayKey(gameTime(r)), d = days.get(k) || { n: 0, w: 0, d: 0, l: 0 }; d.n++; const o = outcome(r, meColor(r.white, r.black)); if (o) d[o]++; days.set(k, d); }
   let day = '';
-  let h = '<div class="lr lh" role="row"><span>Time</span><span>Players</span><span>Result</span><span>Type</span><span>Opening</span><span class="num">Accuracy</span><span></span></div>';
+  let h = '';
   for (const r of list.slice(0, shown)) {
     const c = meColor(r.white, r.black), o = outcome(r, c), s = r.sum;
-    const acc = s && s.acc ? (c ? fx(s.acc[c]) + '<span class="mu"> / ' + fx(s.acc[c === 'w' ? 'b' : 'w']) + '</span>' : fx(s.acc.w) + '<span class="mu"> / ' + fx(s.acc.b) + '</span>') : analyzer.has(r.id) ? '<span class="mu">' + (cur && cur.g.id === r.id ? 'Analysing…' : 'Queued') + '</span>' : '<span class="mu">–</span>';
-    const nm = (n, e, mine) => '<span class="' + (mine ? 'me' : '') + '">' + esc(n) + (e ? ' <span class="mu">' + e + '</span>' : '') + '</span>';
+    const acc = s && s.acc ? '<span title="Accuracy, White / Black">Accuracy ' + fx(s.acc.w) + ' / ' + fx(s.acc.b) + '</span>' : analyzer.has(r.id) ? '<span>' + (cur && cur.g.id === r.id ? 'Analysing…' : 'Queued for analysis') + '</span>' : '';
+    const dl = delta.get(r.id);
+    const nm = (side, n, e) => '<span class="pl' + (c === side ? ' me' : '') + '"><i class="pcol ' + side + '"></i><b>' + esc(n) + '</b>' + (e ? ' <span class="mu">(' + e + ')</span>' : '') +
+      (c === side && dl ? ' <span class="rchg ' + (dl > 0 ? 'pos' : 'neg') + '" title="Your rating change from this game">' + (dl > 0 ? '+' : '') + dl + '</span>' : '') + '</span>';
+    const sc = r.result === '1-0' ? ['1', '0'] : r.result === '0-1' ? ['0', '1'] : r.result === '1/2-1/2' ? ['½', '½'] : ['', ''];
+    const moves = Math.ceil((r.plies || 0) / 2), how = ending(r);
     const t = gameTime(r), k = dayKey(t);
     if (k !== day) {
       day = k; const d = days.get(k);
       h += '<div class="lday" role="row"><h3>' + esc(dayName(k)) + '</h3><span class="mu">' + plural(d.n, 'game') + '</span>' +
         (d.w + d.d + d.l ? '<span class="dwdl">' + [['w', 'won'], ['d', 'drawn'], ['l', 'lost']].map(([o, n]) => '<b class="' + o + (d[o] ? '' : ' z') + '">' + d[o] + ' ' + n + '</b>').join('') + '</span>' : '') + '</div>';
     }
-    h += '<div class="lr" role="row" data-id="' + esc(r.id) + '"><span class="dt" title="' + esc(niceDate(r.date)) + '">' + (r.date ? (/^\d\d:\d\d/.test(r.time || '') ? clock(t) : '') : '–') + '</span>' +
-      '<span class="pp"><span class="av w"></span>' + nm(r.white, r.welo, c === 'w') + '<br><span class="av b"></span>' + nm(r.black, r.belo, c === 'b') + '</span>' +
-      '<span>' + (o ? '<span class="res ' + o + '">' + { w: 'Won', l: 'Lost', d: 'Draw' }[o] + '</span>' : '<span class="res">' + esc((r.result || '*').replace('1/2-1/2', '½-½')) + '</span>') + '</span>' +
-      '<span class="ty">' + esc(cap(r.speed)) + '<br><span class="mu">' + esc(tcLabel(r.tc)) + '</span></span>' +
-      '<span class="opn" title="' + esc(r.opening) + '">' + esc(r.opening || '–') + '</span>' +
-      '<span class="num">' + acc + '</span>' +
-      '<span class="act"><button type="button" data-act="open" class="pri sm">Review</button><button type="button" data-act="del" class="sm" aria-label="Delete this game">✕</button></span></div>';
+    h += '<div class="gr" role="row" data-id="' + esc(r.id) + '">' +
+      '<button type="button" class="th" data-act="open" aria-label="Review this game"><span class="mb" data-fen-of="' + esc(r.id) + '" data-or="' + (c || 'w') + '"></span></button>' +
+      '<span class="tc" title="' + esc(cap(r.speed)) + '">' + (SPEED_ICON[r.speed] || SPEED_ICON.rapid) + '<span>' + esc(tcLabel(r.tc) || cap(r.speed)) + '</span></span>' +
+      '<span class="pp">' + nm('w', r.white, r.welo) + nm('b', r.black, r.belo) + '</span>' +
+      '<span class="sc"><span>' + sc[0] + '<br>' + sc[1] + '</span>' + (o ? '<i class="ri ' + o + '" title="' + { w: 'You won', l: 'You lost', d: 'Draw' }[o] + '">' + { w: '+', l: '−', d: '=' }[o] + '</i>' : '') + '</span>' +
+      '<span class="gopen"><button type="button" data-act="open" class="sm">Review</button></span>' +
+      '<span class="tm mu" title="' + esc(niceDate(r.date)) + '">' + (r.date ? (/^\d\d:\d\d/.test(r.time || '') ? clock(t) : '') : '–') + '</span>' +
+      '<span class="dx"><button type="button" data-act="del" class="sm ghost" aria-label="Delete this game" title="Delete">✕</button></span>' +
+      '<span class="mt">' + [r.opening ? '<span class="op" title="' + esc((r.eco ? r.eco + ' ' : '') + r.opening) + '">' + BOOK + esc(r.opening) + '</span>' : '', moves ? plural(moves, 'move') : '', how, acc].filter(Boolean).join('<i class="dot">·</i>') + '</span></div>';
   }
   if (list.length > shown) h += '<p class="more"><button type="button" data-act="more">Show ' + Math.min(200, list.length - shown) + ' more</button></p>';
   box.innerHTML = h;
+  for (const el of $$('[data-fen-of]', box)) seeThumbs.observe(el);
   drawBatch();
 }
+// how the game ended, in a word or two
+function ending(r) {
+  const t = String(r.term || '').toLowerCase();
+  if (/checkmate/.test(t)) return 'Checkmate';
+  if (/resign/.test(t)) return 'Resignation';
+  if (/timeout vs insufficient/.test(t)) return 'Draw on time';
+  if (/on time|time forfeit|timeout/.test(t)) return 'Time';
+  if (/abandon/.test(t)) return 'Abandoned';
+  if (/stalemate/.test(t)) return 'Stalemate';
+  if (/insufficient/.test(t)) return 'Insufficient material';
+  if (/repetition/.test(t)) return 'Repetition';
+  if (/agreement/.test(t)) return 'Draw agreed';
+  if (/50|fifty/.test(t)) return '50-move rule';
+  if (/#\s*(1-0|0-1)?\s*$/.test(r.pgn || '')) return 'Checkmate';
+  return r.result === '1/2-1/2' ? 'Draw' : r.result === '1-0' || r.result === '0-1' ? 'Resignation' : '';
+}
+// your rating change from each game: the rating you start your next game of the same kind with
+function ratingDeltas(list) {
+  const seq = new Map(), out = new Map();
+  for (const r of list) { const c = meColor(r.white, r.black); if (!c) continue; const me = c === 'w' ? r.welo : r.belo; if (!me) continue;
+    const k = (c === 'w' ? r.white : r.black).toLowerCase() + '|' + r.src + '|' + r.speed; if (!seq.has(k)) seq.set(k, []); seq.get(k).push([gameTime(r), +me, r.id]); }
+  for (const s of seq.values()) { s.sort((a, b) => a[0] - b[0]); for (let i = 0; i + 1 < s.length; i++) { const d = s[i + 1][1] - s[i][1]; if (Math.abs(d) < 100) out.set(s[i][2], d); } }
+  return out;
+}
+function fillThumb(el) {
+  const id = el.dataset.fenOf; let fen = fens.get(id);
+  if (!fen) { const r = all.find(x => x.id === id); if (!r) return; try { const g = parseGame(r.pgn); fen = g.fens[g.fens.length - 1]; } catch (e) { return; } fens.set(id, fen); }
+  const set = S.pieces === 'symbols' ? 'cburnett' : S.pieces, T = THEMES[S.theme] || THEMES.green, flip = el.dataset.or === 'b';
+  el.style.setProperty('--lt', T.lt); el.style.setProperty('--dk', T.dk);
+  let h = '';
+  fen.split(' ')[0].split('/').forEach((row, ri) => { let fi = 0; for (const ch of row) { if (/\d/.test(ch)) { fi += +ch; continue; }
+    const x = flip ? 7 - fi : fi, y = flip ? 7 - ri : ri, w = ch === ch.toUpperCase();
+    h += '<img alt="" src="' + pieceUrl(set, (w ? 'w' : 'b') + ch.toLowerCase()) + '" style="left:' + x * 12.5 + '%;top:' + y * 12.5 + '%">'; fi++; } });
+  el.innerHTML = h;
+}
+const ic = d => '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
+const SPEED_ICON = {
+  bullet: ic('<path d="M5 19l3-7 7-7 4 4-7 7z" fill="currentColor"/><path d="M4 20l3-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+  blitz: ic('<path d="M13 2L5 14h6l-1 8 8-12h-6z" fill="currentColor"/>'),
+  rapid: ic('<circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 13V9M9 2h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'),
+  classical: ic('<path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+  daily: ic('<rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+};
+const BOOK = ic('<path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 20a3 3 0 0 1 0-6h9" fill="none" stroke="currentColor" stroke-width="2"/>');
 const fx = v => v == null ? '–' : v.toFixed(1);
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 async function onClick(e) {

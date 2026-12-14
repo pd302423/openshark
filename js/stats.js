@@ -82,22 +82,27 @@ function draw() {
   const A = G.filter(g => g.s);
   const wdl = { w: 0, d: 0, l: 0 }; for (const g of G) if (g.o) wdl[g.o]++;
   const mainSpeed = F.speed || Object.entries(G.reduce((m, g) => (m[g.r.speed] = (m[g.r.speed] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1])[0][0];
-  const rs = G.filter(g => g.r.speed === mainSpeed && g.me), r1 = rs.length ? rs[rs.length - 1].me : null, r0 = rs.length ? rs[0].me : null;
+  const rs = G.filter(g => g.r.speed === mainSpeed && g.me), r0 = rs.length ? rs[0].me : null;
+  // a game's PGN has the rating you started it with, so the rating after the period is the one your next game starts with
+  const last = rs[rs.length - 1], after = last && getGames().map(r => ({ r, c: meColor(r.white, r.black) })).filter(({ r, c }) => c && r.speed === mainSpeed && (!F.acct || (c === 'w' ? r.white : r.black).toLowerCase() === F.acct.toLowerCase()) && gameTime(r) > last.t)
+    .sort((a, b) => gameTime(a.r) - gameTime(b.r))[0];
+  const r1 = last ? (after ? +(after.c === 'w' ? after.r.welo : after.r.belo) || last.me : last.me) : null;
+  const since = oneDay() ? (F.period === 'today' ? ' since yesterday' : ' since the day before') : rs.length ? ' since ' + esc(niceDate(rs[0].r.date)) : '';
   const accs = A.map(g => g.s.acc && g.s.acc[g.c]).filter(v => v != null), bl = A.map(g => (g.s.cnt[g.c].blunder || 0)), mi = A.map(g => (g.s.cnt[g.c].mistake || 0) + (g.s.cnt[g.c].miss || 0));
   const cpl = A.map(g => g.s.acpl && g.s.acpl[g.c]).filter(v => v != null);
   const tile = (l, v, sub) => '<div class="tile"><div class="tl">' + l + '</div><div class="tv">' + v + '</div><div class="ts">' + sub + '</div></div>';
   const tot = { w: {}, me: {} }; for (const g of A) for (const [k, v] of Object.entries(g.s.cnt[g.c] || {})) tot.me[k] = (tot.me[k] || 0) + v;
   for (const g of A) for (const [k, v] of Object.entries(g.s.cnt[g.oc] || {})) tot.w[k] = (tot.w[k] || 0) + v;
   data = { G, A, tot };
-  let h = oneDay() ? dayCard(G, wdl) : '';
-  h += '<div class="tiles">' +
+  let h = '<div class="tiles">' +
     (A.length ? '<button type="button" class="tile tbtn" data-mv="brilliant" style="--c:' + CL.brilliant.c + '"><div class="tl"><span class="bg" style="--c:' + CL.brilliant.c + ';--t:' + CL.brilliant.t + '">' + CL.brilliant.s + '</span> Brilliant moves</div><div class="tv">' + (tot.me.brilliant || 0) + '</div><div class="ts">' + plural(tot.me.great || 0, 'great move') + ' · see them all</div></button>' : '') +
     tile('Games', G.length, '<span class="wdl">' + ['w', 'd', 'l'].filter(k => wdl[k]).map(k => '<i style="flex:' + wdl[k] + ';background:' + WDL[k] + '" title="' + WDLN[k] + ' ' + wdl[k] + '"></i>').join('') + '</span>' + wdl.w + ' won · ' + wdl.d + ' drawn · ' + wdl.l + ' lost') +
-    tile(cap(mainSpeed) + ' rating', r1 ?? '–', r1 != null && rs.length > 1 ? '<span class="' + (r1 >= r0 ? 'up' : 'dn') + '">' + (r1 >= r0 ? '▲ +' : '▼ ') + (r1 - r0) + '</span> since ' + esc(niceDate(rs[0].r.date)) : 'from ' + plural(rs.length, 'game')) +
+    tile(cap(mainSpeed) + ' rating', r1 ?? '–', r1 != null && (rs.length > 1 || r1 !== r0) ? '<span class="' + (r1 >= r0 ? 'up' : 'dn') + '">' + (r1 > r0 ? '▲ +' : r1 < r0 ? '▼ ' : '± ') + (r1 - r0) + '</span>' + since : 'from ' + plural(rs.length, 'game')) +
     tile('Accuracy', fx(avg(accs)), A.length ? 'average of ' + plural(A.length, 'analysed game') : 'analyse games to see this') +
     tile('Blunders per game', fx(avg(bl), 2), A.length ? fx(avg(mi), 2) + ' mistakes and misses per game' : '–') +
     tile('Centipawn loss', fx(avg(cpl), 0), 'average per move; lower is better') +
     '</div>';
+  if (oneDay()) h += dayCard(G, wdl);   // the day's games, under its numbers
   if (A.length) h += '<section class="card" id="mvTot"><div class="sc-hd"><h3>Your move totals</h3></div><p class="mu sm">Every rated move you played in ' + plural(A.length, 'analysed game') + '. Click a rating to see those moves.</p><div class="mt" role="group" aria-label="Move ratings">' +
     ORD.map(k => '<button type="button" data-mv="' + k + '" aria-pressed="' + (MV.c === k) + '" style="--c:' + CL[k].c + '" title="Opponents: ' + (tot.w[k] || 0) + '"><span class="bg" style="--c:' + CL[k].c + ';--t:' + CL[k].t + '">' + CL[k].s + '</span>' + CL[k].n + ' <b class="n">' + (tot.me[k] || 0).toLocaleString() + '</b></button>').join('') +
     '</div><div id="mvList"></div></section>';
