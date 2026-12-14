@@ -1,10 +1,10 @@
-# Chess Game Review
+# OpenShark
 
 Review your chess games with Stockfish 19, in your browser or on your own computer. Import games from chess.com or lichess, or paste a PGN. Every move gets a rating (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss or Blunder), with accuracy for both players and a coach that explains each mistake in plain English, like *"6. Nxd4?? lets them fork your king and knight with 6...Qe4+"*. Games and their analysis are saved, so you get stats across everything you have played.
 
 Everything runs on your device. There's no account and no tracking, and your games are not uploaded anywhere.
 
-**[Open the app in your browser →](https://pd302423.github.io/chess-game-review/)**  Nothing to install.
+**[Open the app in your browser →](https://pd302423.github.io/openshark/)**  Nothing to install.
 
 ![The review of Morphy's Opera Game: board, eval graph, accuracy and move ratings](docs/screenshot.png)
 
@@ -12,7 +12,7 @@ Everything runs on your device. There's no account and no tracking, and your gam
 
 ## Use it in your browser
 
-Open **<https://pd302423.github.io/chess-game-review/>**. There's no download, sign-up or setup, and it works on computers, tablets and phones.
+Open **<https://pd302423.github.io/openshark/>**. There's no download, sign-up or setup, and it works on computers, tablets and phones.
 
 - **Your games stay in your browser** on that device. Nothing is sent to the website.
 - **Install it as an app.** Use the **Install** button in the app's header, or your browser's menu (on iPhone and iPad: Share → Add to Home Screen). It then opens in its own window.
@@ -26,12 +26,12 @@ For the full-size network, native Stockfish on all your CPU cores, or another en
 You need [Node.js](https://nodejs.org) 18 or newer. Then run one command:
 
 ```bash
-git clone https://github.com/pd302423/chess-game-review && cd chess-game-review && npm start
+git clone https://github.com/pd302423/openshark && cd openshark && npm start
 ```
 
 The app opens in your browser at <http://127.0.0.1:8642>. To start it again later, run `npm start` in the same folder. To stop it, press Ctrl+C.
 
-To try it without cloning, run `npx --allow-git=all github:pd302423/chess-game-review`. From npm 12 on, the `--allow-git=all` part is needed to run a package straight from GitHub.
+To try it without cloning, run `npx --allow-git=all github:pd302423/openshark`. From npm 12 on, the `--allow-git=all` part is needed to run a package straight from GitHub.
 
 ### Make it stronger (optional)
 
@@ -75,6 +75,7 @@ Then choose the engine in Settings. Setup accepts these options:
   - by username from **chess.com** or **lichess**, month by month, for this month, the last 3 months, 12 months or all time;
   - by pasting or dropping **PGN** files that hold any number of games.
 - **Every game is saved** in your browser.
+- **New games arrive on their own.** Tick *Keep adding this player’s new games automatically* when you import, or turn it on in **Settings → New games**. While the app is open it checks chess.com or lichess every few minutes, and when you come back to it, then adds new games to the library and, if you like, analyses them. A web page can’t run while it is closed, so games you play meanwhile arrive the next time you open it.
 - **Search and filter** by player, opening, colour, result, time control, or whether a game is analysed.
 - **Batch analysis** analyses your latest unanalysed games in the background. The game you are looking at always goes first.
 - **Export and import** the whole library as a single file, as a backup or to move it to another browser.

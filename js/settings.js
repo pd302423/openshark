@@ -13,6 +13,8 @@ export const DEF = {
   sound: 'wood', volume: 0.7,
   notation: 'san',      // 'san' or 'figurine'
   live: false,          // live engine lines on
+  watchOn: false, watchSite: 'chess.com', watchUser: '', watchAnalyse: true,   // add new games automatically (watch.js)
+  watchSince: 0, watchLast: 0, watchSeen: [], watchErr: '',
   tab: 'report',
   timing: {},           // measured seconds per position: { 'engineId|preset': [sum, count] }
 };

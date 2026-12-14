@@ -3,6 +3,7 @@ import { $, $$, esc, bus, toast, plural, sleep } from './util.js';
 import { S, setS, addMe } from './settings.js';
 import { splitGames, parseGame, meta } from './pgn.js';
 import { db } from './store.js';
+import { watch } from './watch.js';
 
 let src = 'pgn', stopReq = false, running = false, onDone = null;
 const dlg = () => $('#dImport');
@@ -26,6 +27,7 @@ export const importer = {
     const d = dlg(); if (!d.open) d.showModal();
     err(''); prog('');
     $('#impUser').value = S.lastUser || (S.me[0] || '');
+    $('#impWatch').checked = !S.watchOn || (S.watchUser || '').toLowerCase() === $('#impUser').value.trim().toLowerCase();
     $('#impPreset').value = S.preset;
     pick(which || S.lastSrc || 'pgn');
   },
@@ -57,7 +59,7 @@ async function go() {
   setS('lastUser', user); setS('lastSrc', src);
   if ($('#impMe').checked) addMe(user);
   busy(true);
-  try { await (src === 'lichess' ? goLichess : goChessCom)(user, +$('#impPeriod').value); }
+  try { await (src === 'lichess' ? goLichess : goChessCom)(user, +$('#impPeriod').value); if ($('#impWatch').checked) watch.follow(src, user); }
   catch (e) { err(e.message || 'The import failed.'); }
   busy(false);
 }

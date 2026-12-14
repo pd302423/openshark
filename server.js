@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Chess Game Review: a small local web server with no dependencies.
+// OpenShark: a small local web server with no dependencies.
 // - serves the app with the headers that let the browser engine use every CPU core
 // - runs chess engines installed on this computer and connects them to the page
 // It only listens on this computer (127.0.0.1) and only talks to its own page.
@@ -167,7 +167,7 @@ const server = http.createServer((req, res) => {
   if (req.headers.host.startsWith('localhost:') && !p.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) { res.statusCode = 302; res.setHeader('Location', 'http://' + HOST + ':' + PORT + req.url); return res.end(); }
   if (p.startsWith('/api/')) {
     if ((origin && !ORIGINS.has(origin)) || (site && site !== 'same-origin' && site !== 'none')) return send(res, 403, 'Forbidden');
-    if (p === '/api/ping') return json(res, 200, { app: 'chess-game-review' });
+    if (p === '/api/ping') return json(res, 200, { app: 'openshark' });
     if (p === '/api/engines' && req.method === 'GET') { ENGINES = discover(); return json(res, 200, { engines: ENGINES.map(e => ({ id: e.id, name: e.name, from: e.from })), webFull: webFull() }); }
     return json(res, 404, { error: 'Not found' });
   }
@@ -192,7 +192,7 @@ server.on('error', err => {
   if (err.code !== 'EADDRINUSE') { console.error(err.message); process.exit(1); }
   http.get({ host: HOST, port: PORT, path: '/api/ping', headers: { host: HOST + ':' + PORT } }, r => {
     let b = ''; r.on('data', d => { b += d; }); r.on('end', () => {
-      if (/chess-game-review/.test(b)) { console.log('\n  Chess Game Review is already running at ' + url + '\n'); openBrowser(); process.exit(0); }
+      if (/openshark|chess-game-review/.test(b)) { console.log('\n  OpenShark is already running at ' + url + '\n'); openBrowser(); process.exit(0); }
       fail();
     });
   }).on('error', fail);
@@ -200,7 +200,7 @@ server.on('error', err => {
 });
 server.listen(PORT, HOST, () => {
   const full = webFull(), setup = ENGINES.some(e => e.from === 'installed by setup');
-  console.log('\n  Chess Game Review is running at ' + url);
+  console.log('\n  OpenShark is running at ' + url);
   console.log('  Engines: Stockfish 19 ' + (full ? 'Lite and Full' : 'Lite') + ' in the browser' + (ENGINES.length ? ', plus ' + ENGINES.map(e => e.name + ' (' + e.from + ')').join(', ') : ''));
   if (!full || !setup) console.log('  For the full-strength network on all your CPU cores, run: npm run setup');
   console.log('  Saved games stay in your browser. Press Ctrl+C to stop.\n');

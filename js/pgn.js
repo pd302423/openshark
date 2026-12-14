@@ -110,7 +110,7 @@ export function meta(g, source) {
 const NAG = { brilliant: '$3', great: '$1', inaccuracy: '$6', mistake: '$2', miss: '$2', blunder: '$4' };
 const LBL = { brilliant: 'Brilliant', great: 'Great move', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder', forced: 'Forced' };
 export function annotatedPgn(g, best) {
-  const H = Object.assign({}, g.H, { Annotator: 'Chess Game Review' });
+  const H = Object.assign({}, g.H, { Annotator: 'OpenShark' });
   let s = Object.entries(H).map(([k, v]) => '[' + k + ' "' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"]').join('\n') + '\n\n';
   const parts = [];
   g.moves.forEach((m, k) => {

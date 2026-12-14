@@ -5,6 +5,7 @@ import { review } from './review.js';
 import { library } from './library.js';
 import { stats } from './stats.js';
 import { importer } from './import.js';
+import { watch } from './watch.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
@@ -55,6 +56,10 @@ async function openSettings(at) {
     '<div id="setCustom"' + (S.sound === 'custom' ? '' : ' hidden') + '><p class="mu sm">Choose a sound file for each event. They stay in this browser. You can also put files named move.mp3, capture.mp3, castle.mp3, check.mp3, promote.mp3, end.mp3 and illegal.mp3 in the app’s <code>sounds/custom</code> folder.</p><div class="cs">' +
     KINDS.map(k => '<label class="btn sm">' + k + '<input type="file" accept="audio/*" data-snd="' + k + '" hidden></label>').join('') + '<button type="button" class="sm" id="setSndClr">Forget my files</button></div></div></section>' +
     appSection() +
+    '<section id="setNew"><h3>New games</h3><p class="mu sm">While this app is open it checks for your new games every few minutes and adds them to your library. Games you play while it is closed arrive the next time you open it.</p>' +
+    '<div class="fr">' + tog('setWatch', S.watchOn, 'Add new games automatically') + tog('setWatchA', S.watchAnalyse, 'Analyse them straight away') + '</div>' +
+    '<div class="fr2"><label>Site' + sel('setWatchSite', [['chess.com', 'chess.com'], ['lichess', 'lichess']], S.watchSite) + '</label><label>Username<input type="text" id="setWatchUser" value="' + esc(S.watchUser || S.lastUser || S.me[0] || '') + '" autocomplete="off" spellcheck="false"></label></div>' +
+    '<p class="mu sm"><span id="setWatchSt"></span> <button type="button" class="lnk sm" id="setWatchNow">Check now</button></p></section>' +
     '<section><h3>You</h3><label>Your usernames, separated by commas. Your side goes at the bottom of the board and stats count these games.<input type="text" id="setMe" value="' + esc(S.me.join(', ')) + '" autocomplete="off" spellcheck="false"></label></section>';
   const B = $('#setBody');
   if ($('#setInstall')) $('#setInstall').onclick = () => { $('#dSettings').close(); install(); };
@@ -78,8 +83,30 @@ async function openSettings(at) {
   for (const f of $$('[data-snd]', B)) f.onchange = async e => { const file = e.target.files[0]; if (!file) return; if (file.size > 2e6) { toast('Keep sound files under 2 MB.'); return; } await db.setBlob('sound:' + f.dataset.snd, file); await loadCustom(); play(f.dataset.snd); };
   $('#setSndClr').onclick = async () => { for (const k of KINDS) await db.delBlob('sound:' + k); await loadCustom(); toast('Custom sound files removed'); };
   $('#setMe').onchange = e => setS('me', e.target.value.split(',').map(s => s.trim()).filter(Boolean));
+  watchControls();
   d.showModal();
   if (at === 'sound') $('#setSound').scrollIntoView({ block: 'start' });
+}
+
+/* ---------- new games ---------- */
+const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
+function watchStatus() {
+  const el = $('#setWatchSt'); if (!el) return;
+  el.textContent = watch.busy ? 'Checking…' : !S.watchOn ? 'Off.' : S.watchErr ? 'The last check failed: ' + S.watchErr + '.' : S.watchLast ? 'Last checked ' + ago(S.watchLast) + '.' : 'Not checked yet.';
+}
+function watchControls() {
+  const user = () => $('#setWatchUser').value.trim(), site = () => $('#setWatchSite').value;
+  const ok = u => /^[\w-]{2,30}$/.test(u);
+  const apply = () => { if (ok(user())) watch.follow(site(), user()); else { $('#setWatch').checked = false; setS('watchOn', false); toast('Enter your ' + site() + ' username first.'); } watchStatus(); };
+  $('#setWatch').onchange = e => { if (e.target.checked) apply(); else { setS('watchOn', false); watchStatus(); } };
+  $('#setWatchUser').onchange = $('#setWatchSite').onchange = () => { if (S.watchOn) apply(); };
+  $('#setWatchA').onchange = e => setS('watchAnalyse', e.target.checked);
+  $('#setWatchNow').onclick = async () => {
+    if (!S.watchOn) { $('#setWatch').checked = true; apply(); if (!S.watchOn) return; }
+    try { const n = await watch.check(true); if (!n) toast('No new games.'); } catch (e) { toast('Could not check: ' + e.message); }
+    watchStatus();
+  };
+  watchStatus();
 }
 
 /* ---------- sounds ---------- */
@@ -116,7 +143,7 @@ function soundMenu() {
 }
 
 /* ---------- install as an app ---------- */
-const REPO = 'https://github.com/pd302423/chess-game-review';
+const REPO = 'https://github.com/pd302423/openshark';
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function appSection() {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -137,7 +164,7 @@ function initInstall() {
   const b = $('#bInstall'), show = () => { b.hidden = !window.cgrInstall || standalone(); };
   b.onclick = install;
   addEventListener('cgr-installable', show);
-  addEventListener('cgr-installed', () => { show(); toast('Installed. You can open Chess Game Review from your apps.'); });
+  addEventListener('cgr-installed', () => { show(); toast('Installed. You can open OpenShark from your apps.'); });
   show();
 }
 
@@ -149,6 +176,7 @@ async function boot() {
   $('#bSettings').onclick = () => openSettings();
   soundMenu();
   initInstall();
+  bus.on('watch', watchStatus);
   $('#setX').onclick = () => $('#dSettings').close();
   for (const dlg of $$('dialog')) dlg.addEventListener('click', e => { if (e.target === dlg && !(dlg.id === 'dImport' && $('#impGo').disabled)) dlg.close(); });
   document.addEventListener('pointerdown', unlock, { once: true });
@@ -162,6 +190,7 @@ async function boot() {
   catch (e) { console.error(e); toast('The sample game could not be loaded.'); }
   route();
   $('#app').classList.add('ready');
+  watch.init();
   if (!(await db.ok())) toast('This browser is blocking storage, so games will not be kept after you close the tab.', 6000);
 }
 boot();

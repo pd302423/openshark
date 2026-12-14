@@ -104,13 +104,13 @@ function drawBatch() {
 }
 async function exportJson() {
   const games = await db.all();
-  download('chess-game-review-library-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'chess-game-review', v: 1, exported: new Date().toISOString(), me: S.me, games }), 'application/json');
+  download('openshark-library-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify({ app: 'openshark', v: 1, exported: new Date().toISOString(), me: S.me, games }), 'application/json');
 }
 async function importJson(f) {
   try {
     if (f.size > 200e6) throw new Error('That file is too large to be a library backup.');
     let j; try { j = JSON.parse(await f.text()); } catch (e) { throw new Error('That file is not a library backup from this app.'); }
-    if (!j || j.app !== 'chess-game-review' || !Array.isArray(j.games)) throw new Error('This is not a library file from this app.');
+    if (!j || !['openshark', 'chess-game-review'].includes(j.app) || !Array.isArray(j.games)) throw new Error('This is not a library file from this app.');
     const have = new Map((await db.all()).map(r => [r.id, r])), out = [];
     let bad = 0, i = 0;
     for (const r of j.games) {

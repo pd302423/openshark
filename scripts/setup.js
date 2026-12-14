@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Optional downloads for Chess Game Review (npm run setup):
+// Optional downloads for OpenShark (npm run setup):
 //   1. Stockfish 19 built for this computer, from the official Stockfish release (about 80 MB)
 //      -> engines/stockfish-19/   (the fastest engine: it runs natively on every core)
 //   2. The full Stockfish 19 build for the browser, from stockfish.js (99 MB)
@@ -44,7 +44,7 @@ async function download(url, dest, size, sha) {
   if (!FORCE && fs.existsSync(dest) && fs.statSync(dest).size === size && await sha256File(dest) === sha) { log('  ' + path.basename(dest) + ' is already here and checks out'); return; }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const part = dest + '.part', name = path.basename(dest);
-  const res = await fetch(url, { redirect: 'follow', headers: { 'user-agent': 'chess-game-review-setup' } });
+  const res = await fetch(url, { redirect: 'follow', headers: { 'user-agent': 'openshark-setup' } });
   if (!res.ok || !res.body) throw new Error('Download failed with HTTP ' + res.status + ': ' + url);
   const total = +res.headers.get('content-length') || size, h = crypto.createHash('sha256'), tty = process.stdout.isTTY;
   let got = 0, shown = -1;

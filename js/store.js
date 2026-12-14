@@ -1,6 +1,7 @@
 // Saved games and files, in the browser's IndexedDB. Falls back to memory if the browser blocks storage.
 import { bus } from './util.js';
 
+// (the app was called Chess Game Review; the database keeps that name so saved games stay)
 const NAME = 'chess-game-review', VER = 1;
 let P = null;
 const mem = { games: new Map(), blobs: new Map() };

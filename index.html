@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' ws://127.0.0.1:* ws://localhost:* https://api.chess.com https://lichess.org; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1f1d1a">
-<title>Chess Game Review</title>
+<title>OpenShark</title>
 <meta name="description" content="Review your chess games with Stockfish on your own computer: move ratings, accuracy, coach notes, live engine lines, a saved library and stats.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
@@ -22,7 +22,7 @@
 <body>
 <div id="app">
 <header class="top">
-  <a class="brand" href="#review"><span class="logo" aria-hidden="true">♞</span><span>Game Review</span></a>
+  <a class="brand" href="#review"><span class="logo" aria-hidden="true">♞</span><span>OpenShark</span></a>
   <nav class="tnav" aria-label="Views">
     <a href="#review" data-v="review">Review</a>
     <a href="#library" data-v="library">Library <span class="cnt" id="libN"></span></a>
@@ -106,6 +106,7 @@
       <div class="fr2"><label>Username<input type="text" id="impUser" autocomplete="off" spellcheck="false"></label>
       <label>Games from<select id="impPeriod"><option value="1">This month</option><option value="3" selected>Last 3 months</option><option value="12">Last 12 months</option><option value="0">All time</option></select></label></div>
       <label class="sw"><input type="checkbox" id="impMe" checked><span></span>This is me (stats and board side follow this account)</label>
+      <label class="sw"><input type="checkbox" id="impWatch"><span></span>Keep adding this player’s new games automatically</label>
     </div>
     <p class="err" id="impErr" role="alert"></p>
     <div class="pg" id="impPg" hidden><i></i></div><p class="mu sm" id="impProg" aria-live="polite"></p>

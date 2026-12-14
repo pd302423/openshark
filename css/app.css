@@ -349,7 +349,7 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 
 /* coach crab: a pixel crab, so its motion moves in whole steps */
 .crabrow{display:flex;align-items:flex-end;gap:12px;margin-top:8px}
-.crab{flex:0 0 100px;width:100px;height:58px;color:#d97757}
+.crab{flex:0 0 104px;width:104px;height:75px;color:#d97757}
 .crab-svg{display:block;width:100%;height:100%;overflow:visible}
 .crab .cr rect{fill:currentColor}
 .crab .eyes rect{fill:#1a1614}.crab .eyes .gl{fill:#fff}
@@ -380,5 +380,5 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 @keyframes crLeg{50%{transform:translateY(-.5px)}}
 @keyframes crShake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
 @keyframes crDots{0%{opacity:.25}50%{opacity:1}}
-@media (max-width:560px){.crab{flex-basis:70px;width:70px;height:41px}.crabrow{gap:9px}}
+@media (max-width:560px){.crab{flex-basis:74px;width:74px;height:53px}.crabrow{gap:9px}}
 @media (prefers-reduced-motion:reduce){.crab,.crab *{animation:none!important}}

@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Chess Game Review",
-  "short_name": "Game Review",
+  "name": "OpenShark",
+  "short_name": "OpenShark",
   "description": "Review your chess games with Stockfish: move ratings, accuracy, coach notes, live engine lines, a saved game library and stats.",
   "start_url": "./",
   "scope": "./",

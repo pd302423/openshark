@@ -1,6 +1,6 @@
 # Credits and third-party licences
 
-Chess Game Review is free software under the GNU General Public License, version 3 or (at your option) any later version. The full text is in [LICENSE](LICENSE). It includes or uses the following work by others.
+OpenShark is free software under the GNU General Public License, version 3 or (at your option) any later version. The full text is in [LICENSE](LICENSE). It includes or uses the following work by others.
 
 ## Stockfish
 
