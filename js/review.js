@@ -353,7 +353,7 @@ function drawCoach() {
   }
   $('#coach').innerHTML = '<div class="ch-hd">' + h + '</div>' + body + (line ? '<div class="ch-ln"><span class="mu">Best line</span>' + line + '</div>' : '') + prog + (b ? '<div class="bt">' + b + '</div>' : '');
 }
-const WAIT = ['Hmm, let me think about this one…', 'Counting the attackers and defenders…', 'Thinking… my claws are crossed.', 'Give me a second to look deeper…', 'Checking every capture and check…'];
+const WAIT = ['Hmm, let me think about this one…', 'Counting the attackers and defenders…', 'Thinking… beep boop.', 'Give me a second to look deeper…', 'Checking every capture and check…'];
 const pickWait = f => { let h = 0; for (let i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) | 0; return WAIT[Math.abs(h) % WAIT.length]; };
 function progress() {
   const n = G.an.length, d = G.an.filter(a => a !== undefined).length, eng = analyzer.current(), first = eng && eng.g === G;

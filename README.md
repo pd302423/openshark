@@ -98,7 +98,7 @@ Every chart has a table view. You can filter by account, time control and period
 
 ### Board, sound and style
 
-- A coach crab sits beside each move's rating and comments on it: what the move does (develops a piece, castles, wins material, forks, pins, pushes a passed pawn …), why a mistake is one and what was better, and how the game stands. The words come from the position itself, so each move gets its own comment, and the crab's face follows the rating. Turn it off in Settings → Board.
+- A pixel coach crab sits beside each move's rating and comments on it: what the move does (develops a piece, castles, wins material, forks, pins, pushes a passed pawn …), why a mistake is one and what was better, and how the game stands. The words come from the position itself, so each move gets its own comment, and the crab's face follows the rating. Turn it off in Settings → Board.
 
 - Moves, captures and castling are animated. The animation speed is a setting, and animation turns off if your system asks for reduced motion.
 - Sounds play for moves, captures, castling, checks, promotions, game end and illegal moves. They are generated in the browser, so no recordings are shipped. Choose a set with the speaker button under the board: Wooden board (the default), Tournament set (deeper), Marble, Club set (plastic), Soft, Electronic beeps, Off, or your own sound files (see [Custom sounds](#custom-sounds)). Settings → Sound lets you hear each sound before you choose.

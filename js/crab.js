@@ -115,7 +115,7 @@ const SAY = {
   pawnQuiet: ['{san} gains a little space.', 'A pawn move: {san}.', '{san} adjusts the pawn structure.'],
 };
 const REACT = {
-  brilliant: ['Whoa, a brilliant sacrifice!', 'Shell-shocking! That’s brilliant!', 'My claws are clapping! Brilliant!'],
+  brilliant: ['Whoa, a brilliant sacrifice!', 'Brilliant! I’m doing a little dance!', 'Wow, that’s brilliant!'],
   great: ['Great find!', 'That’s the only good move, and it was found!', 'Excellent eye: a great move.'],
   best: ['Spot on.', 'That’s the one I’d play.', 'Exactly right.', 'Best move!'],
   excellent: ['Very nice.', 'Solid choice.', 'Good stuff.'],
@@ -124,7 +124,7 @@ const REACT = {
   inaccuracy: ['Hmm, not quite.', 'A little loose.', 'Not the most precise.'],
   mistake: ['Oof, that one hurts.', 'Careful there!', 'That’s a mistake.'],
   miss: ['So close!', 'A chance slipped away.', 'That was a missed opportunity.'],
-  blunder: ['Oh no!', 'Yikes!', 'My shell just cracked. A blunder!'],
+  blunder: ['Oh no!', 'Yikes!', 'Oh no, a blunder!'],
   forced: ['No choice there.', 'The only legal move.', 'Forced, so nothing to think about.'],
 };
 const BEST = ['Better was {bst}.', '{bst} was the move here.', 'I’d have played {bst}.', 'Look at {bst} instead.'];
@@ -187,29 +187,21 @@ export function talk(x, c, o = {}) {
 }
 
 /* ---------- the crab ---------- */
-// An original crab drawn for this app. Moods (CSS classes): happy, wow, hmm, worried, shock, think.
-export const CRAB_SVG = '<svg viewBox="0 0 120 100" class="crab-svg" aria-hidden="true">' +
-  '<g class="legs" stroke="#a4512f" stroke-width="4" stroke-linecap="round" fill="none">' +
-  '<path d="M34 70 Q20 74 16 86"/><path d="M38 76 Q28 84 26 94"/><path d="M86 70 Q100 74 104 86"/><path d="M82 76 Q92 84 94 94"/></g>' +
-  '<g class="arm l"><path d="M32 60 Q18 56 16 42" stroke="#a4512f" stroke-width="5" fill="none" stroke-linecap="round"/>' +
-  '<g class="claw"><path class="jaw lo" d="M16 44 Q4 40 6 28 Q14 34 20 36 Z" fill="#d97757" stroke="#a4512f" stroke-width="2" stroke-linejoin="round"/>' +
-  '<path class="jaw up" d="M16 40 Q6 30 14 20 Q22 28 22 36 Z" fill="#d97757" stroke="#a4512f" stroke-width="2" stroke-linejoin="round"/></g></g>' +
-  '<g class="arm r"><path d="M88 60 Q102 56 104 42" stroke="#a4512f" stroke-width="5" fill="none" stroke-linecap="round"/>' +
-  '<g class="claw"><path class="jaw lo" d="M104 44 Q116 40 114 28 Q106 34 100 36 Z" fill="#d97757" stroke="#a4512f" stroke-width="2" stroke-linejoin="round"/>' +
-  '<path class="jaw up" d="M104 40 Q114 30 106 20 Q98 28 98 36 Z" fill="#d97757" stroke="#a4512f" stroke-width="2" stroke-linejoin="round"/></g></g>' +
-  '<path d="M50 50 L46 30 M70 50 L74 30" stroke="#a4512f" stroke-width="4" stroke-linecap="round"/>' +
-  '<ellipse cx="60" cy="66" rx="34" ry="21" fill="#d97757" stroke="#a4512f" stroke-width="2.5"/>' +
-  '<ellipse cx="60" cy="72" rx="22" ry="10" fill="#eba083" opacity=".55"/>' +
-  '<g class="eyes"><circle cx="46" cy="26" r="9" fill="#fff" stroke="#a4512f" stroke-width="2"/><circle cx="74" cy="26" r="9" fill="#fff" stroke="#a4512f" stroke-width="2"/>' +
-  '<g class="pu"><circle cx="47" cy="27" r="4.2" fill="#2a2320"/><circle cx="75" cy="27" r="4.2" fill="#2a2320"/><circle cx="48.5" cy="25.3" r="1.3" fill="#fff"/><circle cx="76.5" cy="25.3" r="1.3" fill="#fff"/></g>' +
-  '<path class="lid" d="M37 22 Q46 14 55 22 M65 22 Q74 14 83 22" stroke="#a4512f" stroke-width="3" fill="none" stroke-linecap="round"/></g>' +
-  '<g class="cheek" fill="#ff9a8a" opacity=".7"><ellipse cx="42" cy="66" rx="5" ry="3"/><ellipse cx="78" cy="66" rx="5" ry="3"/></g>' +
-  '<g class="mouth" stroke="#5a1e12" stroke-width="2.6" fill="none" stroke-linecap="round">' +
-  '<path class="m smile" d="M51 63 Q60 71 69 63"/>' +
-  '<path class="m grin" d="M49 61 Q60 76 71 61 Z" fill="#5a1e12"/>' +
-  '<path class="m flat" d="M52 66 Q60 64 68 66"/>' +
-  '<path class="m frown" d="M52 69 Q60 62 68 69"/>' +
-  '<ellipse class="m oh" cx="60" cy="66" rx="5" ry="6.5" fill="#5a1e12"/></g>' +
-  '<g class="sweat"><path d="M86 30 Q90 38 86 41 Q82 38 86 30 Z" fill="#8fd0ff"/></g>' +
-  '<g class="spark" fill="#ffd34d"><path d="M14 10 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z"/><path d="M104 6 l1.5 4 4 1.5 -4 1.5 -1.5 4 -1.5 -4 -4 -1.5 4 -1.5z"/></g>' +
-  '</svg>';
+// The pixel crab. Drawn on a grid in SVG units; moods are CSS classes on its box:
+// happy, wow, hmm, think, worried, shock. Each mood swaps the eyes and adds an effect.
+const R = (x, y, w, h, c) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"' + (c ? ' class="' + c + '"' : '') + '/>';
+export const CRAB_SVG = '<svg viewBox="-2 -3.6 20 11.6" class="crab-svg" shape-rendering="crispEdges" aria-hidden="true">' +
+  '<g class="fx think-dots">' + R(12, -1.2, .6, .6) + R(13.3, -2, .7, .7) + R(14.8, -2.9, .8, .8) + '</g>' +
+  '<g class="fx bang">' + R(7.7, -3.4, .7, 1.7) + R(7.7, -1.3, .7, .7) + '</g>' +
+  '<g class="fx spark">' + R(-1.4, -1.6, .5, 1.5) + R(-1.9, -1.1, 1.5, .5) + R(16.6, -2.6, .5, 1.5) + R(16.1, -2.1, 1.5, .5) + '</g>' +
+  '<g class="fx sweat">' + R(15.5, -.9, .5, .5) + R(15.3, -.4, .9, .9) + '</g>' +
+  '<g class="cr">' +
+  '<g class="legs">' + R(4, 5.2, 1, 2, 'lg a') + R(6, 5.2, 1, 2, 'lg b') + R(9, 5.2, 1, 2, 'lg a') + R(11, 5.2, 1, 2, 'lg b') + '</g>' +
+  R(0, 2, 2.2, 1.6, 'arm l') + R(13.8, 2, 2.2, 1.6, 'arm r') +
+  R(2, 0, 12, 5.4, 'bd') +
+  '<g class="eyes">' +
+  '<g class="e e-norm">' + R(4.6, 1, 1, 1) + R(10.4, 1, 1, 1) + '</g>' +
+  '<g class="e e-flat">' + R(4.4, 1.4, 1.4, .5) + R(10.2, 1.4, 1.4, .5) + '</g>' +
+  '<g class="e e-big">' + R(4.3, .7, 1.6, 1.6) + R(10.1, .7, 1.6, 1.6) + R(4.5, .9, .5, .5, 'gl') + R(10.3, .9, .5, .5, 'gl') + '</g>' +
+  '<g class="e e-happy">' + R(4.4, 1.5, .5, .5) + R(4.85, 1.05, .5, .5) + R(5.3, 1.5, .5, .5) + R(10.2, 1.5, .5, .5) + R(10.65, 1.05, .5, .5) + R(11.1, 1.5, .5, .5) + '</g>' +
+  '</g></g></svg>';

@@ -1,6 +1,6 @@
 {
   "name": "chess-game-review",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": "Review your chess games with Stockfish on your own computer: move ratings, accuracy, coach notes in plain English, live engine lines, a saved game library and stats.",
   "license": "GPL-3.0-or-later",
   "private": true,
