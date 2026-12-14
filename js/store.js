@@ -24,22 +24,29 @@ function open() {
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 async function store(name, mode) { const d = await open(); return d ? d.transaction(name, mode).objectStore(name) : null; }
 const changed = () => bus.emit('library');
+// sync.js listens to every change made on this device ({ put: [ids] } or { del: [ids] }); u is when it was made
+let sink = null;
+export const setSink = f => { sink = f; };
+const tell = ch => { if (sink) try { sink(ch); } catch (e) { /* sync is optional */ } };
 
 export const db = {
   async ok() { return !!(await open()); },
   async get(id) { const s = await store('games', 'readonly'); return s ? req(s.get(id)) : mem.games.get(id); },
-  async put(g, quiet) { const s = await store('games', 'readwrite'); if (s) await req(s.put(g)); else mem.games.set(g.id, g); if (!quiet) changed(); return g; },
-  async putMany(list) {
+  // quiet: a partial save during analysis, not shown or synced yet
+  async put(g, quiet) { if (!quiet) g.u = Date.now(); const s = await store('games', 'readwrite'); if (s) await req(s.put(g)); else mem.games.set(g.id, g); if (!quiet) { changed(); tell({ put: [g.id] }); } return g; },
+  async putMany(list) { const now = Date.now(); for (const g of list) g.u = now; await this.applyRemote(list, [], true); tell({ put: list.map(g => g.id) }); },
+  // write games as they are (from another device, or already stamped), and delete some, in one go
+  async applyRemote(puts, dels = []) {
     const d = await open();
-    if (!d) { for (const g of list) mem.games.set(g.id, g); changed(); return; }
-    await new Promise((res, rej) => { const t = d.transaction('games', 'readwrite'), s = t.objectStore('games'); for (const g of list) s.put(g); t.oncomplete = res; t.onerror = () => rej(t.error); });
+    if (!d) { for (const g of puts) mem.games.set(g.id, g); for (const id of dels) mem.games.delete(id); changed(); return; }
+    await new Promise((res, rej) => { const t = d.transaction('games', 'readwrite'), s = t.objectStore('games'); for (const g of puts) s.put(g); for (const id of dels) s.delete(id); t.oncomplete = res; t.onerror = () => rej(t.error); });
     changed();
   },
-  async del(id) { const s = await store('games', 'readwrite'); if (s) await req(s.delete(id)); else mem.games.delete(id); changed(); },
+  async del(id) { const s = await store('games', 'readwrite'); if (s) await req(s.delete(id)); else mem.games.delete(id); changed(); tell({ del: [id] }); },
   async all() { const s = await store('games', 'readonly'); return s ? req(s.getAll()) : [...mem.games.values()]; },
   async ids() { const s = await store('games', 'readonly'); return new Set(s ? await req(s.getAllKeys()) : mem.games.keys()); },
   async count() { const s = await store('games', 'readonly'); return s ? req(s.count()) : mem.games.size; },
-  async clear() { const s = await store('games', 'readwrite'); if (s) await req(s.clear()); else mem.games.clear(); changed(); },
+  async clear() { const ids = [...await this.ids()]; const s = await store('games', 'readwrite'); if (s) await req(s.clear()); else mem.games.clear(); changed(); tell({ del: ids }); },
   async blob(k) { const s = await store('blobs', 'readonly'); return s ? req(s.get(k)) : mem.blobs.get(k); },
   async setBlob(k, v) { const s = await store('blobs', 'readwrite'); if (s) await req(s.put(v, k)); else mem.blobs.set(k, v); },
   async delBlob(k) { const s = await store('blobs', 'readwrite'); if (s) await req(s.delete(k)); else mem.blobs.delete(k); },

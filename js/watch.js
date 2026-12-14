@@ -7,6 +7,7 @@ import { S, save as saveS, setS, addMe } from './settings.js';
 import { parseGame, meta, splitGames } from './pgn.js';
 import { db, unpack } from './store.js';
 import { analyzer } from './analyzer.js';
+import { sync } from './sync.js';
 
 const EVERY = 5 * 60e3;          // check every 5 minutes while the app is visible
 const AGAIN = 90e3;              // and on return to the app, if the last check is older than this
@@ -120,7 +121,7 @@ export const watch = {
     if (added.length) {
       addMe(user);
       added.sort((a, b) => String(a.date).localeCompare(String(b.date)));
-      if (S.watchAnalyse) for (const r of added) {
+      if (S.watchAnalyse && !sync.analysesElsewhere) for (const r of added) {   // a signed-in phone leaves it to the computer
         try { const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); analyzer.add(g, S.preset, 0); } catch (e) { /* unreadable */ }
       }
       const one = added[added.length - 1];

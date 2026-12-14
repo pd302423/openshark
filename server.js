@@ -13,16 +13,20 @@ const HOST = '127.0.0.1';
 const ORIGINS = new Set(['http://127.0.0.1:' + PORT, 'http://localhost:' + PORT]);
 const HOSTS = new Set(['127.0.0.1:' + PORT, 'localhost:' + PORT]);
 const NO_OPEN = process.argv.includes('--no-open') || !!process.env.NO_OPEN;
-const PUBLIC = new Set(['index.html', 'favicon.svg', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'engine', 'icons', 'pieces', 'sample', 'sounds', 'vendor']);
+const PUBLIC = new Set(['index.html', 'signin.html', 'favicon.svg', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'engine', 'icons', 'pieces', 'sample', 'sounds', 'vendor']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.png': 'image/png', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.txt': 'text/plain; charset=utf-8' };
-const CSP = ["default-src 'self'", "script-src 'self' https://cdnjs.cloudflare.com 'wasm-unsafe-eval'", "worker-src 'self' blob:", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src https://fonts.gstatic.com", "img-src 'self' data: blob:", "media-src 'self' blob: data:", "connect-src 'self' ws://127.0.0.1:" + PORT + " ws://localhost:" + PORT + " https://api.chess.com https://lichess.org https://huggingface.co https://*.huggingface.co https://*.hf.co", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'"].join('; ');
+const CSP = ["default-src 'self'", "script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com 'wasm-unsafe-eval'", "worker-src 'self' blob:", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src https://fonts.gstatic.com", "img-src 'self' data: blob:", "media-src 'self' blob: data:", "connect-src 'self' ws://127.0.0.1:" + PORT + " ws://localhost:" + PORT + " https://api.chess.com https://lichess.org https://huggingface.co https://*.huggingface.co https://*.hf.co https://*.googleapis.com", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'"].join('; ');
 
-function headers(res, type, extra) {
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+// the sign-in page is the one page left out of cross-origin isolation: Google's sign-in window must report back to it
+// (its own policy is in signin.html)
+function headers(res, type, extra, plain) {
+  if (!plain) {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+    res.setHeader('Content-Security-Policy', CSP);
+  }
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Security-Policy', CSP);
   if (type) res.setHeader('Content-Type', type);
   for (const k in extra || {}) res.setHeader(k, extra[k]);
 }
@@ -152,7 +156,7 @@ function serveFile(req, res, p) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(res, 404, 'Not found');
     const ext = path.extname(file).toLowerCase();
-    headers(res, MIME[ext] || 'application/octet-stream', { 'Content-Length': st.size, 'Cache-Control': /^(engine|pieces|vendor)\//.test(rel) ? 'public, max-age=86400' : 'no-cache' });
+    headers(res, MIME[ext] || 'application/octet-stream', { 'Content-Length': st.size, 'Cache-Control': /^(engine|pieces|vendor)\//.test(rel) ? 'public, max-age=86400' : 'no-cache' }, rel === 'signin.html');
     if (req.method === 'HEAD') return res.end();
     fs.createReadStream(file).pipe(res);
   });

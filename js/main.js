@@ -10,6 +10,7 @@ import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
 import { voice, VOICES, MODEL_MB } from './voice.js';
+import { sync, COARSE } from './sync.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
 import { GL } from './chessx.js';
 
@@ -42,6 +43,7 @@ async function openSettings(at) {
   const est = k => { const s = perPos(S.engine, k), p = PRESETS[k]; return s ? 'about ' + s.toFixed(1) + ' s a move here' : 'depth ' + p.depth; };
   const iso = self.crossOriginIsolated;
   $('#setBody').innerHTML =
+    (sync.available ? '<section id="setAcct"><h3>Account and sync</h3><div id="setAcctB"></div></section>' : '') +
     '<section><h3>Engine</h3><div class="eng">' + list.map(e => '<label class="opt"><input type="radio" name="eng" value="' + esc(e.id) + '"' + (e.id === S.engine || (!list.some(x => x.id === S.engine) && e === list[0]) ? ' checked' : '') + '><span><b>' + esc(e.name) + '</b><br><span class="mu sm">' + esc(e.note) + '</span></span></label>').join('') + '</div>' +
     (list.some(e => e.kind === 'native') ? '' : '<p class="mu sm">' + (hasLocalServer() ? 'For the full-strength network on all your cores, run <code>npm run setup</code> to install Stockfish for your computer, or add any UCI engine (see the README). Then reopen Settings.' : 'This is the web version, so Stockfish runs inside your browser' + (iso ? ', on several threads' : ', on one thread') + '. For full strength on all your CPU cores, or another engine, <a href="' + REPO + '#run-it-on-your-computer" target="_blank" rel="noopener">run it on your computer</a>.') + '</p>') +
     '<div class="fr2"><label>Analysis depth' + sel('setPreset', Object.entries(PRESETS).map(([k, p]) => [k, p.n + ' · ' + est(k)]), S.preset) + '</label>' +
@@ -90,6 +92,7 @@ async function openSettings(at) {
   $('#setSndClr').onclick = async () => { for (const k of KINDS) await db.delBlob('sound:' + k); await loadCustom(); toast('Custom sound files removed'); };
   $('#setMe').onchange = e => setS('me', e.target.value.split(',').map(s => s.trim()).filter(Boolean));
   watchControls();
+  acctControls();
   voiceControls();
   d.showModal();
   if (at === 'sound') $('#setSound').scrollIntoView({ block: 'start' });
@@ -114,6 +117,26 @@ function watchControls() {
     watchStatus();
   };
   watchStatus();
+}
+
+/* ---------- account and sync ---------- */
+function acctControls() {
+  const box = $('#setAcctB'); if (!box) return;
+  const u = sync.user, st = sync.state;
+  if (!u) {
+    box.innerHTML = '<p class="mu sm">Sign in with Google on your computer and your phone to have the same library, analysis and stats on both, kept in step as you go. ' +
+      (COARSE ? 'Analysis runs on your computer; this phone shows the results.' : 'This computer analyses new games; your phone shows the results.') + ' Your games are stored privately for your account in Google Firebase.</p>' +
+      (st === 'starting' ? '<p class="mu sm">Checking your sign-in…</p>' : st === 'error' ? '<p class="err sm">' + esc(sync.error) + '</p>' : '') +
+      '<p><button type="button" class="pri" id="setSignIn">Sign in with Google</button></p>';
+    $('#setSignIn').onclick = () => sync.signIn();
+    return;
+  }
+  const left = sync.pending;
+  const line = st === 'saving' ? 'Saving ' + (left ? plural(left, 'change') : 'changes') + '…' : st === 'offline' ? 'Offline. ' + plural(left, 'change') + ' will sync when you are back online.'
+    : st === 'error' ? 'Sync stopped: ' + sync.error : 'Up to date' + (sync.lastOk ? ', checked ' + ago(sync.lastOk) : '') + '. Changes from your other devices arrive by themselves.';
+  box.innerHTML = '<div class="acct">' + (u.photo ? '<img src="' + esc(u.photo) + '" alt="" referrerpolicy="no-referrer">' : '') + '<div><b>' + esc(u.name || 'Signed in') + '</b><br><span class="mu sm">' + esc(u.email) + '</span></div>' +
+    '<button type="button" class="sm" id="setSignOut">Sign out</button></div><p class="mu sm" id="setSyncSt">' + esc(line) + '</p>';
+  $('#setSignOut').onclick = async () => { if (!confirm('Sign out on this device? Its library stays here, but it stops syncing.')) return; await sync.signOut(); toast('Signed out. This device keeps its games but no longer syncs.'); acctControls(); };
 }
 
 /* ---------- the crab's voice ---------- */
@@ -207,6 +230,7 @@ async function boot() {
   soundMenu();
   initInstall();
   bus.on('watch', watchStatus);
+  bus.on('sync', () => { if ($('#dSettings').open) acctControls(); });
   bus.on('voice', e => { if (e.state) voiceStatus(); });
   $('#dSettings').addEventListener('close', () => { if (location.hash.slice(1).split('/')[0] !== 'review' && location.hash) voice.stop(); });
   $('#setX').onclick = () => $('#dSettings').close();
@@ -223,6 +247,7 @@ async function boot() {
   route();
   $('#app').classList.add('ready');
   watch.init();
+  sync.init();
   if (!(await db.ok())) toast('This browser is blocking storage, so games will not be kept after you close the tab.', 6000);
 }
 boot();

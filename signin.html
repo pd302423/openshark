@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Sign-in only. Unlike the app, this page is not cross-origin isolated, so Google's sign-in window can report back. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f1d1a">
+<title>Sign in · OpenShark</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .si{max-width:420px;margin:12vh auto 0;padding:0 18px}
+  .si .card{padding:24px;display:grid;gap:14px}
+  .si h1{margin:0;font-size:24px}
+  .si .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;background:#fff;color:#1f1f1f;font-weight:600}
+  .si .gbtn svg{width:18px;height:18px}
+  .si .who{display:flex;align-items:center;gap:12px}.si .who img{width:40px;height:40px;border-radius:50%}
+</style>
+</head>
+<body>
+<main class="si">
+  <div class="card">
+    <h1>Sync your library</h1>
+    <p class="mu">Sign in with Google on each device, such as your computer and your phone. Your games, their analysis and your usernames are then kept in step between them. Only you can see them.</p>
+    <div id="siBody"><p class="mu">Loading…</p></div>
+    <p class="sm"><a href="./">Back to OpenShark</a></p>
+  </div>
+</main>
+<script type="module" src="js/signin.js"></script>
+</body>
+</html>

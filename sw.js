@@ -3,18 +3,18 @@
 //    to run on several CPU cores. Plain hosts such as GitHub Pages cannot send these headers themselves.
 //    This is the approach of coi-serviceworker by Guido Zuidhof.
 // 2. It keeps a copy of the app, so the app opens and analyses games offline after the first visit.
-const VERSION = 'openshark-2.6.1';
-const APP = ['./', 'index.html', 'css/app.css', 'favicon.svg', 'manifest.webmanifest', 'sample/opera-game.json',
+const VERSION = 'openshark-2.7.0';
+const APP = ['./', 'index.html', 'signin.html', 'css/app.css', 'favicon.svg', 'manifest.webmanifest', 'sample/opera-game.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   ...['pwa', 'main', 'util', 'settings', 'store', 'chessx', 'book', 'pgn', 'classify', 'coach', 'engine', 'analyzer',
-    'board', 'sound', 'crab', 'voice', 'voice-worker', 'watch', 'review', 'live', 'library', 'stats', 'import'].map(f => 'js/' + f + '.js'),
+    'board', 'sound', 'crab', 'voice', 'voice-worker', 'watch', 'review', 'live', 'library', 'stats', 'import', 'sync', 'signin', 'firebase-config'].map(f => 'js/' + f + '.js'),
   ...['cburnett', 'merida', 'chessnut', 'fantasy'].flatMap(s => ['K', 'Q', 'R', 'B', 'N', 'P'].flatMap(p => ['pieces/' + s + '/w' + p + '.svg', 'pieces/' + s + '/b' + p + '.svg']))];
 // the multi-threaded engine, which this worker makes usable
 const ENGINE = ['engine/stockfish-19-lite.js', 'engine/stockfish-19-lite.wasm'];
 const CHESSJS = 'https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js';
 // files whose names change when their content does: served from the copy without asking the network
-const FIXED = /\/(engine|pieces|icons)\/|^https:\/\/(cdnjs\.cloudflare\.com|fonts\.gstatic\.com)\//;
-const CDN = new Set(['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com']);
+const FIXED = /\/(engine|pieces|icons)\/|^https:\/\/(cdnjs\.cloudflare\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs)\//;
+const CDN = new Set(['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'www.gstatic.com']);
 
 // Take over at once, so the first visit reloads within a moment. The offline copy is made afterwards,
 // when the page asks for it, because page requests would wait for a long install or activate step.
@@ -54,6 +54,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url), scope = new URL(self.registration.scope);
   if (url.origin === scope.origin) {
     if (!url.pathname.startsWith(scope.pathname) || url.pathname.startsWith(scope.pathname + 'api/')) return;
+    if (url.pathname === scope.pathname + 'signin.html') return;   // left out of isolation, so Google's sign-in window can report back
     e.respondWith(own(req, url));
   } else if (CDN.has(url.hostname)) e.respondWith(cdn(req));
   // everything else, such as the chess.com and lichess APIs, goes straight to the network

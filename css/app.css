@@ -428,3 +428,4 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
 @media (max-width:760px){.dns{gap:6px}.dn{flex-direction:column;gap:2px;padding:10px}.dn b{font-size:28px}.dg{grid-template-columns:44px 14px minmax(0,1fr) 56px 44px;gap:6px}}
 .dwdl .z,.dn.z b{color:var(--mu);opacity:.75}
 #mvTot{margin-bottom:12px}
+.acct{display:flex;align-items:center;gap:12px;margin:6px 0}.acct img{width:36px;height:36px;border-radius:50%}.acct>div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}

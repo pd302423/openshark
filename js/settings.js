@@ -16,7 +16,8 @@ export const DEF = {
   live: false,          // live engine lines on
   watchOn: false, watchSite: 'chess.com', watchUser: '', watchAnalyse: true,   // add new games automatically (watch.js)
   watchSince: 0, watchLast: 0, watchSeen: [], watchErr: '',
-  watchAuto: false,     // set once the app has tried to turn the watcher on by itself (watch.js auto)
+  watchAuto: false,
+  syncOn: false,        // signed in for sync on this device (sync.js)     // set once the app has tried to turn the watcher on by itself (watch.js auto)
   tab: 'report',
   timing: {},           // measured seconds per position: { 'engineId|preset': [sum, count] }
 };

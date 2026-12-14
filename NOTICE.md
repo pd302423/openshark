@@ -56,6 +56,7 @@ These files are not stored in this repository.
 | What | Source | Licence |
 |---|---|---|
 | [chess.js](https://github.com/jhlywa/chess.js) 0.10.3 by Jeff Hlywa: move generation and PGN parsing | cdnjs, checked with subresource integrity | BSD 2-Clause |
+| [Firebase JavaScript SDK](https://github.com/firebase/firebase-js-sdk) 13.5.0 (app, auth, firestore), only for people who sign in to sync | www.gstatic.com | Apache-2.0 |
 | [Figtree](https://fonts.google.com/specimen/Figtree) by Erik Kennedy, and [Noto Sans Symbols 2](https://fonts.google.com/noto/specimen/Noto+Sans+Symbols+2) by Google | Google Fonts | SIL Open Font License 1.1 |
 
 ## Service worker
