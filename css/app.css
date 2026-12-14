@@ -82,7 +82,18 @@ a{color:#8ec0ff}
 .evb.fl i{top:0;bottom:auto}
 .evb span{position:absolute;left:0;right:0;text-align:center;font-size:10px;font-weight:800;line-height:1;padding:5px 0;letter-spacing:-.3px}
 .evb span.onw{color:#2a2724}.evb span.onb{color:#f3f1ec}
-.nav{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:10px 0 0 30px}
+.evb.wait span{opacity:.55}
+.nav{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:10px 0 0 30px;position:relative}
+#nSnd .w{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.sndpop{position:absolute;z-index:40;bottom:calc(100% + 8px);right:0;width:min(300px,calc(100vw - 24px));padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.45);text-align:left}
+.sndpop h4{margin:0 0 8px;font-size:14px}
+.sndpop .sl{display:grid;gap:2px;margin-bottom:10px}
+.sndpop .sl button{display:flex;align-items:center;gap:10px;justify-content:flex-start;width:100%;min-height:36px;background:transparent;border-color:transparent;font-weight:600;text-align:left}
+.sndpop .sl button:hover{background:#3a3733}
+.sndpop .sl button i{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid #8a847b}
+.sndpop .sl button[aria-checked=true] i{border-color:#81b64c;background:radial-gradient(#81b64c 0 45%,transparent 50%)}
+.sndpop label{display:grid;gap:4px;font-size:13px;color:var(--mu)}
+.sndpop .bt{margin-top:10px;display:flex;justify-content:space-between;align-items:center}
 .nav button{min-width:52px}
 .nav svg{width:24px;height:24px;fill:currentColor}
 #nLive[aria-pressed=true]{background:var(--acc);color:#15220a}
@@ -332,6 +343,6 @@ dialog::backdrop{background:rgba(10,9,8,.7)}
   .rp-acc{font-size:28px}
   .rg{grid-template-columns:26px minmax(0,1fr) 46px 46px}
   .pbar,.nav{padding-left:30px}
-  .nav button{min-width:44px;padding:0 8px}
+  .nav{gap:4px;flex-wrap:nowrap}.nav button{min-width:0;flex:1 1 0;max-width:52px;padding:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

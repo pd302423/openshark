@@ -1,16 +1,25 @@
 // PGN reading and writing.
 import { rec, stm, moveNo, evStr } from './chessx.js';
 
+// A new game starts at a tag line that follows move text, or at "1." after a game's result.
+// (Not only at [Event]: some programs leave that tag out, and games pasted without tags follow on.)
 export function splitGames(t) {
-  t = String(t || '').replace(/\r/g, '').replace(/^﻿/, '');
-  const idx = [], re = /^\[Event\s/mg; let m;
-  while ((m = re.exec(t))) idx.push(m.index);
-  if (!idx.length) return t.trim() ? [t] : [];
-  if (idx[0] > 0 && t.slice(0, idx[0]).trim()) idx.unshift(0);
-  idx.push(t.length);
-  const out = [];
-  for (let i = 0; i < idx.length - 1; i++) out.push(t.slice(idx[i], idx[i + 1]));
-  return out.filter(p => p.trim());
+  t = String(t || '').replace(/\r/g, '').replace(/^\uFEFF/, '');
+  const out = []; let cur = [], moves = false, ended = false, depth = 0;
+  const push = () => { const g = cur.join('\n'); if (g.trim()) out.push(g); cur = []; moves = false; ended = false; };
+  for (const line of t.split('\n')) {
+    const l = line.trim();
+    if (!depth && /^\[\w+\s+"/.test(l)) { if (moves) push(); cur.push(line); continue; }
+    if (l && !depth && ended && /^1\.(?!\d)/.test(l)) push();
+    cur.push(line);
+    if (l) {
+      moves = true;
+      for (const ch of l) { if (ch === '{') depth++; else if (ch === '}') depth = Math.max(0, depth - 1); }
+      if (!depth && /(?:^|\s)(?:1-0|0-1|1\/2-1\/2|\*)$/.test(l)) ended = true;
+    }
+  }
+  push();
+  return out;
 }
 const toSec = s => s.split(':').reduce((a, v) => a * 60 + parseFloat(v), 0);
 export function hsh(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }

@@ -73,7 +73,10 @@ export class Engine {
     // live lines share the computer with game analysis, so they get a third of the threads
     this.threads = Math.max(1, this.role === 'live' && !S.threads ? Math.ceil(n / 3) : n);
     this.opt('Threads', this.threads);
-    this.opt('Hash', this.hw || S.hash || (this.spec.kind === 'native' ? 256 : 64));
+    // in the browser every engine copy holds its own table, and phones run out of memory well before
+    // computers do, so browser engines keep to 256 MB each whatever Settings says
+    const hash = this.hw || S.hash || (this.spec.kind === 'native' ? 256 : 64);
+    this.opt('Hash', this.spec.kind === 'native' ? hash : Math.min(256, hash));
     this.opt('UCI_AnalyseMode', 'true');
     this.opt('Contempt', 0);
     this.opt('Analysis Contempt', 'Off');
@@ -145,7 +148,7 @@ class Pool {
   constructor(spec) {
     const n = threadsFor(spec), cap = spec.id === 'web-full' ? 2 : 4;
     const w = spec.threads ? Math.max(1, Math.min(cap, Math.floor(n / 2))) : Math.max(1, Math.min(cap, cores() - 1));
-    const t = spec.threads ? Math.max(1, Math.floor(n / w)) : 1, hash = S.hash ? Math.max(16, Math.round(S.hash / w)) : spec.kind === 'native' ? 64 : 32;
+    const t = spec.threads ? Math.max(1, Math.floor(n / w)) : 1, hash = S.hash ? Math.max(16, Math.round(S.hash / w)) : spec.kind === 'native' ? 64 : 32; // (capped again in configure)
     this.spec = spec; this.q = []; this.busy = new Set(); this.dead = false;
     this.engines = Array.from({ length: w }, () => Object.assign(new Engine(spec, 'analysis'), { tw: t, hw: hash }));
   }

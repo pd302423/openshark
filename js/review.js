@@ -1,7 +1,7 @@
 // The review screen: board, eval bar, players, coach, move list, report and eval graph.
 import { $, $$, esc, bus, throttle, fmtClock, fmtDur, niceDate, plural, toast, download, clamp } from './util.js';
 import { S, setS, meColor } from './settings.js';
-import { C, uo, rec, stm, oth, term, Wstm, Ww, cpW, evStr, sc, Wof, neg, numSan, sanOf, pvMoves, figSan, captured, mat, kingSq, setMe, getMe, moveNo, GL, VAL } from './chessx.js';
+import { C, uo, rec, stm, oth, term, Wstm, Ww, cpW, evStr, scoreStr, sc, Wof, neg, numSan, sanOf, pvMoves, figSan, captured, mat, kingSq, setMe, getMe, moveNo, GL, VAL } from './chessx.js';
 import { CL, ORD, BAD, KEY, LISTED, FINE, art, rate, reviewGame, isDone, keyMoments, PHASES } from './classify.js';
 import { why, note, headline, TAGS } from './coach.js';
 import { parseGame, annotatedPgn, tcLabel } from './pgn.js';
@@ -13,6 +13,8 @@ import { PRESETS, perPos, listEngines } from './engine.js';
 import { db, unpack } from './store.js';
 import { live, renderLive } from './live.js';
 
+// the game on screen goes ahead of everything queued before it, even another game you opened earlier
+let pri = 10; const front = () => ++pri;
 let G = null, ply = 0, vr = null, mode = 'review', rt = null, flip = false, board = null, hoverI = null;
 const badge = (c, big) => c && CL[c] ? '<span class="bg' + (big ? ' l' : '') + '" style="--c:' + CL[c].c + ';--t:' + CL[c].t + '" title="' + CL[c].n + '">' + CL[c].s + '</span>' : '';
 const sanTxt = m => esc(S.notation === 'figurine' ? figSan(m.san, m.color) : m.san);
@@ -46,7 +48,7 @@ export const review = {
     gr.addEventListener('click', e => { const i = graphIdx(e); if (i != null) go(i); });
     new ResizeObserver(() => { drawGraph(); drawClock(); }).observe($('#graphBox'));
     document.addEventListener('keydown', onKey);
-    live.init({ onPlay: playLine, onArrows: drawArrows });
+    live.init({ onPlay: playLine, onArrows: () => { drawArrows(); if (G) drawBar(); } });
     tab(S.tab);
     bus.on('analysis', ev => { if (ev.g && ev.g === G) { if (ev.state === 'done' || ev.state === 'error' || ev.state === 'stopped') renderAll(); else paint(); } });
     bus.on('settings', k => {
@@ -60,7 +62,7 @@ export const review = {
   async openRec(r, preset) {
     const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); g.depth = r.depth; g.engine = r.engine;
     load(g);
-    if (preset && !isDone(g)) analyzer.add(g, preset, 10);
+    if (preset && !isDone(g)) analyzer.add(g, preset, front());
     setS('lastId', r.id);
   },
   async openSample() {
@@ -68,7 +70,7 @@ export const review = {
     const g = parseGame(j.pgn); g.sample = true; g.an = unpack(j.an.map(a => a === null ? null : a), g.fens.length); g.depth = 'deep'; g.engine = j.engine;
     load(g);
   },
-  analyse(preset) { if (!G) return; if (isDone(G) || G.depth !== preset) { G.an = G.an.map(() => undefined); reviewGame(G); } G.err = ''; analyzer.add(G, preset, 10); renderAll(); },
+  analyse(preset) { if (!G) return; if (isDone(G) || G.depth !== preset) { G.an = G.an.map(() => undefined); reviewGame(G); if (mode === 'retry') { ply = rt ? rt.k + 1 : ply; mode = 'review'; rt = null; } } G.err = ''; analyzer.add(G, preset, front()); renderAll(); },
   render: () => renderAll(),
   goto(p) { go(p); tab('analysis'); },
   show() { drawGraph(); drawClock(); },
@@ -81,7 +83,7 @@ function applyLook() {
 function load(g) {
   live.update(null);
   reviewGame(g);
-  G = g; ply = 0; vr = null; mode = 'review'; rt = null;
+  G = g; ply = 0; vr = null; mode = 'review'; rt = null; barW = 0.5; barT = '';
   const mc = meColor(g.H.White, g.H.Black); setMe(mc);
   flip = mc === 'b'; board.flip(flip ? 'b' : 'w');
   board.setPos(g.fens[0], {});
@@ -126,7 +128,8 @@ function back() {
   go(ply - 1);
 }
 function onKey(e) {
-  if (!G || $('#vReview').hidden || e.target.closest('input,textarea,select,dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+  // (not while typing, in a dialog, or while the promotion picker waits for a choice)
+  if (!G || $('#vReview').hidden || (e.target.closest && e.target.closest('input,textarea,select,dialog[open],.sndpop')) || !board.pr.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
   if (k === 'ArrowLeft') back(); else if (k === 'ArrowRight') fwd();
   else if (k === 'Home') go(0); else if (k === 'End') go(G.moves.length);
@@ -257,12 +260,19 @@ function headClick(e) {
     download((name('w') + '-vs-' + name('b')).replace(/[^\w.-]+/g, '_') + '.pgn', annotatedPgn(G, best), 'application/x-chess-pgn');
   }
 }
+// The bar shows the stored analysis of the position, or else the live engine's score. While neither is
+// known yet (a move you just tried, or a game still being analysed) it keeps its last reading, so it
+// doesn't drop to an even 50/50 and jump back.
+let barW = 0.5, barT = '';
 function drawBar() {
-  const c = cur(), eb = $('#evb'); let w = null, t = '';
-  if (c.a !== undefined) { const ws = Wstm(c.a, c.fen); w = stm(c.fen) === 'w' ? ws : 1 - ws; t = evStr(c.a, c.fen).replace(/^[+−]/, ''); }
+  const c = cur(), eb = $('#evb'), side = stm(c.fen); let w = null, t = '';
+  if (c.a !== undefined) { const ws = Wstm(c.a, c.fen); w = side === 'w' ? ws : 1 - ws; t = evStr(c.a, c.fen); }
+  else { const s = live.score(c.fen); if (s !== undefined) { const ws = Wof(sc(s)); w = side === 'w' ? ws : 1 - ws; t = scoreStr(s, side); } }
+  if (w == null) { w = barW; t = barT; } else { barW = w; barT = t = t.replace(/^[+−]/, ''); }
   eb.classList.toggle('fl', flip);
-  eb.querySelector('i').style.height = (w == null ? 50 : w * 100) + '%';
-  const sp = eb.querySelector('span'), wl = w == null || w >= 0.5;
+  eb.classList.toggle('wait', c.a === undefined);
+  eb.querySelector('i').style.height = (w * 100) + '%';
+  const sp = eb.querySelector('span'), wl = w >= 0.5;
   sp.textContent = t; sp.className = wl ? 'onw' : 'onb'; sp.style.top = (wl === flip) ? '0' : 'auto'; sp.style.bottom = (wl === flip) ? 'auto' : '0';
 }
 function clockAt(col) {
@@ -349,7 +359,7 @@ function coachClick(e) {
   else if (a === 'cont') { const p = vr ? vr.base : rt ? rt.k + 1 : ply; vr = null; mode = 'review'; rt = null; ply = p; renderAll({}); }
   else if (a === 'undo') back();
   else if (a === 'stop') { analyzer.remove(G.id); renderAll(); }
-  else if (a === 'resume') { G.err = ''; analyzer.add(G, G.depth || S.preset, 10); renderAll(); }
+  else if (a === 'resume') { G.err = ''; analyzer.add(G, G.depth || S.preset, front()); renderAll(); }
 }
 
 /* ---------- move list ---------- */

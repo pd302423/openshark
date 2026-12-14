@@ -7,7 +7,7 @@ import { stats } from './stats.js';
 import { importer } from './import.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
-import { SOUNDSETS, KINDS, play, loadCustom, unlock } from './sound.js';
+import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
 import { GL } from './chessx.js';
 
@@ -32,7 +32,7 @@ async function open(o) {
 }
 
 /* ---------- settings ---------- */
-async function openSettings() {
+async function openSettings(at) {
   const d = $('#dSettings'), list = await listEngines(true), cores = navigator.hardwareConcurrency || 4;
   const sel = (id, opts, v) => '<select id="' + id + '">' + opts.map(([k, n]) => '<option value="' + esc(k) + '"' + (String(k) === String(v) ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
   const tog = (id, v, l) => '<label class="sw"><input type="checkbox" id="' + id + '"' + (v ? ' checked' : '') + '><span></span>' + l + '</label>';
@@ -50,19 +50,19 @@ async function openSettings() {
     '<div class="fr2"><label>Animation' + sel('setAnim', [['off', 'Off'], ['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']], S.anim) + '</label>' +
     '<label>Move notation' + sel('setNot', [['san', 'Letters (Nf3)'], ['figurine', 'Figurines (♞f3)']], S.notation) + '</label></div>' +
     '<div class="fr">' + tog('setCo', S.coords, 'Coordinates') + tog('setAr', S.arrows, 'Best-move arrows') + tog('setHl', S.hlLast, 'Highlight last move') + '</div></section>' +
-    '<section><h3>Sound</h3><div class="fr2"><label>Sounds' + sel('setSnd', Object.entries(SOUNDSETS), S.sound) + '</label><label>Volume<input type="range" id="setVol" min="0" max="1" step="0.05" value="' + S.volume + '"></label></div>' +
-    '<div class="fr">' + KINDS.map(k => '<button type="button" class="sm" data-test="' + k + '">' + k[0].toUpperCase() + k.slice(1) + '</button>').join('') + '</div>' +
+    '<section id="setSound"><h3>Sound</h3><div class="fr2"><label>Sounds' + sel('setSnd', Object.entries(SOUNDSETS), S.sound) + '</label><label>Volume<input type="range" id="setVol" min="0" max="1" step="0.05" value="' + S.volume + '"></label></div>' +
+    '<p class="mu sm">Listen:</p><div class="fr">' + KINDS.map(k => '<button type="button" class="sm" data-test="' + k + '">' + KIND_NAMES[k] + '</button>').join('') + '</div>' +
     '<div id="setCustom"' + (S.sound === 'custom' ? '' : ' hidden') + '><p class="mu sm">Choose a sound file for each event. They stay in this browser. You can also put files named move.mp3, capture.mp3, castle.mp3, check.mp3, promote.mp3, end.mp3 and illegal.mp3 in the app’s <code>sounds/custom</code> folder.</p><div class="cs">' +
     KINDS.map(k => '<label class="btn sm">' + k + '<input type="file" accept="audio/*" data-snd="' + k + '" hidden></label>').join('') + '<button type="button" class="sm" id="setSndClr">Forget my files</button></div></div></section>' +
     appSection() +
     '<section><h3>You</h3><label>Your usernames, separated by commas. Your side goes at the bottom of the board and stats count these games.<input type="text" id="setMe" value="' + esc(S.me.join(', ')) + '" autocomplete="off" spellcheck="false"></label></section>';
   const B = $('#setBody');
   if ($('#setInstall')) $('#setInstall').onclick = () => { $('#dSettings').close(); install(); };
-  for (const r of $$('input[name=eng]', B)) r.onchange = () => { setS('engine', r.value); resetEngines(); };
+  for (const r of $$('input[name=eng]', B)) r.onchange = () => { resetEngines(); setS('engine', r.value); };
   $('#setPreset').onchange = e => setS('preset', e.target.value);
   $('#setLines').onchange = e => setS('lines', +e.target.value);
-  $('#setThreads').onchange = e => { setS('threads', +e.target.value); resetEngines(); };
-  $('#setHash').onchange = e => { setS('hash', +e.target.value); resetEngines(); };
+  $('#setThreads').onchange = e => { resetEngines(); setS('threads', +e.target.value); };
+  $('#setHash').onchange = e => { resetEngines(); setS('hash', +e.target.value); };
   for (const b of $$('[data-theme]', B)) b.onclick = () => { setS('theme', b.dataset.theme); for (const x of $$('[data-theme]', B)) x.setAttribute('aria-checked', x === b); };
   for (const b of $$('[data-pieces]', B)) b.onclick = () => { setS('pieces', b.dataset.pieces); for (const x of $$('[data-pieces]', B)) x.setAttribute('aria-checked', x === b); };
   $('#setAnim').onchange = e => setS('anim', e.target.value);
@@ -70,7 +70,7 @@ async function openSettings() {
   $('#setCo').onchange = e => setS('coords', e.target.checked);
   $('#setAr').onchange = e => setS('arrows', e.target.checked);
   $('#setHl').onchange = e => setS('hlLast', e.target.checked);
-  $('#setSnd').onchange = async e => { setS('sound', e.target.value); $('#setCustom').hidden = e.target.value !== 'custom'; if (e.target.value === 'custom') { const n = await loadCustom(); toast(n ? plural(n, 'custom sound') + ' ready' : 'No custom sounds found yet; the Wood set plays until you add some.'); } };
+  $('#setSnd').onchange = e => chooseSound(e.target.value);
   $('#setVol').oninput = e => { setS('volume', +e.target.value); };
   $('#setVol').onchange = () => play('move');
   for (const b of $$('[data-test]', B)) b.onclick = () => { unlock(); play(b.dataset.test); };
@@ -78,6 +78,40 @@ async function openSettings() {
   $('#setSndClr').onclick = async () => { for (const k of KINDS) await db.delBlob('sound:' + k); await loadCustom(); toast('Custom sound files removed'); };
   $('#setMe').onchange = e => setS('me', e.target.value.split(',').map(s => s.trim()).filter(Boolean));
   d.showModal();
+  if (at === 'sound') $('#setSound').scrollIntoView({ block: 'start' });
+}
+
+/* ---------- sounds ---------- */
+async function chooseSound(v) {
+  unlock(); setS('sound', v);
+  if ($('#setCustom')) $('#setCustom').hidden = v !== 'custom';
+  if (v === 'custom') { const n = await loadCustom(); toast(n ? plural(n, 'custom sound') + ' ready' : 'No sound files added yet, so the wooden board plays. Add files in Settings → Sound.', 5000); }
+  if (v !== 'off') play('move');
+}
+const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/>';
+function sndIcon() {
+  const b = $('#nSnd'), off = S.sound === 'off' || !(S.volume > 0);
+  b.innerHTML = SPK + (off ? '<path class="w" d="M16 9.5l5 5M21 9.5l-5 5"/>' : '<path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>') + '</svg>';
+  b.title = 'Sounds: ' + SOUNDSETS[S.sound] + (off && S.sound !== 'off' ? ' (volume 0)' : '');
+}
+function soundMenu() {
+  const b = $('#nSnd'), pop = $('#sndPop');
+  const draw = () => {
+    pop.innerHTML = '<h4>Board sounds</h4><div class="sl" role="radiogroup" aria-label="Sound set">' + Object.entries(SOUNDSETS).map(([k, n]) => '<button type="button" role="radio" aria-checked="' + (k === S.sound) + '" data-s="' + k + '"><i></i>' + esc(n) + '</button>').join('') + '</div>' +
+      '<label>Volume<input type="range" id="spVol" min="0" max="1" step="0.05" value="' + S.volume + '"></label>' +
+      '<div class="bt"><button type="button" class="lnk sm" id="spMore">More sound settings</button><button type="button" class="sm" id="spX">Done</button></div>';
+    for (const x of pop.querySelectorAll('[data-s]')) x.onclick = async () => { await chooseSound(x.dataset.s); draw(); pop.querySelector('[aria-checked=true]').focus(); };
+    $('#spVol').oninput = e => setS('volume', +e.target.value);
+    $('#spVol').onchange = () => play('move');
+    $('#spMore').onclick = () => { close(); openSettings('sound'); };
+    $('#spX').onclick = close;
+  };
+  const close = () => { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); };
+  b.onclick = () => { if (!pop.hidden) { close(); return; } draw(); pop.hidden = false; b.setAttribute('aria-expanded', 'true'); pop.querySelector('[aria-checked=true]').focus(); };
+  document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !b.contains(e.target)) close(); });
+  pop.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); b.focus(); } });
+  bus.on('settings', k => { if (k === 'sound' || k === 'volume') sndIcon(); });
+  sndIcon();
 }
 
 /* ---------- install as an app ---------- */
@@ -111,7 +145,8 @@ async function boot() {
   if (typeof Chess === 'undefined') { $('#bootErr').hidden = false; return; }
   review.init(); library.init(open); stats.init({ games: () => library.games, open }); importer.init(open);
   $('#bImport').onclick = () => importer.open();
-  $('#bSettings').onclick = openSettings;
+  $('#bSettings').onclick = () => openSettings();
+  soundMenu();
   initInstall();
   $('#setX').onclick = () => $('#dSettings').close();
   for (const dlg of $$('dialog')) dlg.addEventListener('click', e => { if (e.target === dlg && !(dlg.id === 'dImport' && $('#impGo').disabled)) dlg.close(); });

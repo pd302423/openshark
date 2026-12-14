@@ -38,10 +38,15 @@ function after(j, i) {
   const g = j.g;
   if (g.cls) { if (i > 0 && g.an[i - 1] !== undefined) rateK(g, i - 1); if (i + 1 < g.an.length && g.an[i + 1] !== undefined) rateK(g, i); }
   bus.emit('analysis', { g, state: 'progress', i, n: g.an.length });
-  if (++j.n % 8 === 0 && g.rec) { g.rec.an = pack(g.an); g.rec.depth = j.preset; db.put(g.rec, true); }
+  if (++j.n % 8 === 0 && g.rec) { g.rec.an = pack(g.an); g.rec.depth = j.preset; db.put(g.rec, true).catch(() => {}); }
 }
 async function loop() {
   running = true;
+  try { await work(); }
+  catch (e) { console.error(e); for (const j of jobs.splice(0)) { j.g.err = 'Analysis stopped: ' + (e.message || e); bus.emit('analysis', { g: j.g, state: 'error', err: j.g.err }); } }
+  finally { cur = null; running = false; bus.emit('analysis', { state: 'idle' }); }
+}
+async function work() {
   const flight = new Map();
   let lastDone = 0;
   while (jobs.length) {
@@ -71,15 +76,14 @@ async function loop() {
     if (flight.size) await Promise.race(flight.values());
     else if (jobs.length && !nextPos(flight)) break;
   }
-  cur = null; running = false;
-  bus.emit('analysis', { state: 'idle' });
 }
 async function finish(j) {
   const g = j.g;
   reviewGame(g);
   if (g.rec) {
     Object.assign(g.rec, { an: pack(g.an), depth: j.preset, engine: g.engine || '', analysedAt: Date.now(), sum: summary(g) });
-    await db.put(g.rec);
+    // the review is done either way; only keeping it can fail (storage full or blocked)
+    try { await db.put(g.rec); } catch (e) { bus.emit('engine-error', { msg: 'The analysis could not be saved: ' + (e.message || e) + '. Free some space or export your library.' }); }
   }
   bus.emit('analysis', { g, state: 'done' });
 }

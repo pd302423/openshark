@@ -2,8 +2,9 @@
 import { $, $$, esc, bus, toast, plural, niceDate, download, throttle, fmtDur } from './util.js';
 import { S, setS, meColor } from './settings.js';
 import { db, unpack } from './store.js';
-import { parseGame, tcLabel } from './pgn.js';
+import { parseGame, meta, tcLabel } from './pgn.js';
 import { analyzer, isDone } from './analyzer.js';
+import { reviewGame, summary } from './classify.js';
 import { PRESETS, perPos } from './engine.js';
 
 let all = [], shown = 200, onOpen = null;
@@ -107,17 +108,37 @@ async function exportJson() {
 }
 async function importJson(f) {
   try {
-    const j = JSON.parse(await f.text());
+    if (f.size > 200e6) throw new Error('That file is too large to be a library backup.');
+    let j; try { j = JSON.parse(await f.text()); } catch (e) { throw new Error('That file is not a library backup from this app.'); }
     if (!j || j.app !== 'chess-game-review' || !Array.isArray(j.games)) throw new Error('This is not a library file from this app.');
     const have = new Map((await db.all()).map(r => [r.id, r])), out = [];
+    let bad = 0, i = 0;
     for (const r of j.games) {
-      if (!r || typeof r.id !== 'string' || typeof r.pgn !== 'string') continue;
-      const old = have.get(r.id);
-      if (!old || (!old.sum && r.sum)) out.push(r);
+      if (++i % 25 === 0) { toast('Reading the backup: ' + i + ' of ' + j.games.length + ' games…', 60000); await new Promise(res => setTimeout(res)); }
+      let c; try { c = cleanRec(r); } catch (e) { bad++; continue; }
+      const old = have.get(c.id);
+      if (!old || (!old.sum && c.sum)) { out.push(c); have.set(c.id, c); }
     }
     if (out.length) await db.putMany(out);
-    for (const u of j.me || []) if (typeof u === 'string' && !S.me.includes(u)) S.me.push(u);
+    for (const u of Array.isArray(j.me) ? j.me : []) if (typeof u === 'string' && /^[\w-]{1,40}$/.test(u.trim()) && !S.me.includes(u.trim())) S.me.push(u.trim());
     setS('me', S.me);
-    toast('Added ' + plural(out.length, 'game') + ' from the backup');
+    toast('Added ' + plural(out.length, 'game') + ' from the backup' + (bad ? ' · ' + plural(bad, 'game') + ' could not be read' : ''));
   } catch (e) { toast(e.message || 'That file could not be read.'); }
+}
+// One game from a backup, rebuilt from its PGN. Engine results are kept only if every entry is a real
+// score and line, and the review numbers are worked out again here.
+const okScore = v => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e5) || (typeof v === 'string' && /^#-?\d{1,3}$/.test(v));
+const okPv = v => typeof v === 'string' && /^(?:[a-h][1-8][a-h][1-8][qrbn]?(?: |$)){0,12}$/.test(v);
+const okAn = a => a === null || a === 0 || (Array.isArray(a) && a.length <= 4 && a.length % 2 === 0 && a.every((v, k) => k % 2 ? okPv(v) : okScore(v)));
+function cleanRec(r) {
+  if (!r || typeof r.pgn !== 'string' || r.pgn.length > 200000) throw new Error('not a game');
+  const g = parseGame(r.pgn), out = meta(g, ['chess.com', 'lichess', 'pgn'].includes(r.src) ? r.src : 'pgn');
+  if (typeof r.url === 'string' && /^https:\/\/(www\.)?(chess\.com|lichess\.org)\/[\w\/-]+$/.test(r.url)) out.url = r.url;
+  if (Number.isFinite(r.added)) out.added = r.added;
+  if (Array.isArray(r.an) && r.an.length === g.fens.length && r.an.every(okAn)) {
+    g.an = unpack(r.an, g.fens.length);
+    Object.assign(out, { an: r.an, depth: PRESETS[r.depth] ? r.depth : 'standard', engine: String(r.engine || '').slice(0, 60) });
+    if (isDone(g)) { reviewGame(g); out.sum = summary(g); out.analysedAt = Number.isFinite(r.analysedAt) ? r.analysedAt : Date.now(); }
+  }
+  return out;
 }

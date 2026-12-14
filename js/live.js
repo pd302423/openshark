@@ -14,6 +14,8 @@ export const live = {
   async set(v) { setS('live', v); if (v) start(); else { stop(); lines = []; } render(); cb.onArrows && cb.onArrows(); },
   update(f) { if (f === fen) return; fen = f; lines = []; st = {}; if (S.live) start(); render(); },
   restart() { if (S.live) { stop(); start(); } },
+  // the deepest score for the position on the board, from the side to move: a raw engine score (cp or '#n')
+  score(f) { return S.live && lineFen === f && fen === f && lines[0] ? lines[0].s : undefined; },
   arrows() {
     if (!S.live || lineFen !== fen) return [];
     return lines.slice(0, 3).map((l, i) => l.pv[0] && { u: l.pv[0], c: COL[i], o: OP[i], w: W[i] }).filter(Boolean);

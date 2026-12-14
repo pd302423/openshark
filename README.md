@@ -99,7 +99,7 @@ Every chart has a table view. You can filter by account, time control and period
 ### Board, sound and style
 
 - Moves, captures and castling are animated. The animation speed is a setting, and animation turns off if your system asks for reduced motion.
-- Sounds play for moves, captures, castling, checks, promotions, game end and illegal moves. They are generated in the browser and feel like the usual chess-site clicks. Choose Wood (the default), Soft, Off, or your own files (see [Custom sounds](#custom-sounds)).
+- Sounds play for moves, captures, castling, checks, promotions, game end and illegal moves. They are generated in the browser, so no recordings are shipped. Choose a set with the speaker button under the board: Wooden board (the default), Tournament set (deeper), Marble, Club set (plastic), Soft, Electronic beeps, Off, or your own sound files (see [Custom sounds](#custom-sounds)). Settings → Sound lets you hear each sound before you choose.
 - There are six board themes (Green, Brown, Blue, Grey, Purple, Ice) and five piece sets (cburnett, Merida, Chessnut, Fantasy and Symbols).
 - Coordinates, best-move arrows and last-move highlights can each be switched on or off.
 
@@ -184,10 +184,12 @@ Each move's accuracy comes from the drop in winning chance. A game's accuracy co
 
 ## Custom sounds
 
-There are two ways to use your own sounds. First choose **Settings → Sound → My own files**. Then either:
+There are two ways to use your own sounds. First choose **My own sound files**, either from the speaker button under the board or in **Settings → Sound**. Then either:
 
-- pick the files in the same panel (they are kept in your browser), or
-- put files in [`sounds/custom/`](sounds/custom/README.txt) named `move`, `capture`, `castle`, `check`, `promote`, `end` and `illegal`, each with the extension `.mp3`, `.ogg` or `.wav`.
+- pick a file for each event in **Settings → Sound** (they are kept in your browser; this works on the website too), or
+- when you run it on your computer, put files in [`sounds/custom/`](sounds/custom/README.txt) named `move`, `capture`, `castle`, `check`, `promote`, `end` and `illegal`, each with the extension `.mp3`, `.ogg` or `.wav`.
+
+Any event without a file of its own plays the wooden board sound.
 
 ## Your data and safety
 
