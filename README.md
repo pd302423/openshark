@@ -247,13 +247,15 @@ Sign in with Google, or with an email and password, on your computer and your ph
 
 ### Setting up sync for your own copy
 
-Accounts are switched off until `js/firebase-config.js` has a Firebase project's config. To use your own project, on the free Spark plan:
+A copy of this repository has no accounts: `js/firebase-config.js` is `null`, so it runs fully offline, with your games kept only in your browser, and it never signs in to the project behind the published site. The published site gets its config when it is published: [`.github/workflows/pages.yml`](.github/workflows/pages.yml) writes it from the repository variable `FIREBASE_CONFIG` (the `firebaseConfig` object as JSON), and the site is published from GitHub Actions (**Settings → Pages → Source: GitHub Actions**).
+
+To give your own copy accounts, use your own Firebase project, on the free Spark plan:
 
 1. In the [Firebase console](https://console.firebase.google.com/), create a project.
-2. Go to **Authentication → Sign-in method** and enable **Google** and **Email/Password**. Leave **Phone** off: text messages cost money and are a target for abuse. Under **Authentication → Settings → Authorized domains**, add the domain you serve OpenShark from, and `127.0.0.1` for `npm start`.
+2. Go to **Authentication → Sign-in method** and enable **Google** and **Email/Password**. Leave **Phone** off: text messages cost money and are a target for abuse. Under **Authentication → Settings → Authorized domains**, add the domain you serve OpenShark from (and `127.0.0.1` only if you sign in from `npm start`). Remove `localhost`, which is there by default, so copies run on other people's computers can't sign in to your project. Turning on **App Check** (reCAPTCHA) for Firestore also keeps out requests that don't come from your site.
 3. Go to **Firestore Database**, create a database in production mode, and publish the rules in [`firebase/firestore.rules`](firebase/firestore.rules). With the Firebase CLI: `cd firebase && firebase deploy --only firestore:rules --project <your-project-id>`.
 
-4. Under **Project settings → Your apps**, add a web app. Copy its `firebaseConfig` object into `js/firebase-config.js` as `export const FIREBASE = { ... };`. These values only identify the project; they are not secrets.
+4. Under **Project settings → Your apps**, add a web app. Either copy its `firebaseConfig` object into `js/firebase-config.js` as `export const FIREBASE = { ... };` (on your own computer), or, to publish with GitHub Pages, save it as JSON in a repository variable named `FIREBASE_CONFIG` and let the workflow add it. These values only identify the project; they are not secrets.
 
 ## Your data and safety
 

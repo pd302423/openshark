@@ -1,0 +1,48 @@
+# Publishes the site to GitHub Pages on every push to main.
+# The repository holds no Firebase config (js/firebase-config.js is null), so copies of it run offline-only.
+# This step writes the published site's config from the repository variable FIREBASE_CONFIG (the web app's
+# firebaseConfig object as JSON). Without it the publish stops, so the live site never loses accounts by accident.
+name: Publish site
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the Firebase config
+        env:
+          CFG: ${{ vars.FIREBASE_CONFIG }}
+        run: |
+          node -e '
+            const c = JSON.parse(process.env.CFG || "null");
+            if (!c || !c.apiKey || !c.projectId || !c.authDomain || !c.appId) { console.error("FIREBASE_CONFIG is missing or incomplete"); process.exit(1); }
+            const keep = ["apiKey", "authDomain", "projectId", "appId", "messagingSenderId"];
+            const out = Object.fromEntries(keep.filter(k => c[k]).map(k => [k, String(c[k])]));
+            require("fs").writeFileSync("js/firebase-config.js", "// Written when the site was published (.github/workflows/pages.yml).\nexport const FIREBASE = " + JSON.stringify(out, null, 2) + ";\n");
+            console.log("Firebase project:", out.projectId);
+          '
+      - name: Gather the site's files
+        run: |
+          mkdir _site
+          cp -r index.html signin.html favicon.svg manifest.webmanifest sw.js css js engine icons pieces sample sounds _site/
+          for f in vendor 404.html NOTICE.md LICENSE; do [ -e "$f" ] && cp -r "$f" _site/; done; true
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
