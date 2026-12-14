@@ -74,6 +74,15 @@ export const review = {
     if (preset && !isDone(g)) analyzer.add(g, preset, front());
     setS('lastId', r.id);
   },
+  // A practice game from the Coach: shown and analysed like any game, but not saved to the library, so it never mixes
+  // into your stats. an: the engine's results the Coach already has for each position; the rest are worked out here.
+  openPractice(pgn, an = []) {
+    pq = null;
+    const g = parseGame(pgn); g.sample = true; g.practice = true;
+    g.an = g.fens.map((_, i) => an[i] === undefined ? undefined : an[i]); g.depth = 'standard'; g.engine = S.engine;
+    load(g);
+    if (!isDone(g)) analyzer.add(g, 'quick', front());
+  },
   async openSample() {
     const j = await (await fetch('sample/opera-game.json')).json();
     const g = parseGame(j.pgn); g.sample = true; g.an = unpack(j.an.map(a => a === null ? null : a), g.fens.length); g.depth = 'deep'; g.engine = j.engine;

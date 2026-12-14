@@ -595,3 +595,79 @@ kbd{display:inline-block;min-width:26px;padding:3px 7px;border-radius:6px;backgr
 @media(max-width:560px){.co-b{grid-template-columns:36px 1fr}.co-b>button{grid-column:1/-1}.co-av{width:36px;height:36px;font-size:17px}}
 /* on phones the puzzle itself comes first, right under the board; the rating and filter follow */
 @media(max-width:999px){.tx .tx-p,#coPlay .tx-p{display:flex;flex-direction:column}.tx .tx-b,#coBody{order:-1}.tx .tx-h,#coHead{border-bottom:0;border-top:1px solid var(--line)}}
+/* Coach game: a move shown on the board, the game so far, and the report at the end */
+#coPlay .panel{overflow-y:auto}
+.co-card{background:var(--p2);border-radius:var(--r);padding:12px 14px 14px;margin:12px 0 0}
+.co-card h3{margin:0 0 8px;font-size:16px}
+.co-card h4{margin:16px 0 6px;font-size:12px;color:var(--mu);font-weight:800;text-transform:uppercase;letter-spacing:.05em}
+.co-row{display:grid;grid-template-columns:10px 118px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:7px 0}
+.co-row+.co-row{border-top:1px solid var(--line)}
+.co-row .k{color:var(--mu);font-size:13px}
+.co-row b{font-size:15px;display:inline-flex;align-items:center;gap:6px;min-width:0}
+.co-row .ev{font-variant-numeric:tabular-nums;font-weight:800;font-size:14px}
+.co-row .id{grid-column:3/-1;font-size:13px;color:var(--mu);line-height:1.35}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}.dot.g{background:#5dbb46}.dot.r{background:#e0493f}.dot.o{background:#f0a03a}
+.co-cost{margin:8px 0 0;font-size:13px;color:var(--mu);line-height:1.5}.co-cost b{color:var(--ink);font-variant-numeric:tabular-nums}
+.co-seg{display:flex;gap:2px;background:var(--p3);border-radius:10px;padding:3px;margin-top:12px}
+.co-seg button{flex:1;min-height:36px;padding:0 8px;font-size:13.5px;background:none;border-radius:8px;color:var(--mu)}
+.co-seg button[aria-pressed=true]{background:var(--p1);color:var(--ink);box-shadow:inset 0 -2px 0 var(--acc)}
+.co-leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 2px 0;font-size:12.5px;color:var(--mu)}.co-leg span{display:inline-flex;align-items:center;gap:6px}
+.co-lines{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.co-lines button{width:100%;display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;justify-content:start;text-align:left;min-height:38px;padding:6px 10px;background:var(--p3);font-weight:500;font-size:13.5px;white-space:normal}
+.co-lines button[aria-pressed=true]{box-shadow:inset 3px 0 0 var(--acc)}
+.co-lines .ev{font-variant-numeric:tabular-nums}
+.co-step{display:grid;grid-template-columns:38px minmax(0,1fr) 38px;gap:6px;align-items:start;margin-top:8px}
+.co-step>button{min-height:34px;padding:0;background:var(--p3)}
+.co-sm{display:flex;flex-wrap:wrap;gap:4px}
+.co-sm button{min-height:34px;padding:0 9px;font-size:13px;background:var(--p3)}
+.co-sm button.on{background:var(--acc);color:#14230b}
+.co-ev{display:grid;gap:6px;margin-bottom:10px}.co-ev b{font-size:18px;font-variant-numeric:tabular-nums}
+.co-evb{height:10px;border-radius:6px;background:#47423d;overflow:hidden}
+.co-evb i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.co-evb i.mv{animation:evGrow .6s cubic-bezier(.2,.8,.2,1)}
+@keyframes evGrow{from{width:var(--a)}}
+.co-kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;margin:0;align-items:baseline}
+.co-kv dt{color:var(--mu);font-size:13px}.co-kv dd{margin:0;font-size:14px}
+.co-cnts{display:flex;flex-wrap:wrap;gap:4px 12px}.co-cnts>span{display:inline-flex;align-items:center;gap:5px}.co-cnts .bg{width:16px;height:16px;font-size:9px}
+.co-mh{margin:14px 0 6px;font-size:14px}
+.co-ml button.co-m{min-height:28px;padding:0 6px;background:none;border-radius:6px;font-weight:700;font-size:14px;gap:4px}
+.co-ml button.co-m:hover{background:var(--p2)}
+.co-ml .co-m.on{background:var(--p3);box-shadow:inset 0 -2px 0 var(--acc)}
+.co-ml .co-m:not(.me){font-weight:500}
+.co-like{margin:-4px 0 12px;max-width:72ch}
+.co-prog{height:8px;border-radius:5px;background:var(--p3);overflow:hidden}.co-prog i{display:block;height:100%;background:var(--acc);transition:width .4s}
+.co-acc{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.co-acc>div{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:4px 8px}.co-acc span{color:var(--mu);font-size:13px}
+.co-acc b{font-size:26px;font-variant-numeric:tabular-nums;justify-self:end}.co-acc .co-bar2{grid-column:1/-1}
+.co-bar2{height:8px;border-radius:5px;background:var(--p3);overflow:hidden}.co-bar2 i{display:block;height:100%;background:var(--acc);border-radius:5px}.co-bar2.th i{background:#9c958c}
+.co-card .co-ph{grid-template-columns:96px 1fr 30px;margin:5px 0}
+.co-rt{width:100%;border-collapse:collapse;font-size:14px;margin-top:14px}
+.co-rt th{font-size:12px;color:var(--mu);font-weight:700;text-align:left;padding:4px 6px}.co-rt th.num,.co-rt td.num{text-align:right;font-variant-numeric:tabular-nums}
+.co-rt td{padding:5px 6px;border-top:1px solid var(--line)}.co-rt .bg{width:18px;height:18px;font-size:10px;vertical-align:-4px}
+.co-kml{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.co-km{width:100%;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;text-align:left;white-space:normal;min-height:42px;padding:6px 10px;background:var(--p3);font-weight:500;font-size:13.5px}
+.co-km:hover{box-shadow:inset 3px 0 0 var(--acc)}
+.co-km .bg{width:16px;height:16px;font-size:9px;vertical-align:-3px}
+.co-bt{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.co-work{margin:14px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.co-full{align-items:center}
+/* motion: new parts of the panel slide in once, the crab's words fade in when they change, the newest move pops into the list */
+.co-card.in{animation:cardIn .38s cubic-bezier(.2,.8,.2,1) both}
+@keyframes cardIn{from{opacity:0;transform:translateY(10px)}}
+.co-card.in .co-bar2 i{animation:barGrow .9s cubic-bezier(.2,.8,.2,1)}
+@keyframes barGrow{from{width:0}}
+.ch-tx.in{animation:txIn .3s ease-out}
+@keyframes txIn{from{opacity:0;transform:translateY(4px)}}
+.co-m.new{animation:mvIn .35s cubic-bezier(.34,1.56,.64,1)}
+@keyframes mvIn{from{opacity:0;transform:scale(.6)}}
+/* board: right-click squares and premove squares in red; arrows grow out of their start square; the rating badge pops in */
+.cb-hl .mk{background:rgba(235,97,80,.8)}
+.cb-hl .pm{background:rgba(214,45,38,.62);animation:pmIn .18s ease-out}
+@keyframes pmIn{from{opacity:0}}
+.cb-ov .ar{transform-box:view-box;animation:arGrow .4s cubic-bezier(.2,.85,.25,1)}
+@keyframes arGrow{from{transform:scale(.08);opacity:0}}
+.cb-ov .bdg.pop{transform-box:view-box;animation:bdgPop .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bdgPop{from{transform:scale(0)}}
+@media (prefers-reduced-motion:reduce){.co-card.in,.co-card.in .co-bar2 i,.ch-tx.in,.co-m.new,.cb-hl .pm,.cb-ov .ar,.cb-ov .bdg.pop,.co-evb i.mv{animation:none}}
+.co-row .ev:empty{display:none}
+.co-work button,.co-lines button,.co-km,.co-step>button,.co-sm button{background:var(--p3)}.co-work button:hover,.co-lines button:hover,.co-km:hover,.co-step>button:hover,.co-sm button:not(.on):hover{background:#524d47}

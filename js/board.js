@@ -29,7 +29,7 @@ export class Board {
   constructor(el, o = {}) {
     this.el = el; this.o = o; this.orient = 'w'; this.set = 'cburnett'; this.speed = 'normal'; this.coords = true; this.hlLast = true;
     this.pcs = new Map(); this.sel = null; this.dests = new Map(); this.movable = null;
-    this.marks = { arrows: [], circles: [] }; this.auto = []; this.badge = null; this.last = null; this.check = null; this.fen = null; this.hover = null;
+    this.marks = { arrows: [], circles: [] }; this.auto = []; this.badge = null; this.pm = false; this.pre = null; this.last = null; this.check = null; this.fen = null; this.hover = null;
     el.classList.add('cb');
     el.innerHTML = '<div class="cb-hl"></div><div class="cb-co" aria-hidden="true"></div><div class="cb-pc"></div><svg class="cb-ov" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="cb-pr" hidden></div>';
     [this.hl, this.co, this.pc, this.ov, this.pr] = el.children;
@@ -122,10 +122,12 @@ export class Board {
   pop(el, code, to, dur) { this.skin(el, code); if (dur) el.animate([{ transform: to + ' scale(.55)' }, { transform: to + ' scale(1.12)' }, { transform: to + ' scale(1)' }], { duration: Math.max(160, dur), easing: 'ease-out' }); }
 
   // Which side may move and where: dests = Map(from -> [to, ...])
-  setMovable(color, dests) { this.movable = color; this.dests = dests || new Map(); if (this.sel && !this.dests.has(this.sel)) this.sel = null; this.drawHl(); }
-  setAuto(a) { this.auto = a || []; this.drawOv(); }
-  setBadge(b) { this.badge = b; this.drawOv(); }
-  clearMarks() { if (this.marks.arrows.length || this.marks.circles.length) { this.marks = { arrows: [], circles: [] }; this.drawOv(); } }
+  // pre: the moves are premoves, made while the other side is to move; they go to onPremove and show as red squares
+  setMovable(color, dests, pre = false) { this.movable = color; this.dests = dests || new Map(); this.pm = pre; if (this.sel && !this.dests.has(this.sel)) this.sel = null; this.drawHl(); }
+  setPre(p) { this.pre = p || null; this.drawHl(); }
+  setAuto(a) { a = a || []; if (JSON.stringify(a) !== JSON.stringify(this.auto)) this.fresh = true; this.auto = a; this.drawOv(); }
+  setBadge(b) { if (JSON.stringify(b || null) !== JSON.stringify(this.badge || null)) this.bFresh = true; this.badge = b; this.drawOv(); this.bFresh = false; }
+  clearMarks() { if (this.marks.arrows.length || this.marks.circles.length) { this.marks = { arrows: [], circles: [] }; this.drawOv(); this.drawHl(); } }
 
   drawCo() {
     if (!this.coords) { this.co.innerHTML = ''; return; }
@@ -141,6 +143,8 @@ export class Board {
     const q = (sq, c) => '<i class="' + c + '" style="transform:' + this.tr(sq) + '"></i>';
     let h = '';
     if (this.last && this.hlLast) h += q(this.last.from, 'lm') + q(this.last.to, 'lm');
+    for (const c of this.marks.circles) h += q(c, 'mk');
+    if (this.pre) h += q(this.pre.from, 'pm') + q(this.pre.to, 'pm');
     if (this.check) h += q(this.check, 'ck');
     if (this.sel) { h += q(this.sel, 'sl'); for (const d of this.dests.get(this.sel) || []) h += q(d, this.pcs.has(d) ? 'dt cap' : 'dt'); }
     if (this.hover && this.drag && this.drag.on) h += q(this.hover, 'hv');
@@ -149,12 +153,12 @@ export class Board {
   drawOv() {
     const ctr = sq => { const [x, y] = this.xy(sq); return [x * 100 + 50, y * 100 + 50]; };
     let s = '';
-    for (const a of this.auto) s += arrow(ctr(a.u.slice(0, 2)), ctr(a.u.slice(2, 4)), a.c, a.w || 15, a.o ?? 0.8);
+    for (const a of this.auto) s += arrow(ctr(a.u.slice(0, 2)), ctr(a.u.slice(2, 4)), a.c, a.w || 15, a.o ?? 0.8, this.fresh);
+    this.fresh = false;
     for (const k of this.marks.arrows) s += arrow(ctr(k.slice(0, 2)), ctr(k.slice(2, 4)), '#f2a33a', 15, 0.85);
-    for (const c of this.marks.circles) { const [x, y] = ctr(c); s += '<circle cx="' + x + '" cy="' + y + '" r="45" fill="none" stroke="#f2a33a" stroke-width="7" opacity=".85"/>'; }
     if (this.badge && this.badge.sq) {
       const b = this.badge, [x, y] = this.xy(b.sq), bx = Math.min(x * 100 + 86, 778), by = Math.max(y * 100 + 14, 22);
-      s += '<g class="bdg"><circle cx="' + bx + '" cy="' + by + '" r="21" fill="' + b.c + '" stroke="#fff" stroke-width="3"/><text x="' + bx + '" y="' + (by + 1) + '" fill="' + b.t + '" font-size="' + (b.s.length > 1 ? 17 : 23) + '" font-weight="800" text-anchor="middle" dominant-baseline="central">' + b.s + '</text></g>';
+      s += '<g class="bdg' + (this.bFresh ? ' pop' : '') + '" style="transform-origin:' + bx + 'px ' + by + 'px"><circle cx="' + bx + '" cy="' + by + '" r="21" fill="' + b.c + '" stroke="#fff" stroke-width="3"/><text x="' + bx + '" y="' + (by + 1) + '" fill="' + b.t + '" font-size="' + (b.s.length > 1 ? 17 : 23) + '" font-weight="800" text-anchor="middle" dominant-baseline="central">' + b.s + '</text></g>';
     }
     this.ov.innerHTML = s;
   }
@@ -169,7 +173,7 @@ export class Board {
   }
   down(e) {
     const sq = this.sqAt(e.clientX, e.clientY); if (!sq || !this.pr.hidden) return;
-    if (e.button === 2) { this.rs = sq; return; }
+    if (e.button === 2) { if (this.pre) { this.pre = null; this.drawHl(); this.o.onPremove && this.o.onPremove(null); return; } this.rs = sq; return; }
     if (e.button !== 0) return;
     this.clearMarks();
     const p = this.pcs.get(sq);
@@ -178,6 +182,7 @@ export class Board {
       const was = this.sel === sq; this.sel = sq; this.drawHl();
       if (this.dests.has(sq)) { this.drag = { sq, el: p.el, x: e.clientX, y: e.clientY, on: false, was }; e.preventDefault(); }
     } else if (this.sel) { this.sel = null; this.drawHl(); }
+    else if (this.pre && this.pm) { this.pre = null; this.drawHl(); this.o.onPremove && this.o.onPremove(null); }
   }
   moveP(e) {
     const d = this.drag; if (!d) return;
@@ -205,10 +210,16 @@ export class Board {
     const M = this.marks;
     if (a === b) { const i = M.circles.indexOf(a); i >= 0 ? M.circles.splice(i, 1) : M.circles.push(a); }
     else { const k = a + b, i = M.arrows.indexOf(k); i >= 0 ? M.arrows.splice(i, 1) : M.arrows.push(k); }
-    this.drawOv();
+    this.drawOv(); this.drawHl();
   }
   async tryMove(from, to, dropped) {
     const p = this.pcs.get(from); let promo;
+    if (this.pm) {   // a premove: the piece stays put, the two squares turn red; a pawn premoved to the last rank becomes a queen
+      if (p) p.el.style.transform = this.tr(from);
+      this.sel = null; this.pre = { from, to, promo: p && p.code[1] === 'p' && (to[1] === '8' || to[1] === '1') ? 'q' : undefined }; this.drawHl();
+      if (this.o.onPremove) this.o.onPremove(this.pre);
+      return;
+    }
     if (p && p.code[1] === 'p' && (to[1] === '8' || to[1] === '1')) {
       if (dropped) p.el.style.transform = this.tr(to);
       promo = await this.pick(to, p.code[0]);
@@ -236,7 +247,7 @@ export class Board {
 }
 
 // arrow from a to b (centres in the 800-unit board); knight moves bend like an L
-function arrow(a, b, col, w, op) {
+function arrow(a, b, col, w, op, grow) {
   const dx = (b[0] - a[0]) / 100, dy = (b[1] - a[1]) / 100;
   const pts = [a];
   if ((Math.abs(dx) === 1 && Math.abs(dy) === 2) || (Math.abs(dx) === 2 && Math.abs(dy) === 1)) pts.push(Math.abs(dy) > Math.abs(dx) ? [a[0], b[1]] : [b[0], a[1]]);
@@ -246,5 +257,5 @@ function arrow(a, b, col, w, op) {
   const f = q => q[0].toFixed(1) + ',' + q[1].toFixed(1);
   const d = 'M' + [st, ...pts.slice(1), base].map(f).join('L');
   const px = -uy * hw, py = ux * hw;
-  return '<g opacity="' + op + '"><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linejoin="round"/><path d="M' + f(tip) + 'L' + f([base[0] + px, base[1] + py]) + 'L' + f([base[0] - px, base[1] - py]) + 'Z" fill="' + col + '"/></g>';
+  return '<g opacity="' + op + '"' + (grow ? ' class="ar" style="transform-origin:' + a[0] + 'px ' + a[1] + 'px"' : '') + '><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linejoin="round"/><path d="M' + f(tip) + 'L' + f([base[0] + px, base[1] + py]) + 'L' + f([base[0] - px, base[1] - py]) + 'Z" fill="' + col + '"/></g>';
 }

@@ -3,15 +3,15 @@
 import { Board } from './board.js';
 import { S } from './settings.js';
 import { bus } from './util.js';
-import { C, uo, rec, stm, kingSq, numSan, sanOf, flipF, see, getMe, setMe } from './chessx.js';
+import { C, uo, rec, stm, kingSq, numSan, sanOf, flipF, see, VAL, getMe, setMe } from './chessx.js';
 import { play, kindFor } from './sound.js';
 import { listEngines, Engine } from './engine.js';
 import { evx } from './analyzer.js';
 import { rate, BAD } from './classify.js';
 import { why, ideaOf } from './coach.js';
 
-export function makeBoard(el, onMove) {
-  const b = new Board(el, { onMove, onIllegal: () => play('illegal') });
+export function makeBoard(el, onMove, more = {}) {
+  const b = new Board(el, Object.assign({ onMove, onIllegal: () => play('illegal') }, more));
   const look = () => { b.theme(S.theme); b.pieceSet(S.pieces); b.showCoords(S.coords); b.speed = S.anim; b.hlLast = S.hlLast; b.drawHl(); };
   look(); bus.on('settings', k => { if (['theme', 'pieces', 'coords', 'anim', 'hlLast'].includes(k)) look(); });
   return b;
@@ -21,7 +21,7 @@ export function makeBoard(el, onMove) {
 export function show(b, fen, { last = null, anim = null, you = null, lock = false } = {}) {
   const c = C(fen);
   b.setPos(fen, { last, check: c.in_check() ? kingSq(fen, stm(fen)) : null, anim });
-  b.setAuto([]);   // a hint arrow belongs to the position it was given for
+  b.setAuto([]); b.setBadge(null);   // arrows and a rating badge belong to the position they were given for
   const d = new Map();
   if (you && !lock && stm(fen) === you && !c.game_over()) for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
   b.setMovable(d.size ? you : null, d);
@@ -71,7 +71,9 @@ export const LEVELS = [[400, 'Beginner (400)'], [600, 'Novice (600)'], [800, 'Ca
 // A bot of a given strength. Strong bots play the engine's choice; weaker ones sometimes pick a worse move,
 // the way people at that level do. With traps, it prefers moves that set up threats of the kind you miss.
 export class Bot {
-  constructor(elo) { this.elo = elo; this.e = null; this.q = Promise.resolve(); }
+  // style (optional): play like the user's real opponents, { blunder, mistake, inacc: rates per move, miss: how often they
+  // don't take a piece or mate that is there for the taking }, measured from the user's analysed games (trainer.js oppStyle)
+  constructor(elo, style = null) { this.elo = elo; this.style = style; this.e = null; this.q = Promise.resolve(); }
   async engine() {
     const list = await listEngines(), spec = list.find(e => e.id === S.engine) || list[0];
     if (!this.e || this.e.dead || this.e.spec.id !== spec.id) { if (this.e) this.e.kill(); this.e = Object.assign(new Engine(spec, 'bot'), { tw: spec.threads ? 2 : 1, hw: 32 }); }
@@ -81,6 +83,7 @@ export class Bot {
   async pick(fen, { traps = false } = {}) {
     const c = C(fen); if (!c || c.game_over()) return null;
     const legal = c.moves({ verbose: true }), E = this.elo;
+    if (this.style) return this.like(fen, legal, traps);
     // now and then a weak bot just plays something
     const wild = E < 600 ? 0.12 : E < 900 ? 0.06 : E < 1200 ? 0.025 : 0;
     if (Math.random() < wild) { const m = legal[Math.floor(Math.random() * legal.length)]; return m.from + m.to + (m.promotion || ''); }
@@ -102,6 +105,55 @@ export class Bot {
     if (!sum) return L[0].pv[0];
     for (let i = 0; i < L.length; i++) { roll -= w[i]; if (roll <= 0) return L[i].pv[0]; }
     return L[0].pv[0];
+  }
+  // Play like the user's opponents: most moves are sound, but blunders, mistakes and inaccuracies come as often as they did in
+  // the user's games, and a chance the user hands over is missed as often as they missed it.
+  async like(fen, legal, traps) {
+    const st = this.style, e = await this.engine(), uci = m => m.from + m.to + (m.promotion || ''), any = a => a[Math.floor(Math.random() * a.length)];
+    const r = await e.search(fen, 'go depth 8', 5, null, 2500);
+    const L = (r && r.lines || []).filter(l => l.pv && l.pv[0]).map(l => ({ u: l.pv[0], v: val(l.s) }));
+    if (!L.length) return uci(legal[0]);
+    const top = L[0].v, drop = l => top - l.v;
+    // moves that hand material over (a piece left hanging, a defender walked away): the typical slip at this level.
+    // lost = what they can then take, less what the move took and what they could take already
+    const grab = f => { const c = f && C(f); if (!c) return 0; let b = 0; for (const m of c.moves({ verbose: true })) if (m.flags.indexOf('c') >= 0 && m.captured !== 'k') { try { b = Math.max(b, see(f, m.to)); } catch (x) { /* a line that takes a king: not a real position */ } } return b; };
+    let LOSS = null;
+    const loses = () => LOSS || (LOSS = (() => { const base = C(fen).in_check() ? 0 : grab(flipF(fen)); return legal.map(m => { const a = apply(fen, uci(m)); if (!a || C(a.fa).in_checkmate()) return null; return { u: uci(m), n: grab(a.fa) - (m.captured ? VAL[m.captured] : 0) - base }; }).filter(Boolean); })());
+    const loose = (lo, hi = 99) => loses().filter(x => x.n >= lo && x.n < hi).map(x => x.u);
+    // a chance handed over (material or mate for the taking): missed as often as the user's opponents missed theirs
+    const gift = (top >= 250 && (L.length < 2 || top - L[1].v >= 200)) || top > 50000;
+    if (gift && Math.random() < st.miss) {
+      const win = L[0].u, bad = new Set(loose(2)), quiet = legal.map(uci).filter(u => u !== win && !bad.has(u));
+      if (quiet.length) return any(quiet);
+    }
+    // roll for a slip; one that found no natural move in this position is tried again over the next few moves, so the
+    // bot slips as often as your opponents did overall
+    // K: measured over self-play games, some slips don’t count in the review (the position was already one-sided,
+    // or the engine finds a way out), so the bot tries a little more often to end up at your opponents' rates
+    const K = 1.35, x = Math.random(), bl = st.blunder * K, mi = bl + st.mistake * K;
+    const slip = x < bl ? 'blunder' : x < mi ? 'mistake' : x < mi + st.inacc ? 'inacc' : '';
+    const want = slip || this.owe;
+    if (want) {
+      let u = null;
+      if (want === 'inacc') { const I = L.filter(l => drop(l) >= 40 && drop(l) < 120); u = I.length ? any(I).u : null; }
+      else {
+        // the engine checks the moves that give material away (a loose-looking piece is sometimes defended by a tactic)
+        const cand = loose(1).sort(() => Math.random() - 0.5).slice(0, 8);
+        const q = cand.length ? await e.search(fen, 'go depth 8 searchmoves ' + cand.join(' '), cand.length, null, 2500) : null;
+        const V = (q && q.lines || []).filter(l => l.pv && l.pv[0]).map(l => ({ u: l.pv[0], v: val(l.s) }));
+        const [lo, hi] = want === 'blunder' ? [300, 1e9] : [120, 300], fit = A => A.filter(l => drop(l) >= lo && drop(l) < hi);
+        const P = fit(V).length ? fit(V) : fit(L);
+        u = P.length ? any(P).u : null;
+      }
+      if (u) { if (want === this.owe) { this.owe = null; this.oweN = 0; } return u; }
+      if (!this.owe || slip) { this.owe = want; this.oweN = 0; }
+      if (++this.oweN > 6) { this.owe = null; this.oweN = 0; }
+    }
+    // otherwise a sound move, now and then a trap of the kind the user falls for
+    const ok = L.filter(l => drop(l) < 40), w = ok.map(l => { let k = Math.exp(-drop(l) / 25); if (traps) { const a = apply(fen, l.u); if (a && makesThreat(a.fa)) k *= 3; } return k; });
+    let roll = Math.random() * w.reduce((t, k) => t + k, 0);
+    for (let i = 0; i < ok.length; i++) { roll -= w[i]; if (roll <= 0) return ok[i].u; }
+    return L[0].u;
   }
   stop() { if (this.e) { this.e.kill(); this.e = null; } }
 }

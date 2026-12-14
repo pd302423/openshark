@@ -121,7 +121,13 @@ The **Coach** tab reads all your analysed games and shows:
 - **What to work on**: the tactical reasons behind your mistakes, most common first, and whether each is getting better, with a button for matching puzzles or a training bot;
 - **Accuracy by phase**, your strengths, and a table of your openings with your score in each.
 
-Four practice bots, from 400 to 2200, play against you and check every move you make. A mistake pauses the game with what went wrong and what you should have played, and you can take it back or play on.
+Four practice bots play against you and check every move you make. By default they play **like your opponents**: they blunder, make mistakes and miss chances you give them about as often as the opponents in your last 60 analysed games did, at about their median rating. You can also pick a fixed strength from 400 to 2200.
+
+A mistake pauses the game and shows it on the board: your move as a red arrow and the better move as a green one. A card beside the board shows the evaluation after each move, what the better move does, the opponent's best answer (an orange arrow), how much the mistake cost in winning chances, and the engine's top lines, which you can step through move by move on the board. Take the move back and the green arrow stays as a guide, or play on. Click any of your moves in the list to look at it again.
+
+When the game ends (or you resign), the coach analyses the whole game: your accuracy and the bot's, move ratings for both sides, accuracy by phase, your biggest mistakes and the bot's, and what to work on, with matching puzzles. **Open the full review** shows it in Review with the evaluation graph and a note on every move. Practice games are not saved to your library, so they never mix into your stats.
+
+While the bot thinks you can **premove**: make your next move and it is played the moment the bot has moved (switch it off on the Coach page; right-click cancels it). Premove squares and the squares you mark with a right-click are red.
 
 - **Rematch** replays one of your games up to the moment you went wrong, playing your opponent's real moves, and watches whether you make the same mistake again.
 - **Leak hunter** plays full games and steers towards traps of the kind you fall for most.
@@ -132,7 +138,7 @@ Four practice bots, from 400 to 2200, play against you and check every move you 
 
 - A pixel coach crab sits beside each move's rating and comments on it: what the move does (develops a piece, castles, wins material, forks, pins, pushes a passed pawn …), why a mistake is one and what was better, and how the game stands. The words come from the position itself, so each move gets its own comment, and the crab's face follows the rating. Turn it off in Settings → Board.
 
-- Moves, captures and castling are animated. The animation speed is a setting, and animation turns off if your system asks for reduced motion.
+- Moves, captures and castling are animated, arrows grow out from their start square, and move ratings pop onto the board. The animation speed is a setting, and animation turns off if your system asks for reduced motion.
 - Sounds play for moves, captures, castling, checks, promotions, game end and illegal moves. They are generated in the browser, so no recordings are shipped. Choose a set with the speaker button under the board: Wooden board (the default), Tournament set (deeper), Marble, Club set (plastic), Soft, Electronic beeps, Off, or your own sound files (see [Custom sounds](#custom-sounds)). Settings → Sound lets you hear each sound before you choose.
 - There are six board themes (Green, Brown, Blue, Grey, Purple, Ice) and five piece sets (cburnett, Merida, Chessnut, Fantasy and Symbols).
 - Coordinates, best-move arrows and last-move highlights can each be switched on or off.
