@@ -29,7 +29,7 @@ export const library = {
     bus.on('analysis', throttle(ev => { if (ev.state === 'done' || ev.state === 'idle') this.load(); else drawBatch(); }, 300));
     bus.on('settings', k => { if (k === 'me' || k === 'theme' || k === 'pieces') { if (k === 'me') delta = ratingDeltas(all); if (!$('#vLibrary').hidden) draw(); } });
   },
-  async load() { all = await db.all(); all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.added - a.added); delta = ratingDeltas(all); $('#libN').textContent = all.length || ''; if (!$('#vLibrary').hidden) draw(); return all; },
+  async load() { all = await db.all(); all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.added - a.added); delta = ratingDeltas(all); for (const e of $$('.libN')) e.textContent = all.length || ''; if (!$('#vLibrary').hidden) draw(); return all; },
   show() { draw(); },
   get games() { return all; },
 };

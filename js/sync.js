@@ -121,7 +121,16 @@ async function listen(uid) {
 
 export const sync = {
   get available() { return !!FIREBASE; },
-  get user() { return user && { name: user.displayName || '', email: user.email || '', photo: user.photoURL || '' }; },
+  get user() {
+    if (!user) return null;
+    const pr = (user.providerData[0] || {}).providerId || '';
+    return { uid: user.uid, name: user.displayName || '', email: user.email || '', phone: user.phoneNumber || '', photo: user.photoURL || '', verified: !!user.emailVerified,
+      provider: pr === 'google.com' ? 'Google' : pr === 'password' ? 'Email and password' : pr === 'phone' ? 'Phone number' : pr,
+      created: Date.parse(user.metadata.creationTime) || 0, last: Date.parse(user.metadata.lastSignInTime) || 0 };
+  },
+  async rename(name) { if (!user) return; await A.updateProfile(user, { displayName: String(name).trim().slice(0, 60) }); bus.emit('sync', { state }); },
+  async verifyEmail() { if (user && user.email && !user.emailVerified) await A.sendEmailVerification(user); },
+  async resetPassword() { if (user && user.email) await A.sendPasswordResetEmail(auth, user.email); },
   get state() { return state; },     // off | starting | saving | synced | offline | error
   get error() { return err; },
   get lastOk() { return lastOk; },
@@ -138,6 +147,7 @@ export const sync = {
       for (const s of stops) s(); stops = [];
       user = u;
       if (!u) { setS('syncOn', false); setState('off'); return; }
+      bus.emit('sync', { state, user: true });
       listen(u.uid).catch(e => { err = e.message || String(e); setState('error'); });
     });
   },

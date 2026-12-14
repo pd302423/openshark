@@ -11,17 +11,19 @@ import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
 import { voice, voiceOptions, MODEL_MB } from './voice.js';
 import { sync, COARSE } from './sync.js';
+import { account } from './account.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
 import { GL } from './chessx.js';
 
-const VIEWS = ['review', 'library', 'stats'];
+const VIEWS = ['review', 'library', 'stats', 'account'];
 function route() {
   const v = (location.hash.slice(1) || 'review').split('/')[0], view = VIEWS.includes(v) ? v : 'review';
   for (const n of VIEWS) $('#v' + n[0].toUpperCase() + n.slice(1)).hidden = n !== view;
-  for (const a of $$('.tnav a')) a.toggleAttribute('aria-current', a.dataset.v === view);
+  for (const a of $$('.tnav a, .snav a, #sAcct')) a.toggleAttribute('aria-current', a.dataset.v === view);
   if (view !== 'review') voice.stop();
   if (view === 'library') library.show();
   else if (view === 'stats') stats.show();
+  else if (view === 'account') account.show();
   else review.show();
 }
 async function open(o) {
@@ -211,11 +213,11 @@ async function install() {
   const p = window.cgrInstall; if (!p) return;
   p.prompt();
   try { await p.userChoice; } catch (e) { /* dismissed */ }
-  window.cgrInstall = null; $('#bInstall').hidden = true;
+  window.cgrInstall = null; $('#bInstall').hidden = $('#sInstall').hidden = true;
 }
 function initInstall() {
-  const b = $('#bInstall'), show = () => { b.hidden = !window.cgrInstall || standalone(); };
-  b.onclick = install;
+  const b = $('#bInstall'), sb = $('#sInstall'), show = () => { b.hidden = sb.hidden = !window.cgrInstall || standalone(); };
+  b.onclick = sb.onclick = install;
   addEventListener('cgr-installable', show);
   addEventListener('cgr-installed', () => { show(); toast('Installed. You can open OpenShark from your apps.'); });
   show();
@@ -223,10 +225,14 @@ function initInstall() {
 
 /* ---------- start ---------- */
 async function boot() {
+  // the first visit starts on the welcome and sign-in page (once; you can carry on without an account)
+  if (/[?&]nowelcome/.test(location.search)) { setS('welcomed', true); history.replaceState(null, '', location.pathname + location.hash); }
+  if (sync.available && !S.syncOn && !S.welcomed) { location.replace('signin.html' + location.hash); return; }
   if (typeof Chess === 'undefined') { $('#bootErr').hidden = false; return; }
   review.init(); library.init(open); stats.init({ games: () => library.games, open }); importer.init(open);
-  $('#bImport').onclick = () => importer.open();
-  $('#bSettings').onclick = () => openSettings();
+  $('#bImport').onclick = $('#sImport').onclick = () => importer.open();
+  $('#bSettings').onclick = $('#sSettings').onclick = () => openSettings();
+  account.init(() => library.games);
   soundMenu();
   initInstall();
   bus.on('watch', watchStatus);

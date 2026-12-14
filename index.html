@@ -21,16 +21,30 @@
 </head>
 <body>
 <div id="app">
+<aside class="side" aria-label="Main menu">
+  <a class="brand" href="#review"><span class="logo" aria-hidden="true">♞</span><span>OpenShark</span></a>
+  <nav class="snav" aria-label="Views">
+    <a href="#review" data-v="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 12h16M12 4v16" stroke="currentColor" stroke-width="2"/><path d="M4 4h8v8H4zM12 12h8v8h-8z" fill="currentColor" opacity=".45"/></svg><span>Review</span></a>
+    <a href="#library" data-v="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4v16H5zM10 4h4v16h-4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 5.2l3.8-1 3.7 15.4-3.8 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Library</span><span class="cnt libN"></span></a>
+    <a href="#stats" data-v="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Stats</span></a>
+  </nav>
+  <button type="button" class="pri simp" id="sImport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Import games</span></button>
+  <div class="grow"></div>
+  <button type="button" class="sbtn" id="sInstall" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v7m0 0-3-3m3 3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Install app</span></button>
+  <button type="button" class="sbtn" id="sSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.6a7 7 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.6a7 7 0 0 0 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" fill="currentColor"/></svg><span>Settings</span></button>
+  <a class="sacct" href="#account" data-v="account" id="sAcct"><span class="ava" id="sAva" aria-hidden="true"></span><span class="sat"><b id="sName">Account</b><span id="sSub" class="mu">Not signed in</span></span></a>
+</aside>
 <header class="top">
   <a class="brand" href="#review"><span class="logo" aria-hidden="true">♞</span><span>OpenShark</span></a>
   <nav class="tnav" aria-label="Views">
     <a href="#review" data-v="review">Review</a>
-    <a href="#library" data-v="library">Library <span class="cnt" id="libN"></span></a>
+    <a href="#library" data-v="library">Library <span class="cnt libN" id="libN"></span></a>
     <a href="#stats" data-v="stats">Stats</a>
   </nav>
   <div class="grow"></div>
   <button id="bInstall" type="button" aria-label="Install as an app" title="Install as an app" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 16v4h14v-4"/></svg><span class="hide-sm">Install</span></button>
   <button class="pri" id="bImport" type="button" aria-label="Import games"><span class="hide-sm">Import games</span><span class="show-sm">Import</span></button>
+  <a class="tava" href="#account" id="bAcct" aria-label="Your account"><span class="ava" id="tAva" aria-hidden="true"></span></a>
   <button class="icon" id="bSettings" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.6a7 7 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.6a7 7 0 0 0 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
 </header>
 <p id="bootErr" class="card boot-err" hidden>The chess library could not load. It comes from cdnjs.cloudflare.com, so check your internet connection and reload.</p>
@@ -90,6 +104,8 @@
   <div id="statsBody"></div>
 </main>
 </div>
+
+<main id="vAccount" class="view acc" hidden aria-label="Account"><div id="accBody"></div></main>
 
 <dialog id="dImport" aria-labelledby="impT">
   <div class="dlg">
