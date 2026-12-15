@@ -13,7 +13,7 @@ const HOST = '127.0.0.1';
 const ORIGINS = new Set(['http://127.0.0.1:' + PORT, 'http://localhost:' + PORT]);
 const HOSTS = new Set(['127.0.0.1:' + PORT, 'localhost:' + PORT]);
 const NO_OPEN = process.argv.includes('--no-open') || !!process.env.NO_OPEN;
-const PUBLIC = new Set(['index.html', 'signin.html', 'favicon.svg', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'engine', 'icons', 'pieces', 'sample', 'sounds', 'vendor']);
+const PUBLIC = new Set(['index.html', '404.html', 'signin.html', 'favicon.svg', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'engine', 'icons', 'pieces', 'sample', 'sounds', 'vendor']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.png': 'image/png', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.txt': 'text/plain; charset=utf-8' };
 const CSP = ["default-src 'self'", "script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com 'wasm-unsafe-eval'", "worker-src 'self' blob:", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src https://fonts.gstatic.com", "img-src 'self' data: blob:", "media-src 'self' blob: data:", "connect-src 'self' ws://127.0.0.1:" + PORT + " ws://localhost:" + PORT + " https://api.chess.com https://lichess.org https://*.googleapis.com", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'"].join('; ');
 
@@ -144,17 +144,22 @@ function openEngine(req, sock, id) {
 function kill(p) { if (p.exitCode != null || p.killed) return; try { p.stdin.write('quit\n'); } catch (e) { /* closed */ } setTimeout(() => { if (p.exitCode == null) p.kill('SIGKILL'); }, 1500).unref(); }
 
 /* ---------- static files ---------- */
+// an address that isn't part of the app: a page asked for in the browser gets 404.html, anything else a short message
+function notFound(req, res) {
+  if (!/text\/html/.test(req.headers.accept || '')) return send(res, 404, 'Not found');
+  fs.readFile(path.join(ROOT, '404.html'), (err, buf) => err ? send(res, 404, 'Not found') : send(res, 404, buf, MIME['.html']));
+}
 function serveFile(req, res, p) {
   let rel;
   try { rel = decodeURIComponent(p); } catch (e) { return send(res, 400, 'Bad path'); }
   if (rel === '/' || rel === '') rel = '/index.html';
   rel = path.posix.normalize(rel).replace(/^\/+/, '');
   const top = rel.split('/')[0];
-  if (!PUBLIC.has(top) || rel.split('/').some(s => s.startsWith('.'))) return send(res, 404, 'Not found');
+  if (!PUBLIC.has(top) || rel.split('/').some(s => s.startsWith('.'))) return notFound(req, res);
   const file = path.join(ROOT, rel);
   if (!file.startsWith(ROOT + path.sep)) return send(res, 403, 'Forbidden');
   fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) return send(res, 404, 'Not found');
+    if (err || !st.isFile()) return notFound(req, res);
     const ext = path.extname(file).toLowerCase();
     headers(res, MIME[ext] || 'application/octet-stream', { 'Content-Length': st.size, 'Cache-Control': /^(engine|pieces|vendor)\//.test(rel) ? 'public, max-age=86400' : 'no-cache' }, rel === 'signin.html');
     if (req.method === 'HEAD') return res.end();

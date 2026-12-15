@@ -75,7 +75,7 @@ export class Board {
 
   // Show a position. anim = { move: {from,to,promotion}, dropped } slides that move; any other change is matched by piece.
   setPos(fen, { last = null, check = null, anim = null } = {}) {
-    const next = parse(fen), dur = anim && this.fen ? this.dur() : 0;
+    const next = parse(fen), dur = anim && this.fen ? this.dur() * (anim.slow ? 2 : 1) : 0;
     const keep = new Map(), gone = [], come = [];
     for (const [sq, o] of this.pcs) {
       for (const a of o.el.getAnimations()) a.cancel();

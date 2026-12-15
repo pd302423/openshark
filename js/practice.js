@@ -80,7 +80,15 @@ export class Bot {
     await this.e.load(); return this.e;
   }
   move(fen, o = {}) { const p = this.q.then(() => this.pick(fen, o)); this.q = p.catch(() => {}); return p; }
-  async pick(fen, { traps = false } = {}) {
+  // the move to play. Afterwards top is the best score the bot saw and played the score of the move it chose (both from
+  // its side, null when unknown), so the Coach can tell when you gave something away or found a strong move.
+  async pick(fen, o = {}) {
+    this.top = null; this.vals = new Map();
+    const u = await this.pick0(fen, o);
+    this.played = u && this.vals.has(u) ? this.vals.get(u) : null;
+    return u;
+  }
+  async pick0(fen, { traps = false } = {}) {
     const c = C(fen); if (!c || c.game_over()) return null;
     const legal = c.moves({ verbose: true }), E = this.elo;
     if (this.style) return this.like(fen, legal, traps);
@@ -93,6 +101,7 @@ export class Bot {
     const L = (r && r.lines || []).filter(l => l.pv && l.pv[0]);
     if (!L.length) { const m = legal[0]; return m.from + m.to + (m.promotion || ''); }
     const top = val(L[0].s), T = Math.max(0, (1900 - E) / 6);
+    this.top = top; for (const l of L) this.vals.set(l.pv[0], val(l.s));
     if (!T && !traps) return L[0].pv[0];
     const w = L.map(l => {
       const v = val(l.s), drop = top - v;
@@ -114,6 +123,7 @@ export class Bot {
     const L = (r && r.lines || []).filter(l => l.pv && l.pv[0]).map(l => ({ u: l.pv[0], v: val(l.s) }));
     if (!L.length) return uci(legal[0]);
     const top = L[0].v, drop = l => top - l.v;
+    this.top = top; for (const l of L) this.vals.set(l.u, l.v);
     // moves that hand material over (a piece left hanging, a defender walked away): the typical slip at this level.
     // lost = what they can then take, less what the move took and what they could take already
     const grab = f => { const c = f && C(f); if (!c) return 0; let b = 0; for (const m of c.moves({ verbose: true })) if (m.flags.indexOf('c') >= 0 && m.captured !== 'k') { try { b = Math.max(b, see(f, m.to)); } catch (x) { /* a line that takes a king: not a real position */ } } return b; };
@@ -141,6 +151,7 @@ export class Bot {
         const cand = loose(1).sort(() => Math.random() - 0.5).slice(0, 8);
         const q = cand.length ? await e.search(fen, 'go depth 8 searchmoves ' + cand.join(' '), cand.length, null, 2500) : null;
         const V = (q && q.lines || []).filter(l => l.pv && l.pv[0]).map(l => ({ u: l.pv[0], v: val(l.s) }));
+        for (const l of V) this.vals.set(l.u, l.v);
         const [lo, hi] = want === 'blunder' ? [300, 1e9] : [120, 300], fit = A => A.filter(l => drop(l) >= lo && drop(l) < hi);
         const P = fit(V).length ? fit(V) : fit(L);
         u = P.length ? any(P).u : null;

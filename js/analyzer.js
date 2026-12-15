@@ -141,4 +141,6 @@ export function evx(f) {
   }
   return EC.get(k);
 }
+// results already known for a position (a saved practice game), so they need no new search
+export function seedEvx(f, a) { if (a && !term(f)) EC.set(S.engine + '|' + f, Promise.resolve(a)); }
 export { isDone };

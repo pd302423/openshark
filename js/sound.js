@@ -6,8 +6,8 @@ import { S } from './settings.js';
 import { C } from './chessx.js';
 import { db } from './store.js';
 
-export const KINDS = ['move', 'capture', 'castle', 'check', 'promote', 'end', 'illegal'];
-export const KIND_NAMES = { move: 'Move', capture: 'Capture', castle: 'Castle', check: 'Check', promote: 'Promotion', end: 'Game end', illegal: 'Illegal move' };
+export const KINDS = ['move', 'capture', 'castle', 'check', 'promote', 'end', 'illegal', 'wrong'];
+export const KIND_NAMES = { move: 'Move', capture: 'Capture', castle: 'Castle', check: 'Check', promote: 'Promotion', end: 'Game end', illegal: 'Illegal move', wrong: 'Wrong move' };
 export const SOUNDSETS = {
   wood: 'Wooden board (default)', classic: 'Tournament set (deeper)', marble: 'Marble', plastic: 'Club set (plastic)',
   soft: 'Soft', beeps: 'Electronic beeps', custom: 'My own sound files', off: 'Off',
@@ -102,6 +102,8 @@ function board(M) {
     promote: (x, d, n, t) => { set(x, d, n, t); tone(x, d, t + 0.06, 784, 0.16, 0.16 * soft, 'triangle'); tone(x, d, t + 0.15, 1175, 0.3, 0.16 * soft, 'triangle'); },
     end: (x, d, n, t) => { [523, 659, 784].forEach((f, i) => tone(x, d, t + 0.11 * i, f, 0.5, 0.26 * soft, 'triangle', 2400)); },
     illegal: (x, d, n, t) => tone(x, d, t, 125, 0.12, 0.32 * soft, 'square', 520),
+    // a wrong move (a failed puzzle try, or stepping onto a mistake): a soft falling two-note 'uh-oh'
+    wrong: (x, d, n, t) => { tone(x, d, t, 466, 0.13, 0.2 * soft, 'triangle', 1800); tone(x, d, t + 0.13, 349, 0.26, 0.22 * soft, 'triangle', 1500); },
   };
 }
 const beeps = {
@@ -112,6 +114,7 @@ const beeps = {
   promote: (x, d, n, t) => [784, 988, 1175].forEach((f, i) => tone(x, d, t + 0.065 * i, f, 0.07, 0.5)),
   end: (x, d, n, t) => [523, 659, 784, 1047].forEach((f, i) => tone(x, d, t + 0.1 * i, f, 0.2, 0.4)),
   illegal: (x, d, n, t) => tone(x, d, t, 196, 0.1, 0.36, 'square', 700),
+  wrong: (x, d, n, t) => { tone(x, d, t, 523, 0.09, 0.45); tone(x, d, t + 0.11, 392, 0.16, 0.45); },
 };
 const SYN = { wood: board(MAT.wood), classic: board(MAT.classic), marble: board(MAT.marble), plastic: board(MAT.plastic), soft: board(MAT.soft), beeps };
 

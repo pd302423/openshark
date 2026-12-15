@@ -111,37 +111,41 @@ The **Tactics** tab turns your analysed games into puzzles, so you practise the 
 - **See their threat**: play your opponent's side in the position right after your blunder, so you learn to spot what you allowed.
 - **Avoid your blunder**: back in the position where you blundered; find a safe move. Playing your game move again gets flagged.
 
-Every wrong try says what is wrong with it, and every solution explains each move (`24...Qe1+ forks White's king and knight`). You get a puzzle rating, a streak, filters by kind and theme (mates, forks, free material), and a puzzle you miss comes back after 5 minutes, then after 1, 3 and 7 days, until you have solved it four times in a row.
+Many puzzles take several moves: a mate in two to five, or a combination that keeps forcing (captures and checks) until the gain is secured. You play your moves, the opponent's replies are played for you, and the panel shows how far you are (*move 1 of 3*). The players' names, ratings, clocks and captured pieces from the game are shown above and below the board, as in Review. A wrong try plays a short sound and says what is wrong with it; **←** takes it back, or takes back your last move in a longer puzzle, and once a puzzle is over ← → step through its moves. Every solution explains each move (`24...Qe1+ forks White's king and knight`). You get a puzzle rating, a streak, filters by kind and theme (mates, forks, free material, multi-move), and a puzzle you miss comes back after 5 minutes, then after 1, 3 and 7 days, until you have solved it four times in a row.
 
-### Coach: your play style, and bots that train your mistakes
+### Coach: four bots that train your mistakes, and your play style
 
-The **Coach** tab reads all your analysed games and shows:
+The **Coach** tab has four practice bots, each a character with its own pixel-art avatar and voice, each built from your analysed games:
 
-- **Your play style**, such as Attacker, Safe king, Lets wins slip, Fighter or Time trouble, each with the numbers behind it;
-- **What to work on**: the tactical reasons behind your mistakes, most common first, and whether each is getting better, with a button for matching puzzles or a training bot;
-- **Accuracy by phase**, your strengths, and a table of your openings with your score in each.
+- **Déjà**, a ghost who remembers your games (Rematch), replays one of them up to the moment you went wrong, playing your opponent's real moves, and notes whether you make the same mistake again.
+- **Vix**, a fox (Leak hunter), plays full games and steers towards traps of the kind you fall for most.
+- **Page**, a bookworm (Opening sparring), plays the replies your opponents actually chose against you, in your weakest openings.
+- **Tank**, a tortoise (Win the won game), starts from positions where you were clearly winning but didn't win, and defends well.
 
-Four practice bots play against you and check every move you make. By default they play **like your opponents**: they blunder, make mistakes and miss chances you give them about as often as the opponents in your last 60 analysed games did, at about their median rating. You can also pick a fixed strength from 400 to 2200.
+Each card shows the bot's rating, and you can change it per bot. By default a bot plays **like your opponents**: it blunders, makes mistakes and misses the chances you give it about as often as the opponents in your last 60 analysed games did, at about their median rating (Tank defaults to a strong 1500). You can also pick a fixed strength from 400 to 2200. Choose whether you play White, Black or at random, and switch premoves and voices on or off.
 
-A mistake pauses the game and shows it on the board: your move as a red arrow and the better move as a green one. A card beside the board shows the evaluation after each move, what the better move does, the opponent's best answer (an orange arrow), how much the mistake cost in winning chances, and the engine's top lines, which you can step through move by move on the board. Take the move back and the green arrow stays as a guide, or play on. Click any of your moves in the list to look at it again.
+During a game there is **no hand-holding**: no hints, no pauses, no evaluation and no "better was". The bot talks in character, out loud, when something happens (you hang a piece, find a strong move, give check, take back a move), but never gives advice. **←** (or the Take back button) takes your last move back. While the bot thinks you can **premove**: your next move is played the moment it has moved (right-click cancels it). Premove squares and the squares you mark with a right-click are red.
 
-When the game ends (or you resign), the coach analyses the whole game: your accuracy and the bot's, move ratings for both sides, accuracy by phase, your biggest mistakes and the bot's, and what to work on, with matching puzzles. **Open the full review** shows it in Review with the evaluation graph and a note on every move. Practice games are not saved to your library, so they never mix into your stats.
+When the game ends (or you resign), it is analysed like any game in Review. The **eval bar** appears beside the board, and the panel shows the game review: your accuracy and the bot's, a **game rating** for each side (the rating the play in this game was worth, from the average loss per move), move ratings for both sides, accuracy by phase, the key moments with the best move, and what to work on, with matching puzzles. Click a move, or use ← → (Home, End), to step through the game on the board; each move shows the best move and the best answer as arrows, and the engine's top lines. **Analyse** opens the game in Review for the evaluation graph and a note on every move.
 
-While the bot thinks you can **premove**: make your next move and it is played the moment the bot has moved (switch it off on the Coach page; right-click cancels it). Premove squares and the squares you mark with a right-click are red.
+**Your bot games** lists your games against the bots, like a game history: the result, your accuracy and game rating, and three move ratings picked by how the game went (your brilliant, great and best moves after a win; blunders, mistakes and misses after a loss). Each opens again on the Coach board or in Review. They are kept in this browser, not in your library, so they never mix into your stats.
 
-- **Rematch** replays one of your games up to the moment you went wrong, playing your opponent's real moves, and watches whether you make the same mistake again.
-- **Leak hunter** plays full games and steers towards traps of the kind you fall for most.
-- **Opening sparring** plays the replies your opponents actually chose against you, in your weakest openings.
-- **Win the won game** starts from positions where you were clearly winning but didn't win, against a bot that defends well.
+**Your style** sums up all your analysed games: your play style (such as Attacker, Safe king, Lets wins slip, Fighter or Time trouble, each with the numbers behind it), the three most common tactical reasons behind your mistakes and whether each is getting better, with matching puzzles, your accuracy by phase and strengths, and your openings with your score in each.
+
+#### The bots' voices
+
+The voices are recorded files in `sounds/lines/`, one MP3 per line (160 lines, about 3 MB), so they need no service and work offline once heard. They were made with [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) on a local GPU: the VoiceDesign model designs each character's voice from a written description, and the Base model then speaks every line in that voice. The texts are in `js/bots.js`; `sounds/lines/index.json` lists which file says what. To change or add lines, edit `js/bots.js` and run `voice/make_lines.py` (it needs Python 3.12, PyTorch with CUDA, the `qwen-tts` package, the two Qwen3-TTS 1.7B models and ffmpeg; an 8 GB graphics card is enough). It only makes the files that are missing or whose text changed; `--only vix` limits it to one character. The coach crab in Review is not voiced: its notes are written for each move, so they can't be recorded in advance.
 
 ### Board, sound and style
 
 - A pixel coach crab sits beside each move's rating and comments on it: what the move does (develops a piece, castles, wins material, forks, pins, pushes a passed pawn …), why a mistake is one and what was better, and how the game stands. The words come from the position itself, so each move gets its own comment, and the crab's face follows the rating. Turn it off in Settings → Board.
 
 - Moves, captures and castling are animated, arrows grow out from their start square, and move ratings pop onto the board. The animation speed is a setting, and animation turns off if your system asks for reduced motion.
-- Sounds play for moves, captures, castling, checks, promotions, game end and illegal moves. They are generated in the browser, so no recordings are shipped. Choose a set with the speaker button under the board: Wooden board (the default), Tournament set (deeper), Marble, Club set (plastic), Soft, Electronic beeps, Off, or your own sound files (see [Custom sounds](#custom-sounds)). Settings → Sound lets you hear each sound before you choose.
+- Sounds play for moves, captures, castling, checks, promotions, game end, illegal moves and wrong moves. They are generated in the browser (the only recordings are the Coach bots' voices). Choose a set with the speaker button under the board: Wooden board (the default), Tournament set (deeper), Marble, Club set (plastic), Soft, Electronic beeps, Off, or your own sound files (see [Custom sounds](#custom-sounds)). Settings → Sound lets you hear each sound before you choose.
 - There are six board themes (Green, Brown, Blue, Grey, Purple, Ice) and five piece sets (cburnett, Merida, Chessnut, Fantasy and Symbols).
 - Coordinates, best-move arrows and last-move highlights can each be switched on or off.
+- On phones, tablets and narrow windows, Review, Library, Tactics, Coach and Stats are icons in a bar at the bottom of the screen.
+- Anything that takes time (start-up, analysis, imports, finding puzzles, reading your games for the Coach) shows a progress bar across the top of the window, and pages show grey placeholders while they load. A page that fails to load, or an address the app doesn't have, shows an error page with links back.
 
 ## Engines
 
@@ -225,13 +229,17 @@ Each move's accuracy comes from the drop in winning chance. A game's accuracy co
 | ↑ ↓ | Previous and next key moment |
 | F | Flip the board |
 | L | Live engine lines on or off |
+| ← (Coach, during a game) | Take back your last move |
+| ← (Tactics) | Take back a wrong try or your last move; once solved, ← → step through the moves |
+
+Taking a move back slides the piece home more slowly than a move, so you can follow it. Stepping onto a mistake, a miss or a blunder plays a short "wrong move" sound (not during a game against a bot).
 
 ## Custom sounds
 
 There are two ways to use your own sounds. First choose **My own sound files**, either from the speaker button under the board or in **Settings → Sound**. Then either:
 
 - pick a file for each event in **Settings → Sound** (they are kept in your browser; this works on the website too), or
-- when you run it on your computer, put files in [`sounds/custom/`](sounds/custom/README.txt) named `move`, `capture`, `castle`, `check`, `promote`, `end` and `illegal`, each with the extension `.mp3`, `.ogg` or `.wav`.
+- when you run it on your computer, put files in [`sounds/custom/`](sounds/custom/README.txt) named `move`, `capture`, `castle`, `check`, `promote`, `end`, `illegal` and `wrong`, each with the extension `.mp3`, `.ogg` or `.wav`.
 
 Any event without a file of its own plays the wooden board sound.
 

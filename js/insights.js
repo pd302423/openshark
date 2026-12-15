@@ -13,7 +13,7 @@ import { outcome } from './library.js';
 import { sc, Wof, swing, stm, oth, C, uo, fork, see, VAL, cpW } from './chessx.js';
 import { gameTime } from './util.js';
 
-const V = 4;                                 // bump when what is worked out changes
+const V = 5;                                 // bump when what is worked out changes
 const keyOf = r => r.id + '|' + (r.analysedAt || 0) + '|' + (r.depth || '');
 let mem = null, dirty = false, saveT = null;
 async function cache() {
@@ -44,6 +44,17 @@ function puzzleAt(g, i, side, kind, r, me) {
   if (s1.mate > 0 && s1.mate <= 5 && pv.length >= 2 * s1.mate - 1) { n = s1.mate; mate = s1.mate; }
   else for (const t of [1, 2, 3]) { if (pv.length >= 2 * t && swing(f, pv.slice(0, 2 * t), side) >= 2) { n = t; break; } }
   if (!n) return null;
+  if (!mate) {
+    // the combination goes on while your next move is forcing (a capture or a check) and wins at least two more points
+    const cc = C(f); if (!cc) return null;
+    for (const u of pv.slice(0, 2 * n)) if (!cc.move(uo(u))) break;
+    while (n < 4 && pv.length >= 2 * n + 2) {
+      const nx = cc.move(uo(pv[2 * n])); if (!nx) break; cc.undo();
+      if (!(nx.captured || /[+#]/.test(nx.san)) || swing(f, pv.slice(0, 2 * n + 2), side) < swing(f, pv.slice(0, 2 * n), side) + 2) break;
+      if (!cc.move(uo(pv[2 * n])) || !cc.move(uo(pv[2 * n + 1]))) break;
+      n++;
+    }
+  }
   const c = C(f), m1 = c && c.move(uo(pv[0])); if (!m1) return null;
   const theme = mate ? 'mate' : fork(f, pv[0]) ? 'fork' : m1.captured && VAL[m1.captured] - Math.max(0, see(c.fen(), m1.to)) >= 2 ? 'free' : 'tactic';
   // a rough difficulty, on the same scale as player ratings

@@ -1,4 +1,5 @@
 // Import games: paste or open PGN, or fetch a player's games from chess.com or lichess.
+import { task } from './load.js';
 import { $, $$, esc, bus, toast, plural, sleep } from './util.js';
 import { S, setS, addMe } from './settings.js';
 import { splitGames, parseGame, meta } from './pgn.js';
@@ -8,7 +9,8 @@ import { watch } from './watch.js';
 let src = 'pgn', stopReq = false, running = false, onDone = null;
 const dlg = () => $('#dImport');
 const err = t => { $('#impErr').textContent = t || ''; };
-const prog = (t, f) => { $('#impProg').textContent = t || ''; const p = $('#impPg'); p.hidden = f == null; if (f != null) p.firstElementChild.style.width = (f * 100).toFixed(1) + '%'; };
+let ptask = null;
+const prog = (t, f) => { if (t && !ptask) ptask = task('Importing games'); if (ptask) { if (!t) { ptask.done(); ptask = null; } else if (f != null) ptask.set(f); } $('#impProg').textContent = t || ''; const p = $('#impPg'); p.hidden = f == null; if (f != null) p.firstElementChild.style.width = (f * 100).toFixed(1) + '%'; };
 
 export const importer = {
   init(done) {
@@ -60,7 +62,7 @@ async function go() {
   if ($('#impMe').checked) addMe(user);
   busy(true);
   try { await (src === 'lichess' ? goLichess : goChessCom)(user, +$('#impPeriod').value); if ($('#impWatch').checked) watch.follow(src, user); }
-  catch (e) { err(e.message || 'The import failed.'); }
+  catch (e) { prog(''); err(e.message || 'The import failed.'); }
   busy(false);
 }
 async function goPgn() {

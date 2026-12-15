@@ -138,15 +138,17 @@ function go(p) {
   p = clamp(p, 0, G.moves.length);
   let anim = {}, snd = null;
   if (!vr && mode === 'review') {
-    if (p === ply + 1) { const m = G.moves[ply]; anim = { move: m }; snd = kindFor(m, G.fens[p]); }
-    else if (p === ply - 1) { const m = G.moves[p]; anim = { move: { from: m.to, to: m.from } }; snd = 'move'; }
+    if (p === ply + 1) { const m = G.moves[ply]; anim = { move: m }; snd = kindFor(m, G.fens[p]); if (G.cls && KEY[G.cls[ply]]) wrongSoon(); }
+    else if (p === ply - 1) { const m = G.moves[p]; anim = { move: { from: m.to, to: m.from }, slow: true }; snd = 'move'; }
   }
   vr = null; mode = 'review'; rt = null; ply = p;
   renderAll(anim); if (snd) play(snd);
 }
+// stepping onto a mistake, a miss or a blunder: the wrong-move sound, just after the move's own sound
+function wrongSoon() { setTimeout(() => play('wrong'), 230); }
 function fwd() {
   if (!G) return;
-  if (vr) { if (vr.cur < vr.list.length) { const v = vr.list[vr.cur]; vr.cur++; renderAll({ move: v.m }); play(kindFor(v.m, v.fa)); } return; }
+  if (vr) { if (vr.cur < vr.list.length) { const v = vr.list[vr.cur]; vr.cur++; renderAll({ move: v.m }); play(kindFor(v.m, v.fa)); if (KEY[v.cls]) wrongSoon(); } return; }
   if (mode === 'retry') { go(rt.k + 1); return; }
   go(ply + 1);
 }
@@ -155,7 +157,7 @@ function back() {
   if (vr) {
     const v = vr.list[vr.cur - 1];
     if (vr.cur > 1) vr.cur--; else { ply = vr.base; vr = null; }
-    renderAll({ move: { from: v.m.to, to: v.m.from } }); play('move'); return;
+    renderAll({ move: { from: v.m.to, to: v.m.from }, slow: true }); play('move'); return;
   }
   if (mode === 'retry') { go(rt.k); return; }
   go(ply - 1);
@@ -235,7 +237,7 @@ async function tryRetry(m, fa, anim, snd) {
   const r = rt, k = r.k, a0 = G.an[k], best = (a0[1] || '').split(' ')[0];
   const ok = (msg, a, c) => { Object.assign(r, { solved: true, show: false, fa, m, a, cls: c || 'best', msg: 'Correct! ' + numSan(r.f, m.san) + ' ' + msg }); renderAll(anim); play(snd); };
   const syn = s => term(fa) ? null : [neg(s)];
-  if (m.uci === G.moves[k].uci) { r.msg = 'That’s the move from the game. Look for something better.'; drawBoard(); refresh(); return; }
+  if (m.uci === G.moves[k].uci) { r.msg = 'That’s the move from the game. Look for something better.'; drawBoard(); refresh(); play('wrong'); return; }
   if (m.uci === best) return ok('is the best move.', syn(a0[0]));
   if (a0[2] != null && (a0[3] || '').split(' ')[0] === m.uci && Wof(sc(a0[0])) - Wof(sc(a0[2])) < 0.02) return ok('is as good as the engine’s first choice.', syn(a0[2]));
   r.msg = 'Checking ' + numSan(r.f, m.san) + '…'; drawBoard(); refresh();
@@ -244,6 +246,7 @@ async function tryRetry(m, fa, anim, snd) {
     if (rt !== r) return;
     const x = { f: r.f, fa, m, a0: b0 || a0, a1, book: false, prev: null }, c = rate(x);
     if (c === 'best' || c === 'great' || c === 'brilliant' || c === 'excellent') return ok(c === 'excellent' ? 'is nearly as strong as the best move.' : 'works just as well.', a1, c === 'excellent' ? 'excellent' : 'best');
+    if (c !== 'good') play('wrong');
     r.msg = [numSan(r.f, m.san) + (c === 'good' ? ' is not bad, but there’s something stronger.' : ' would be ' + art(c) + ' ' + CL[c].n.toLowerCase() + '.'), c === 'good' ? '' : why(x).text, 'Try again.'].filter(Boolean).join(' ');
   } catch (e) { r.msg = e.message || 'The engine could not check this move.'; }
   refresh();

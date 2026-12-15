@@ -54,11 +54,16 @@ These files are not stored in this repository.
 
 Winning chance and accuracy use the formulas published by [lichess](https://lichess.org/page/accuracy), reimplemented here.
 
+## Bot voices
+
+The recorded lines in `sounds/lines/` were generated for this project with Qwen3-TTS-12Hz-1.7B-VoiceDesign and Qwen3-TTS-12Hz-1.7B-Base by the Qwen team, Alibaba Cloud, which are licensed under the Apache License 2.0 (<https://github.com/QwenLM/Qwen3-TTS>). The voices are designed from written descriptions, not copied from any real person. The models are not included in this repository; `voice/make_lines.py` uses them.
+
 ## Written for this project
 
 These parts have no third-party content:
 
 - the sounds, which are generated in the browser with the Web Audio API;
+- the bot characters, their pixel-art avatars and the texts of their lines;
 - the opening-name list;
 - the coach notes;
 - the interface.

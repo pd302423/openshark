@@ -70,7 +70,7 @@ function draw() {
   for (const r of list.slice(0, shown)) {
     const c = meColor(r.white, r.black), o = outcome(r, c), s = r.sum;
     // each player's accuracy sits beside their score; until then the meta line says where analysis is up to
-    const ac = side => s && s.acc && s.acc[side] != null ? '<span class="ac' + (c === side ? ' me' : '') + '" title="' + (side === 'w' ? 'White' : 'Black') + '’s accuracy"><small>Acc</small> ' + fx(s.acc[side]) + '</span>' : '<span></span>';
+    const ac = side => s && s.acc && s.acc[side] != null ? '<span class="ac' + (c === side ? ' me' : '') + '" title="' + (side === 'w' ? 'White' : 'Black') + '’s accuracy"><i class="pcol acd ' + side + '"></i><small>Acc</small> ' + fx(s.acc[side]) + '</span>' : '<span></span>';
     const acc = s && s.acc ? '' : analyzer.has(r.id) ? '<span>' + (cur && cur.g.id === r.id ? 'Analysing…' : 'Queued for analysis') + '</span>' : '';
     const dl = delta.get(r.id);
     const nm = (side, n, e) => '<span class="pl' + (c === side ? ' me' : '') + '"><i class="pcol ' + side + '"></i><b>' + esc(n) + '</b>' + (e ? ' <span class="mu">(' + e + ')</span>' : '') +
@@ -91,7 +91,7 @@ function draw() {
       '<span class="gopen"><button type="button" data-act="open" class="sm' + (s ? '' : ' pri') + '" title="' + (s ? 'Analysed: open the review' : 'Not analysed yet: open it and analyse') + '">' + (s ? 'Review' : 'Analyse') + '</button></span>' +
       '<span class="tm mu" title="' + esc(niceDate(r.date)) + '">' + (r.date ? (/^\d\d:\d\d/.test(r.time || '') ? clock(t) : '') : '–') + '</span>' +
       '<span class="dx"><button type="button" data-act="menu" class="sm ghost" aria-label="More for this game" aria-haspopup="menu" aria-expanded="false">' + DOTS + '</button></span>' +
-      '<span class="mt">' + [r.opening ? '<span class="op" title="' + esc((r.eco ? r.eco + ' ' : '') + r.opening) + '">' + BOOK + esc(r.opening) + '</span>' : '', moves ? plural(moves, 'move') : '', how, acc].filter(Boolean).join('<i class="dot">·</i>') + '</span></div>';
+      '<span class="mt">' + [r.opening ? '<span class="op" title="' + esc((r.eco ? r.eco + ' ' : '') + r.opening) + '">' + BOOK + '<span>' + esc(r.opening) + '</span></span>' : '', moves ? plural(moves, 'move') : '', how, acc].filter(Boolean).join('<i class="dot">·</i>') + '</span></div>';
   }
   if (list.length > shown) h += '<p class="more"><button type="button" data-act="more">Show ' + Math.min(200, list.length - shown) + ' more</button></p>';
   box.innerHTML = h;

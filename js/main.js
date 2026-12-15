@@ -15,18 +15,37 @@ import { sync, COARSE } from './sync.js';
 import { account } from './account.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
 import { GL } from './chessx.js';
+import { task } from './load.js';
+import { CRAB_SVG } from './crab.js';
 
-const VIEWS = ['review', 'library', 'stats', 'tactics', 'coach', 'account'];
+const VIEWS = ['review', 'library', 'stats', 'tactics', 'coach', 'account', 'notfound'];
+const NAMES = { review: 'Review', library: 'Library', stats: 'Stats', tactics: 'Tactics', coach: 'Coach', account: 'Account' };
+let failed = null;   // the page that could not be shown, and why
 function route() {
-  const [v, sub] = (location.hash.slice(1) || 'review').split('/'), view = VIEWS.includes(v) ? v : 'review';
+  const [v0, sub] = (location.hash.slice(1) || 'review').split('/'), v = v0 || 'review', view = VIEWS.includes(v) ? v : 'notfound';
   for (const n of VIEWS) $('#v' + n[0].toUpperCase() + n.slice(1)).hidden = n !== view;
-  for (const a of $$('.tnav a, .snav a, #sAcct')) a.toggleAttribute('aria-current', a.dataset.v === view);
-  if (view === 'library') library.show();
-  else if (view === 'stats') stats.show();
-  else if (view === 'account') account.show();
-  else if (view === 'tactics') tactics.show(sub);
-  else if (view === 'coach') trainer.show();
-  else review.show();
+  for (const a of $$('.tnav a, .snav a, .bnav a, #sAcct')) a.toggleAttribute('aria-current', a.dataset.v === view);
+  if (view === 'notfound') { notFound(v === 'notfound' ? failed : { page: v }); failed = null; return; }
+  document.title = 'OpenShark';
+  const show = { library: () => library.show(), stats: () => stats.show(), account: () => account.show(), tactics: () => tactics.show(sub), coach: () => trainer.show(), review: () => review.show() }[view];
+  // a page that fails to load goes to the error page, which says what went wrong
+  Promise.resolve().then(show).catch(e => {
+    console.error(e);
+    if ((location.hash.slice(1).split('/')[0] || 'review') !== view) return;   // already somewhere else
+    failed = { view, err: (e && e.message) || String(e) };
+    toast(NAMES[view] + ' could not be loaded.');
+    location.replace('#notfound');
+  });
+}
+function notFound(f) {
+  const err = f && f.view, links = Object.entries(NAMES).filter(([k]) => k !== 'account').map(([k, n]) => '<a class="btn' + (k === 'review' && !err ? ' pri' : '') + '" href="#' + k + '">' + n + '</a>').join('');
+  const h = err ? NAMES[f.view] + ' could not be loaded' : 'There’s no page here';
+  const p = err ? 'Something went wrong while opening it. Reloading usually fixes it; your games are safe.' : f && f.page ? 'OpenShark has no page called “' + esc(f.page.slice(0, 40)) + '”. It may be an old or mistyped link.' : 'This link doesn’t lead anywhere in OpenShark.';
+  $('#nfBody').innerHTML = '<div class="nf"><div class="nf-art" aria-hidden="true"><span class="nf-big">' + (err ? 'Oops' : '404') + '</span><div class="crab m-hmm">' + CRAB_SVG + '</div></div><h1>' + esc(h) + '</h1><p class="mu">' + p + '</p>' +
+    (err ? '<details class="nf-err"><summary>Details</summary><code>' + esc(f.err) + '</code></details>' : '') +
+    '<div class="bt">' + (err ? '<button type="button" class="pri" id="nfReload" data-v="' + f.view + '">Reload ' + NAMES[f.view] + '</button>' : '') + links + '</div></div>';
+  const r = $('#nfReload'); if (r) r.onclick = () => { location.replace('#' + r.dataset.v); location.reload(); };
+  document.title = (err ? 'Error' : 'Page not found') + ' · OpenShark';
 }
 async function open(o) {
   if (o.act === 'import') { importer.open(); return; }
@@ -199,12 +218,23 @@ function initInstall() {
   show();
 }
 
+// the bar across the top while the engine goes through games: how far into the current game it is
+function analysisBar() {
+  let t = null;
+  bus.on('analysis', ev => {
+    if (ev.state === 'idle' || ev.state === 'error' && !t) { if (t) { t.done(); t = null; } return; }
+    if (ev.state === 'progress' || ev.state === 'queued') { if (!t) t = task('Analysing'); if (ev.n) t.set((ev.i + 1) / ev.n); }
+  });
+}
+
 /* ---------- start ---------- */
 async function boot() {
   // the first visit starts on the welcome and sign-in page (once; you can carry on without an account)
   if (/[?&]nowelcome/.test(location.search)) { setS('welcomed', true); history.replaceState(null, '', location.pathname + location.hash); }
   if (sync.available && !S.syncOn && !S.welcomed) { location.replace('signin.html' + location.hash); return; }
   if (typeof Chess === 'undefined') { $('#bootErr').hidden = false; return; }
+  const boot = task('Loading OpenShark');
+  analysisBar();
   review.init(); library.init(open); stats.init({ games: () => library.games, open });
   tactics.init({ games: () => library.games, open }); trainer.init({ games: () => library.games }); importer.init(open);
   $('#bImport').onclick = $('#sImport').onclick = () => importer.open();
@@ -226,7 +256,7 @@ async function boot() {
   try { if (last) await review.openRec(last, null); else await review.openSample(); }
   catch (e) { console.error(e); toast('The sample game could not be loaded.'); }
   route();
-  $('#app').classList.add('ready');
+  $('#app').classList.add('ready'); boot.done();
   watch.init();
   sync.init();
   if (!(await db.ok())) toast('This browser is blocking storage, so games will not be kept after you close the tab.', 6000);

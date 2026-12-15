@@ -19,7 +19,7 @@ export const DEF = {
   welcomed: false,      // has seen the welcome and sign-in page (signin.html)
   syncOn: false,        // signed in for sync on this device (sync.js)     // set once the app has tried to turn the watcher on by itself (watch.js auto)
   tab: 'report',
-  botElo: 0, botSide: 'r', coachCheck: true, premove: true,   // the Coach view's training bots (trainer.js); botElo 0 = like your opponents
+  botElo: 0, botElos: {}, botSide: 'r', premove: true, voice: true,   // the Coach view's bots (trainer.js): each bot's rating, 0 = like your opponents; voice: the bots and the crab speak
   timing: {},           // measured seconds per position: { 'engineId|preset': [sum, count] }
 };
 export const S = (() => {

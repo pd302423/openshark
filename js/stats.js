@@ -166,6 +166,7 @@ function draw(quiet) {
     '</div>';
   if (A.length) h += causesCard(A);
   box.innerHTML = h;
+  tight(box);
   charts();
   if (keep) { const a = $('#mvList'), b = $('#mkList'); if (a) a.innerHTML = keep.mv; if (b) b.innerHTML = keep.mk; }
   if (A.length) drawMk();
@@ -188,13 +189,15 @@ function dayCard(G, wdl) {
     '<div class="dgl"><div class="dg dh"><span>Time</span><span></span><span>Opponent</span><span>Result</span><span class="num">Accuracy</span></div>' + rows + '</div></section>';
 }
 
+// a percentage too wide for its slice of a bar is left out (the bar's tooltip still has it)
+function tight(el) { for (const i of el.querySelectorAll('.stk i')) i.classList.toggle('tight', i.scrollWidth > i.clientWidth + 1); }
 function charts() {
   const { G, A } = data;
   for (const sec of $$('#statsBody .sc')) {
     const id = sec.dataset.ch, box = sec.querySelector('.chart'), tb = sec.querySelector('.tbw');
     const r = (CH[id] || (() => null))(G, A, box.clientWidth || 600);
     if (!r) continue;
-    box.innerHTML = r.html; tb.innerHTML = '<table>' + r.table + '</table>';
+    box.innerHTML = r.html; tb.innerHTML = '<table>' + r.table + '</table>'; tight(box);
     if (r.hover) r.hover(box);
   }
 }
