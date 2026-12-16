@@ -76,7 +76,8 @@ Then choose the engine in Settings. Setup accepts these options:
   - by pasting or dropping **PGN** files that hold any number of games.
 - **Every game is saved** in your browser.
 - **New games arrive on their own.** Tick *Keep adding this player’s new games automatically* when you import, or turn it on in **Settings → New games**. While the app is open it checks chess.com or lichess every few minutes, and when you come back to it, then adds new games to the library and, if you like, analyses them. A web page can’t run while it is closed, so games you play meanwhile arrive the next time you open it.
-- **Search and filter** by player, opening, colour, result, time control, or whether a game is analysed.
+- **Search and filter** by player, opening, colour, result, time control, or whether a game is analysed. Remove individual filters or use **Clear all** to reset the list.
+- **Export PGN** downloads the original games matching your filters, including games beyond the first page. Use **Export library** to back up your analysis as well.
 - **Batch analysis** analyses your latest unanalysed games in the background. The game you are looking at always goes first.
 - **Export and import** the whole library as a single file, as a backup or to move it to another browser.
 

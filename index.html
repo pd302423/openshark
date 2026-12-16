@@ -92,7 +92,13 @@
 </main>
 
 <main id="vLibrary" class="view lib" hidden aria-label="Library">
-  <div class="vh"><h1>Library</h1><span class="mu" id="libCount"></span></div>
+  <div class="vh">
+    <h1>Library</h1><span class="mu" id="libCount" role="status"></span>
+    <button type="button" id="libPgn" hidden title="Download the original PGNs for all matching games">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      Export PGN
+    </button>
+  </div>
   <div class="card lib-tools" id="libTools">
     <input type="search" id="libQ" placeholder="Search players, openings, dates" aria-label="Search games">
     <button type="button" id="libFBtn" class="fbtn" aria-expanded="false" aria-controls="libTools">Filters</button>
@@ -100,6 +106,7 @@
     <select id="libResult" aria-label="Result"><option value="">Any result</option><option value="w">Won</option><option value="d">Drawn</option><option value="l">Lost</option></select>
     <select id="libSpeed" aria-label="Time control"><option value="">Any time control</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="classical">Classical</option><option value="daily">Daily</option></select>
     <select id="libAn" aria-label="Analysed"><option value="">Analysed or not</option><option value="yes">Analysed</option><option value="no">Not analysed</option></select>
+    <div id="libActive" role="group" aria-label="Active filters" hidden></div>
   </div>
   <div class="card lib-batch">
     <div><b>Batch analysis</b> <span class="mu" id="libBatchSt"></span></div>
