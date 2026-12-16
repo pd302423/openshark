@@ -13,13 +13,20 @@ const gone = new Map();   // id -> timer: games deleted a moment ago, which Undo
 const fens = new Map();   // game id -> final position, worked out when its row first scrolls into view
 const seeThumbs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { seeThumbs.unobserve(e.target); fillThumb(e.target); } }, { rootMargin: '300px' });
 const batch = new Set();
-const F = { q: '', color: '', result: '', speed: '', an: '' };
+const fields = { q: '#libQ', color: '#libColor', result: '#libResult', speed: '#libSpeed', an: '#libAn' };
+const F = {};
 export const outcome = (r, c) => { if (!c) return null; if (r.result === '1/2-1/2') return 'd'; if (r.result === '1-0') return c === 'w' ? 'w' : 'l'; if (r.result === '0-1') return c === 'b' ? 'w' : 'l'; return null; };
 
 export const library = {
   init(open) {
     onOpen = open;
-    for (const id of ['libQ', 'libColor', 'libResult', 'libSpeed', 'libAn']) $('#' + id).addEventListener('input', e => { F[{ libQ: 'q', libColor: 'color', libResult: 'result', libSpeed: 'speed', libAn: 'an' }[id]] = e.target.value; shown = 200; draw(); });
+    for (const selector of Object.values(fields)) $(selector).addEventListener('input', updateFilters);
+    $('#libActive').onclick = e => {
+      const b = e.target.closest('button');
+      if (b) clearFilters(b.dataset.filter);
+    };
+    $('#libPgn').onclick = exportPgn;
+    updateFilters();
     $('#libList').addEventListener('click', onClick);
     $('#libBatchGo').onclick = startBatch;
     for (const id of ['libBatchN', 'libBatchP']) $('#' + id).addEventListener('input', drawBatch);
@@ -39,8 +46,29 @@ export const library = {
   show() { draw(); },
   get games() { return all; },
 };
+function updateFilters() {
+  const buttons = [];
+  for (const [key, selector] of Object.entries(fields)) {
+    const el = $(selector);
+    F[key] = el.value.trim();
+    if (!F[key]) continue;
+    const label = esc(key === 'q' ? '“' + F.q + '”' : el.selectedOptions[0].textContent);
+    buttons.push('<button type="button" class="sm" data-filter="' + key + '" aria-label="Remove ' + label + '"><span>' + label + '</span><span aria-hidden="true">×</span></button>');
+  }
+  const active = $('#libActive');
+  active.hidden = !buttons.length;
+  if (buttons.length > 1) buttons.push('<button type="button" class="sm ghost">Clear all</button>');
+  active.innerHTML = buttons.join('');
+  shown = 200;
+  if (all.length) draw();
+}
+function clearFilters(key) {
+  for (const [k, selector] of Object.entries(fields)) if (!key || k === key) $(selector).value = '';
+  updateFilters();
+  ($('#libActive button') || $('#libQ')).focus();
+}
 function filtered() {
-  const q = F.q.trim().toLowerCase();
+  const q = F.q.toLowerCase();
   return all.filter(r => {
     const c = meColor(r.white, r.black);
     if (q && !(r.white + ' ' + r.black + ' ' + (r.opening || '') + ' ' + (r.eco || '') + ' ' + r.date).toLowerCase().includes(q)) return false;
@@ -55,7 +83,9 @@ function filtered() {
 function draw() {
   const list = filtered(), box = $('#libList');
   // nothing to filter, analyse, export or delete in an empty library
-  for (const el of [$('#libTools'), $('.lib-batch'), $('#libExport'), $('#libClear')]) el.hidden = !all.length;
+  for (const el of [$('#libTools'), $('.lib-batch'), $('#libExport'), $('#libPgn'), $('#libClear')]) el.hidden = !all.length;
+  $('#libPgn').disabled = !list.length;
+  $('#libPgn').setAttribute('aria-label', 'Export PGN for ' + plural(list.length, 'matching game'));
   const nf = ['color', 'result', 'speed', 'an'].filter(k => F[k]).length;
   $('#libFBtn').textContent = 'Filters' + (nf ? ' (' + nf + ')' : '');
   $('#libCount').textContent = all.length ? (list.length === all.length ? plural(all.length, 'game') : list.length + ' of ' + plural(all.length, 'game')) : '';
@@ -148,7 +178,7 @@ async function onClick(e) {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, row = b.closest('[data-id]'), id = row && row.dataset.id;
   if (a === 'more') { shown += 200; draw(); return; }
-  if (a === 'clearf') { for (const k of Object.keys(F)) F[k] = ''; for (const id of ['libQ', 'libColor', 'libResult', 'libSpeed', 'libAn']) $('#' + id).value = ''; shown = 200; draw(); return; }
+  if (a === 'clearf') { clearFilters(); return; }
   if (a === 'import' || a === 'sample') { onOpen({ act: a }); return; }
   const r = all.find(x => x.id === id); if (!r) return;
   if (a === 'open') onOpen({ rec: r });
@@ -201,6 +231,16 @@ function drawBatch() {
     $('#libBatchEst').textContent = todo.length ? 'About ' + fmtDur(batchEst(todo, $('#libBatchP').value)) + ' for ' + plural(todo.length, 'game') + ' on this computer' : '';
     $('#libBatchGo').hidden = false; $('#libBatchStop').hidden = true;
   }
+}
+function exportPgn() {
+  const list = filtered();
+  if (!list.length) return;
+  const games = list.map(r => {
+    const pgn = r.pgn.trim();
+    // Give pasted moves a game boundary even when the preceding game has no result.
+    return list.length > 1 && !/^\[\w+\s+"/.test(pgn) ? '[Event "?"]\n\n' + pgn : pgn;
+  });
+  download('openshark-' + dayKey(Date.now()) + '.pgn', games.join('\n\n') + '\n', 'application/x-chess-pgn');
 }
 async function exportJson() {
   const games = await db.all();
