@@ -1,24 +1,41 @@
 // PGN reading and writing.
 import { rec, stm, moveNo, evStr } from './chessx.js';
 
-// A new game starts at a tag line that follows move text, or at "1." after a game's result.
-// (Not only at [Event]: some programs leave that tag out, and games pasted without tags follow on.)
+const RESULT = /^(1-0|0-1|1\/2-1\/2|\*)$/;
+
+// Splitting and reading must agree on which results belong to the main line.
+// Match whole tags and comments so their contents never count as moves or variations.
+function* mainLine(src) {
+  // The second alternative keeps an incomplete tag together at the end of a download chunk.
+  const tokens = /\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]|\[\w+\s+"[^\n]*$|\{[^}]*\}?|;[^\n]*|[()}]|[^\s{}();]+/g;
+  let depth = 0;
+  for (const token of src.matchAll(tokens)) {
+    const word = token[0];
+    if (word === '(') depth++;
+    else if (word === ')') depth = Math.max(0, depth - 1);
+    else if (!depth && word !== '}' && word[0] !== ';') yield token;
+  }
+}
+
+// A new game starts at a tag after move text, or at "1." after a game's result.
 export function splitGames(t) {
   t = String(t || '').replace(/\r/g, '').replace(/^\uFEFF/, '');
-  const out = []; let cur = [], moves = false, ended = false, depth = 0;
-  const push = () => { const g = cur.join('\n'); if (g.trim()) out.push(g); cur = []; moves = false; ended = false; };
-  for (const line of t.split('\n')) {
-    const l = line.trim();
-    if (!depth && /^\[\w+\s+"/.test(l)) { if (moves) push(); cur.push(line); continue; }
-    if (l && !depth && ended && /^1\.(?!\d)/.test(l)) push();
-    cur.push(line);
-    if (l) {
-      moves = true;
-      for (const ch of l) { if (ch === '{') depth++; else if (ch === '}') depth = Math.max(0, depth - 1); }
-      if (!depth && /(?:^|\s)(?:1-0|0-1|1\/2-1\/2|\*)$/.test(l)) ended = true;
+  const out = [];
+  let start = 0, moves = false, ended = false;
+  for (const token of mainLine(t)) {
+    const [word, tag] = token;
+    if (word[0] === '{') continue;
+    if ((tag && moves) || (ended && /^1\.(?!\d)/.test(word))) {
+      out.push(t.slice(start, token.index).trimEnd());
+      start = token.index;
+      moves = ended = false;
     }
+    if (!tag) moves = true;
+    if (RESULT.test(word)) ended = true;
   }
-  push();
+  // Keep the final fragment intact: streaming imports append the next chunk to it.
+  const last = t.slice(start);
+  if (last.trim()) out.push(last);
   return out;
 }
 const toSec = s => s.split(':').reduce((a, v) => a * 60 + parseFloat(v), 0);
@@ -26,23 +43,16 @@ export function hsh(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) 
 
 // Main line only: variations, NAGs and comments are skipped, except clock times.
 export function parseGame(src) {
-  const H = {};
-  const body = src.replace(/\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]/g, (m, k, v) => { H[k] = v.replace(/\\(.)/g, '$1'); return ' '; });
-  if (H.Variant && !/^(standard|chess)$/i.test(H.Variant)) throw new Error('This is a ' + H.Variant + ' game. Only standard chess can be reviewed.');
-  const toks = []; let i = 0, d = 0; const n = body.length;
-  while (i < n) {
-    const c = body[i];
-    if (c === '{') { let j = body.indexOf('}', i); if (j < 0) j = n; if (!d) toks.push({ c: body.slice(i + 1, j) }); i = j + 1; continue; }
-    if (c === ';') { let j = body.indexOf('\n', i); if (j < 0) j = n; i = j + 1; continue; }
-    if (c === '(') { d++; i++; continue; }
-    if (c === ')') { d = Math.max(0, d - 1); i++; continue; }
-    if (/\s/.test(c)) { i++; continue; }
-    let j = i; while (j < n && !/[\s{}();]/.test(body[j])) j++;
-    const w = body.slice(i, j); i = j;
-    if (d || /^\$\d+$/.test(w) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(w)) continue;
-    const mv = w.replace(/^\d+\.+/, '').replace(/[!?]+$/, '');
+  const H = {}, toks = [];
+  for (const [word, tag, value] of mainLine(src)) {
+    if (tag) { H[tag] = value.replace(/\\(.)/g, '$1'); continue; }
+    if (word[0] === '{') { toks.push({ c: word }); continue; }
+    if (RESULT.test(word)) { H.Result ||= word; continue; }
+    if (/^\$\d+$/.test(word)) continue;
+    const mv = word.replace(/^\d+\.+/, '').replace(/[!?]+$/, '');
     if (mv) toks.push({ m: mv });
   }
+  if (H.Variant && !/^(standard|chess)$/i.test(H.Variant)) throw new Error('This is a ' + H.Variant + ' game. Only standard chess can be reviewed.');
   const ch = new Chess();
   if (H.FEN && !ch.load(H.FEN)) throw new Error('The starting position in this PGN could not be read.');
   const moves = [], fens = [ch.fen()];
