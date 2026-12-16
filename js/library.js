@@ -2,9 +2,9 @@
 import { $, $$, esc, bus, toast, plural, niceDate, download, throttle, fmtDur, gameTime, dayKey, dayName, clock } from './util.js';
 import { S, setS, meColor } from './settings.js';
 import { db, unpack } from './store.js';
-import { parseGame, meta, tcLabel } from './pgn.js';
+import { parseGame, meta, tcLabel, libraryPgn } from './pgn.js';
 import { analyzer, isDone } from './analyzer.js';
-import { reviewGame, summary } from './classify.js';
+import { reviewGame, summary, SUMMARY_VERSION } from './classify.js';
 import { PRESETS, perPos } from './engine.js';
 import { pieceUrl, THEMES } from './board.js';
 
@@ -16,6 +16,39 @@ const batch = new Set();
 const fields = { q: '#libQ', color: '#libColor', result: '#libResult', speed: '#libSpeed', an: '#libAn' };
 const F = {};
 export const outcome = (r, c) => { if (!c) return null; if (r.result === '1/2-1/2') return 'd'; if (r.result === '1-0') return c === 'w' ? 'w' : 'l'; if (r.result === '0-1') return c === 'b' ? 'w' : 'l'; return null; };
+
+// Refresh old totals one game at a time, outside the startup path. No
+// engine work or sync notifications are needed for a local recalculation.
+const pending = new Map();
+let updating = false;
+function refreshSummaries(records) {
+  for (const r of records) {
+    if (r.sum && (r.sum.v || 0) < SUMMARY_VERSION && r.an) pending.set(r.id, r);
+  }
+  if (updating || !pending.size) return;
+  updating = true;
+  const later = fn => globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1000 }) : setTimeout(fn, 20);
+  let changed = 0;
+  async function step() {
+    const [id, r] = pending.entries().next().value;
+    pending.delete(id);
+    try {
+      const g = parseGame(r.pgn);
+      g.an = unpack(r.an, g.fens.length);
+      if (isDone(g)) {
+        reviewGame(g);
+        if (await db.updateSummary(r, summary(g), g.open, g.eco)) changed++;
+      }
+    } catch (e) { /* Keep unreadable or unwritable records intact. */ }
+    if (!pending.size || changed >= 25) {
+      if (changed) bus.emit('library');
+      changed = 0;
+    }
+    if (pending.size) later(step);
+    else updating = false;
+  }
+  later(step);
+}
 
 export const library = {
   init(open) {
@@ -42,7 +75,16 @@ export const library = {
     bus.on('analysis', throttle(ev => { if (ev.state === 'done' || ev.state === 'idle') this.load(); else drawBatch(); }, 300));
     bus.on('settings', k => { if (k === 'me' || k === 'theme' || k === 'pieces') { if (k === 'me') delta = ratingDeltas(all); if (!$('#vLibrary').hidden) draw(); } });
   },
-  async load() { all = (await db.all()).filter(r => !gone.has(r.id)); all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.added - a.added); delta = ratingDeltas(all); for (const e of $$('.libN')) e.textContent = all.length || ''; if (!$('#vLibrary').hidden) draw(); else drawBatch(); return all; },
+  async load() {
+    all = (await db.all()).filter(r => !gone.has(r.id));
+    all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.added - a.added);
+    refreshSummaries(all);
+    delta = ratingDeltas(all);
+    for (const e of $$('.libN')) e.textContent = all.length || '';
+    if (!$('#vLibrary').hidden) draw(); else drawBatch();
+    bus.emit('library-loaded');
+    return all;
+  },
   show() { draw(); },
   get games() { return all; },
 };
@@ -206,7 +248,7 @@ function startBatch() {
   const preset = $('#libBatchP').value, todo = batchTodo();
   if (!todo.length) { toast('Every game in this list is already analysed.'); return; }
   for (const r of todo) {
-    try { const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); if (r.depth && r.depth !== preset) g.an = g.an.map(() => undefined); analyzer.add(g, preset, 0); batch.add(r.id); } catch (e) { /* unreadable game */ }
+    try { const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); analyzer.add(g, preset, 0); batch.add(r.id); } catch (e) { /* unreadable game */ }
   }
   setS('preset', preset);
   toast('Analysing ' + plural(todo.length, 'game') + ' in the background. You can keep using the app.');
@@ -235,12 +277,7 @@ function drawBatch() {
 function exportPgn() {
   const list = filtered();
   if (!list.length) return;
-  const games = list.map(r => {
-    const pgn = r.pgn.trim();
-    // Give pasted moves a game boundary even when the preceding game has no result.
-    return list.length > 1 && !/^\[\w+\s+"/.test(pgn) ? '[Event "?"]\n\n' + pgn : pgn;
-  });
-  download('openshark-' + dayKey(Date.now()) + '.pgn', games.join('\n\n') + '\n', 'application/x-chess-pgn');
+  download('openshark-' + dayKey(Date.now()) + '.pgn', libraryPgn(list), 'application/x-chess-pgn');
 }
 async function exportJson() {
   const games = await db.all();
@@ -278,6 +315,7 @@ function cleanRec(r) {
   if (Array.isArray(r.an) && r.an.length === g.fens.length && r.an.every(okAn)) {
     g.an = unpack(r.an, g.fens.length);
     Object.assign(out, { an: r.an, depth: PRESETS[r.depth] ? r.depth : 'standard', engine: String(r.engine || '').slice(0, 60) });
+    if (!isDone(g) && Object.hasOwn(PRESETS, r.targetDepth)) out.targetDepth = r.targetDepth;
     if (isDone(g)) { reviewGame(g); out.sum = summary(g); out.analysedAt = Number.isFinite(r.analysedAt) ? r.analysedAt : Date.now(); }
   }
   return out;

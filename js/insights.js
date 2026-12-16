@@ -13,7 +13,7 @@ import { outcome } from './library.js';
 import { sc, Wof, swing, stm, oth, C, uo, fork, see, VAL, cpW } from './chessx.js';
 import { gameTime } from './util.js';
 
-const V = 5;                                 // bump when what is worked out changes
+const V = 6;                                 // bump when what is worked out changes
 const keyOf = r => r.id + '|' + (r.analysedAt || 0) + '|' + (r.depth || '');
 let mem = null, dirty = false, saveT = null;
 async function cache() {

@@ -2,7 +2,7 @@
 
 Review your chess games with Stockfish 19, in your browser or on your own computer. Import games from chess.com or lichess, or paste a PGN. Every move gets a rating (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss or Blunder), with accuracy for both players and a coach that explains each mistake in plain English, like *"6. Nxd4?? lets them fork your king and knight with 6...Qe4+"*. Games and their analysis are saved, so you get stats across everything you have played, puzzles made from your own games, and practice bots that replay your mistakes to check whether you make them again.
 
-Everything runs on your device. There's no account and no tracking, and your games are not uploaded anywhere.
+Stockfish runs on your device. You can review games without an account. If you sign in for sync, OpenShark stores your library, analysis and chess usernames in Google Firebase.
 
 **[Open the app in your browser →](https://pd302423.github.io/openshark/)**  Nothing to install.
 
@@ -12,9 +12,9 @@ Everything runs on your device. There's no account and no tracking, and your gam
 
 ## Use it in your browser
 
-Open **<https://pd302423.github.io/openshark/>**. There's no download, sign-up or setup, and it works on computers, tablets and phones.
+Open **<https://pd302423.github.io/openshark/>** on a computer, tablet or phone. Choose to continue without signing in, or sign in to sync across devices.
 
-- **Your games stay in your browser** on that device. Nothing is sent to the website.
+- **Local storage.** Each browser keeps a copy of your games. Signing out stops syncing and leaves that copy on the device.
 - **Install it as an app.** Use the **Install** button in the app's header, or your browser's menu (on iPhone and iPad: Share → Add to Home Screen). It then opens in its own window.
 - **It works offline** after your first visit.
 - **The engine** is Stockfish 19 Lite, running inside your browser on several threads. The first visit reloads the page once to turn that on.
@@ -75,9 +75,10 @@ Then choose the engine in Settings. Setup accepts these options:
   - by username from **chess.com** or **lichess**, month by month, for this month, the last 3 months, 12 months or all time;
   - by pasting or dropping **PGN** files that hold any number of games.
 - **Every game is saved** in your browser.
-- **New games arrive on their own.** Tick *Keep adding this player’s new games automatically* when you import, or turn it on in **Settings → New games**. While the app is open it checks chess.com or lichess every few minutes, and when you come back to it, then adds new games to the library and, if you like, analyses them. A web page can’t run while it is closed, so games you play meanwhile arrive the next time you open it.
+- **New games** can be added automatically. Tick *Keep adding this player’s new games automatically* during import, or choose a site and username in **Settings → New games**. Each device checks when OpenShark opens, when you return or reconnect, and every five minutes while it is visible. A closed app catches up on the next visit. A chess site may take time to list a finished game.
+- **Check now** in **Account → New games from** or **Settings → New games** asks the selected chess site directly. The separate **Check every game now** button compares your library with Firebase.
 - **Search and filter** by player, opening, colour, result, time control, or whether a game is analysed. Remove individual filters or use **Clear all** to reset the list.
-- **Export PGN** downloads the original games matching your filters, including games beyond the first page. Use **Export library** to back up your analysis as well.
+- **Export PGN** downloads all the games matching your filters, including games beyond the first page. It keeps comments and variations and supplies a missing result marker. Use **Export library** to back up your analysis as well.
 - **Batch analysis** analyses your latest unanalysed games in the background. The game you are looking at always goes first.
 - **Export and import** the whole library as a single file, as a backup or to move it to another browser.
 
@@ -157,7 +158,9 @@ The voices are recorded files in `sounds/lines/`, one MP3 per line (160 lines, a
 | Stockfish 19 | natively, on all cores | `npm run setup` |
 | Any UCI engine | natively | Add it yourself (see below). |
 
-**Speed.** Analysis runs one single-threaded engine per processor core, because the positions in a game are independent and extra threads barely speed up a search to a fixed depth. The game you open also gets a quick report within seconds, which is then checked again at the depth you chose and updated when that finishes. Measured on a laptop with 8 cores and 16 threads, for a 44-move game (88 positions) at Standard:
+**Speed.** OpenShark runs several independent positions at once. Automatic mode limits phones and tablets to two browser engines to reduce battery and memory use. When you open a game for review, you get a Quick report first. After an interruption, OpenShark can resume a partial Quick pass and then check every position at the requested depth. Stopping during refinement leaves the last complete report available.
+
+The following times were measured on a laptop with 8 cores and 16 threads for a 44-move game (88 positions) at Standard.
 
 | Engine | Quick report | Full analysis |
 |---|---|---|
@@ -213,10 +216,10 @@ Each position is searched to a fixed depth with the engine's two best lines. Eac
 
 On top of that, some moves get a special rating:
 
-- **Brilliant**: a sound piece sacrifice. You leave a piece to be taken but lose less than 2% and keep at least an even game. It isn't given when you were already completely winning, unless the sacrifice is the only move that forces mate.
-- **Great**: the only good move. It is the engine's top move and every other move is at least 15% worse. Simple recaptures, escapes from check and taking a free piece don't count.
+- **Brilliant** requires a sound piece sacrifice. OpenShark follows up to eight half-moves after the offer to check for quick material recovery, even on a different square. Outside forced mates, it needs at least six half-moves of evidence, a lasting investment of at least two pawns, less than two percentage points of lost winning chance and at least an even position. A trivially winning alternative normally rules it out.
+- **Great** requires the engine’s first choice and a distinct legal second choice at least 15 percentage points worse, checked against the evaluation before and after the move. Simple recaptures, escaping check, obvious material wins and mate in one are excluded.
 - **Miss**: a chance let go. Your opponent had just made a mistake and you gave the advantage back, or you had a forced mate and played something else.
-- **Book**: a move from the opening book.
+- **Book** recognises opening positions reached in different move orders at the same ply. It yields to a clear evaluation loss. For example, after `1.e4 e5 2.Nc3 Bc5 3.Nf3 Nc6 4.Nxe5`, the coach shows how `4...Nxe5 5.d4` forks the bishop and knight. Select a move under **If they take** to play the line on the board.
 - **Forced**: the only legal move.
 
 Each move's accuracy comes from the drop in winning chance. A game's accuracy combines a volatility-weighted mean and a harmonic mean of those, as lichess does.
@@ -246,17 +249,18 @@ Any event without a file of its own plays the wooden board sound.
 
 ## Accounts and sync
 
-Sign in with Google, or with an email and password, on your computer and your phone to have the same library on both. Games, their analysis and your usernames are copied between your devices as they change, usually within a second or two. Each device still keeps its whole library in the browser, so it works offline; changes made offline are sent when you are back online.
+Sign in with Google or an email and password to share games, analysis and chess usernames between devices. OpenShark keeps a local copy and queues offline changes for upload when you reconnect.
 
-- **Your computer does the analysing.** Games a signed-in phone adds (for example through *New games*) are analysed by your computer the next time OpenShark is open there, and the results appear on the phone.
-- **Privacy:** your games are stored in [Google Firebase](https://firebase.google.com/) (Cloud Firestore) under your account, and the database rules let only you read or change them.
+- **Your phone can work independently.** Once synced usernames and games arrive, OpenShark can identify the site you play on and start checking it from the phone. If several accounts match, it picks the one with the most saved games. You can change the player or turn checks off in **Settings → New games**. An explicit choice on that device takes precedence.
+- **Analyse them straight away** runs Stockfish locally on newly imported games, including on a signed-in phone. Turn it off on that device to save battery. A synced computer can also analyse recent unreviewed games when its own setting is on.
+- **Privacy.** Google Firebase Authentication handles sign-in. Cloud Firestore stores your synced library and chess usernames under your account. The included database rules restrict access to the signed-in owner.
 - **Email accounts** start syncing once the address is confirmed with the link we email you. Google accounts sync straight away.
-- **Limits:** the database rules only accept the records the app writes (a game under 128 KB, up to 20 usernames), so the project can't be used to store anything else. On the free plan the shared project allows about 20,000 saves a day; if that runs out, syncing waits until the next day and nothing is lost.
+- **Limits.** The included database rules allow game records smaller than 128 KiB and up to 20 usernames. If a save fails, check **Account → Sync** for the error and use **Export library** to keep a backup.
 - **Signing out** stops syncing on that device. Its library stays there.
 
 ### Setting up sync for your own copy
 
-A copy of this repository has no accounts: `js/firebase-config.js` is `null`, so it runs fully offline, with your games kept only in your browser, and it never signs in to the project behind the published site. The published site gets its config when it is published: [`.github/workflows/pages.yml`](.github/workflows/pages.yml) writes it from the repository variable `FIREBASE_CONFIG` (the `firebaseConfig` object as JSON), and the site is published from GitHub Actions (**Settings → Pages → Source: GitHub Actions**).
+By default, a local copy has `FIREBASE = null` in `js/firebase-config.js` and keeps games in this browser. The [Pages workflow](.github/workflows/pages.yml) runs the tests, builds the published site with the repository variable `FIREBASE_CONFIG` (the Firebase web configuration as JSON), and publishes through GitHub Actions.
 
 To give your own copy accounts, use your own Firebase project, on the free Spark plan:
 
@@ -269,8 +273,16 @@ To give your own copy accounts, use your own Firebase project, on the free Spark
 ## Your data and safety
 
 - **Saved games** are kept in your browser's storage for the address you use: the website, or `http://127.0.0.1:8642` when you run it on your computer. Each address, browser and device has its own separate library. Use **Library → Export library** to back yours up or move it.
-- **Imports** go straight from your browser to the public chess.com and lichess APIs. Nothing else is sent anywhere.
+- **Imports and automatic checks** send the requested username and date range directly to the selected public chess.com or lichess API. A pasted PGN is processed locally. With sync enabled, saved games and their analysis also go to Firebase.
 - **The local server** listens only on `127.0.0.1` and only answers its own page, so other websites you visit can't use it to run your engines. It passes only a short list of UCI commands to an engine. It only runs engines that setup installed, that you added to `engines/` or `engines.json`, or that are on your PATH under a known name.
+
+## Development and tests
+
+Run `npm ci --ignore-scripts` followed by `npm test`. The Node tests use recorded Stockfish results, so no account, network access or running engine is required after installation. For the browser suite, run `npx playwright-core install --only-shell chromium` once and then `npm run test:browser`. The tests intercept network requests, simulate both orders of Firebase’s initial snapshots and run the bundled Stockfish worker against a simulated Chess.com import. GitHub Actions also tests PGN export, the clickable fork and the static site build before publishing.
+
+The [rating fixtures](test/fixtures/stockfish.json) cover 186 moves from the central fork example, the Evergreen Game, the Immortal Game and Byrne–Fischer (1956). For each distinct FEN, a fresh Stockfish 19 Lite single-threaded process used 32 MB of hash, MultiPV 2 and depth 14. Each variation retains at most ten half-moves. The saved ratings document expected behaviour for regression testing. Review changes to those labels against the lines and the dedicated tactical tests. Existing library totals are recalculated locally from saved lines as the browser becomes idle.
+
+The generated opening index ships with the app. To rebuild it, check out [lichess-org/chess-openings at the pinned revision](https://github.com/lichess-org/chess-openings/tree/48a8c0e733facfdc9a3723fe882e51ec28014074), then run `npm run build:book -- /path/to/chess-openings`. The generator combines the five TSV files with OpenShark’s original lines and the central fork example. The service worker includes the resulting index for offline use.
 
 ## Hosting it on a web server
 

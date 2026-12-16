@@ -23,6 +23,10 @@ The corresponding source code is at:
 - the full-strength browser build from the [stockfish.js 19.0.2 release](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.2);
 - the native Stockfish 19 for your system from the [official Stockfish release](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19). This archive includes its own source code and licence.
 
+## Opening names and positions
+
+The generated `js/book-data.js` includes data from [Lichess chess-openings](https://github.com/lichess-org/chess-openings/tree/48a8c0e733facfdc9a3723fe882e51ec28014074), dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The build script adds OpenShark’s own opening lines.
+
 ## Chess pieces
 
 The piece sets in `pieces/` were taken from [lichess](https://github.com/lichess-org/lila/tree/master/public/piece). Each is credited to its author as lichess credits it:

@@ -152,7 +152,11 @@ class Pool {
   constructor(spec) {
     // the full-size network is 99 MB in every copy, so it runs as 2 engines sharing the threads
     const full = spec.id === 'web-full', cap = full ? 2 : spec.kind === 'native' ? 64 : 8;
-    const w = Math.max(1, Math.min(cap, S.threads || physical()));
+    // Automatic analysis also runs on phones. Limit simultaneous WASM
+    // instances there unless the player explicitly chose a worker count.
+    const touch = globalThis.matchMedia?.('(pointer: coarse)').matches;
+    const auto = touch && spec.kind === 'web' ? Math.min(2, physical()) : physical();
+    const w = Math.max(1, Math.min(cap, S.threads || auto));
     const t = full ? Math.max(1, Math.floor(threadsFor(spec) / w)) : 1, hash = S.hash ? Math.max(16, Math.round(S.hash / w)) : spec.kind === 'native' ? 64 : 32; // (capped again in configure)
     this.spec = spec; this.q = []; this.busy = new Set(); this.dead = false;
     this.engines = Array.from({ length: w }, () => Object.assign(new Engine(spec, 'analysis'), { tw: t, hw: hash }));

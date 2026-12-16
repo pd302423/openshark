@@ -3,6 +3,7 @@
 import { $, $$, esc, bus, toast, plural, niceDate } from './util.js';
 import { S, meColor } from './settings.js';
 import { sync } from './sync.js';
+import { watch } from './watch.js';
 import { outcome } from './library.js';
 
 let getGames = () => [];
@@ -30,10 +31,17 @@ function draw() {
   const u = sync.user, games = getGames(), mine = games.filter(r => meColor(r.white, r.black));
   const wdl = { w: 0, d: 0, l: 0 }; for (const r of mine) { const o = outcome(r, meColor(r.white, r.black)); if (o) wdl[o]++; }
   const first = mine.reduce((m, r) => !m || (r.date && r.date < m) ? r.date : m, '');
+  const checkStatus = watch.busy ? 'Checking…' : S.watchErr ? S.watchErr
+    : S.watchLast ? 'Checked ' + ago(S.watchLast) : 'Waiting for the first check';
+  const source = watch.on()
+    ? esc(S.watchUser) + ' on ' + esc(S.watchSite) +
+      ' <button type="button" class="lnk sm" data-a="refresh"' + (watch.busy ? ' disabled' : '') + '>Check now</button>' +
+      '<br><span class="mu sm">' + esc(checkStatus) + '</span>'
+    : 'Off · <button type="button" class="lnk sm" data-a="new-games">Set up new games</button>';
   const chess = '<section class="card"><h3>Your chess here</h3>' +
     '<div class="acc-n"><div><b>' + games.length.toLocaleString() + '</b><span>games saved</span></div><div><b>' + games.filter(r => r.sum).length.toLocaleString() + '</b><span>analysed</span></div><div><b>' + (mine.length ? Math.round((wdl.w + wdl.d / 2) / mine.length * 100) + '%' : '–') + '</b><span>your score</span></div></div>' +
     '<dl class="kv"><dt>Usernames</dt><dd>' + (S.me.length ? S.me.map(esc).join(', ') : '–') + '</dd>' +
-    '<dt>New games from</dt><dd>' + (S.watchOn ? esc(S.watchUser) + ' on ' + esc(S.watchSite) : 'Off') + '</dd>' +
+    '<dt>New games from</dt><dd>' + source + '</dd>' +
     '<dt>Results</dt><dd>' + wdl.w + ' won · ' + wdl.d + ' drawn · ' + wdl.l + ' lost</dd>' +
     '<dt>First game</dt><dd>' + (first ? esc(niceDate(first)) : '–') + '</dd></dl>' +
     '<div class="row"><a class="btn" href="#stats">See your stats</a><button type="button" data-a="settings">Change usernames</button></div></section>';
@@ -54,7 +62,7 @@ function draw() {
     '<dt>Member since</dt><dd>' + longDate(u.created) + '</dd>' +
     '<dt>Last sign-in</dt><dd>' + longDate(u.last) + '</dd></dl>' +
     '<div class="row">' + (u.provider === 'Email and password' ? '<button type="button" data-a="reset">Change password</button>' : '') + '<button type="button" data-a="out">Sign out</button></div></section>' +
-    '<section class="card"><h3>Sync</h3><p>' + esc(syncLine) + '</p>' + (st === 'verify' ? '<div class="row"><button type="button" class="pri" data-a="recheck">I’ve confirmed it</button><button type="button" data-a="verify">Send the link again</button></div>' : '<div class="row"><button type="button" data-a="check">Check every game now</button></div>') + '<p class="mu sm">Your games, their analysis and your usernames are kept in step on every device where you sign in. ' + (sync.analysesElsewhere ? 'This phone leaves analysis to your computer.' : 'This device analyses new games that arrive from your phone.') + ' Only you can read your games.</p></section>' +
+    '<section class="card"><h3>Sync</h3><p>' + esc(syncLine) + '</p>' + (st === 'verify' ? '<div class="row"><button type="button" class="pri" data-a="recheck">I’ve confirmed it</button><button type="button" data-a="verify">Send the link again</button></div>' : '<div class="row"><button type="button" data-a="check">Check every game now</button></div>') + '<p class="mu sm">Your games, their analysis and your usernames are kept in step on every device where you sign in. This device can check the chess site and analyse the games it imports independently.</p></section>' +
     chess + '</div>';
   paint($('#aAva'), u);
 }
@@ -63,7 +71,18 @@ async function onClick(e) {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a;
   try {
-    if (a === 'settings') { $('#bSettings').click(); setTimeout(() => { const m = $('#setMe'); if (m) { m.scrollIntoView({ block: 'center' }); m.focus(); } }, 200); }
+    if (a === 'settings' || a === 'new-games') {
+      $('#bSettings').click();
+      setTimeout(() => {
+        const input = $(a === 'settings' ? '#setMe' : '#setWatchUser');
+        if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); }
+      }, 200);
+    }
+    else if (a === 'refresh') {
+      b.disabled = true;
+      try { if (!(await watch.check(true))) toast('No new games from ' + S.watchSite + '.'); }
+      finally { draw(); }
+    }
     else if (a === 'rename') { const n = prompt('Your name', sync.user.name); if (n != null && n.trim()) { await sync.rename(n); toast('Name changed.'); draw(); menu(); } }
     else if (a === 'recheck') { toast(await sync.recheck() ? 'Email confirmed. Syncing now.' : 'Not confirmed yet. Open the link in the email we sent, then try again.', 5000); }
     else if (a === 'check') {
@@ -85,7 +104,8 @@ export const account = {
     getGames = games;
     $('#accBody').addEventListener('click', onClick);
     bus.on('sync', () => { menu(); draw(); });
-    bus.on('library', () => draw());
+    bus.on('library-loaded', draw);
+    bus.on('watch', draw);
     bus.on('settings', k => { if (k === 'me' || k === 'watchOn') draw(); });
     menu();
   },

@@ -14,10 +14,10 @@ export const DEF = {
   notation: 'san',      // 'san' or 'figurine'
   live: false,          // live engine lines on
   watchOn: false, watchSite: 'chess.com', watchUser: '', watchAnalyse: true,   // add new games automatically (watch.js)
-  watchSince: 0, watchLast: 0, watchSeen: [], watchErr: '',
-  watchAuto: false,
+  watchSince: 0, watchLast: 0, watchSeen: [], watchRemoved: [], watchErr: '',
+  watchAuto: false, watchDisabled: false, // distinguish an explicit opt-out from an empty first sync
   welcomed: false,      // has seen the welcome and sign-in page (signin.html)
-  syncOn: false,        // signed in for sync on this device (sync.js)     // set once the app has tried to turn the watcher on by itself (watch.js auto)
+  syncOn: false,        // signed in for sync on this device (sync.js)
   tab: 'report',
   botElo: 0, botElos: {}, botSide: 'r', premove: true, voice: true,   // the Coach view's bots (trainer.js): each bot's rating, 0 = like your opponents; voice: the bots and the crab speak
   timing: {},           // measured seconds per position: { 'engineId|preset': [sum, count] }

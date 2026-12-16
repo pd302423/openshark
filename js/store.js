@@ -42,6 +42,17 @@ export const db = {
     await new Promise((res, rej) => { const t = d.transaction('games', 'readwrite'), s = t.objectStore('games'); for (const g of puts) s.put(g); for (const id of dels) s.delete(id); t.oncomplete = res; t.onerror = () => rej(t.error); });
     changed();
   },
+  // Rebuild derived stats from already saved lines. Re-read in the same
+  // transaction so an edit, reanalysis or deletion always wins the race.
+  async updateSummary(before, sum, opening, eco) {
+    const s = await store('games', 'readwrite');
+    const r = s ? await req(s.get(before.id)) : mem.games.get(before.id);
+    if (!r?.sum || (r.sum.v || 0) >= sum.v || r.pgn !== before.pgn ||
+        r.u !== before.u || r.analysedAt !== before.analysedAt || r.depth !== before.depth) return false;
+    const next = { ...r, sum, opening, eco };
+    if (s) await req(s.put(next)); else mem.games.set(r.id, next);
+    return true;
+  },
   async del(id) { const s = await store('games', 'readwrite'); if (s) await req(s.delete(id)); else mem.games.delete(id); changed(); tell({ del: [id] }); },
   async all() { const s = await store('games', 'readonly'); return s ? req(s.getAll()) : [...mem.games.values()]; },
   async ids() { const s = await store('games', 'readonly'); return new Set(s ? await req(s.getAllKeys()) : mem.games.keys()); },

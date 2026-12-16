@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import chess from 'chess.js';
-import { annotatedPgn, meta, parseGame, splitGames } from '../js/pgn.js';
+import { annotatedPgn, libraryPgn, meta, parseGame, splitGames } from '../js/pgn.js';
 
 // The browser loads this version as a global in index.html.
 globalThis.Chess = chess.Chess;
@@ -61,4 +61,40 @@ test('a streamed import can pause inside a tag, result or comment', () => {
     const tail = parts.pop();
     assert.deepEqual(parts.concat(splitGames(tail + pgn.slice(i))), expected, 'chunk ending at ' + i);
   }
+});
+
+test('flexible tag spacing survives any streaming boundary', () => {
+  const pgn = '1.e4 e5 1-0\n[ Event "Next" ]\n[White "B\\"ob"  ]\n1.d4 d5*\ne4 c5 0-1';
+  const games = splitGames(pgn);
+  assert.deepEqual(games.map(s => parseGame(s).H.Result), ['1-0', '*', '0-1']);
+  assert.equal(parseGame(games[1]).H.White, 'B"ob');
+  for (let i = 1; i < pgn.length; ++i) {
+    const parts = splitGames(pgn.slice(0, i)), tail = parts.pop();
+    assert.deepEqual(parts.concat(splitGames(tail + pgn.slice(i))), games, 'split at ' + i);
+  }
+});
+
+test('library export terminates resultless games and preserves comments and variations', () => {
+  const records = [
+    { pgn: '1.e4 e5 {0-1} (1...c5 1-0) ; keep this' },
+    { pgn: '[White "Alice"]\n[Result "1-0"]\n\n1.d4 d5' },
+    { pgn: '[Result "0-1"]\n\n1.c4 e5 * {ended}' },
+    { pgn: '1.Nf3 d5', result: '1/2-1/2' },
+  ];
+  const text = libraryPgn(records);
+  assert.match(text, /\{0-1\} \(1\.\.\.c5 1-0\) ; keep this\n\*/);
+  assert.match(text, /1\.c4 e5 0-1 \{ended\}/);
+  const games = splitGames(text).map(parseGame);
+  assert.deepEqual(games.map(g => g.H.Result), ['*', '1-0', '0-1', '1/2-1/2']);
+  assert.ok(games.every(g => g.moves.length === 2));
+  assert.equal(libraryPgn(games.map(g => meta(g))), text);
+  assert.equal(libraryPgn([]), '');
+});
+
+test('export separates an attached asterisk from a replacement result', () => {
+  const pgn = libraryPgn([{ pgn: '[Result "1-0"]\n1.e4 e5*' }]);
+  assert.match(pgn, /e5 1-0\n$/);
+  assert.equal(parseGame(pgn).moves.length, 2);
+  assert.equal(parseGame('[Result "?"]\n1.e4 e5 0-1').H.Result, '0-1');
+  assert.match(annotatedPgn({ ...parseGame('1.e4'), an: [] }), /\[Result "\*"\]/);
 });

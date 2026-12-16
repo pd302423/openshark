@@ -11,10 +11,10 @@ import { $, esc, bus, plural, niceDate } from './util.js';
 import { S, setS } from './settings.js';
 import { db } from './store.js';
 import { C, stm, numSan, sanOf, uo, rec, sc, Wof, mat, flipF, getMe, setMe, VAL } from './chessx.js';
-import { BK, bookKey } from './book.js';
+import { openingAt } from './book.js';
 import { play, kindFor } from './sound.js';
 import { CRAB_SVG } from './crab.js';
-import { TAGS, ideaOf } from './coach.js';
+import { TAGS, ideaOf, tacticText } from './coach.js';
 import { CL, KEY, ORD, reviewGame, summary, PHASES } from './classify.js';
 import { review } from './review.js';
 import { parseGame } from './pgn.js';
@@ -661,6 +661,9 @@ function moveCard(v) {
     (h.c && CL[h.c] ? '<span class="id">' + esc(CL[h.c].n) + (best ? '' : ': the engine’s choice too') + '</span>' : '') + '</div>';
   if (best) { const id = ideaOf(h.f, best); rows += '<div class="co-row">' + dot('g') + '<span class="k">Best</span><b>' + esc(j.bst) + '</b><span class="ev">' + (sb ? evalTxt(mineS(sb)) : '') + '</span>' + (id ? '<span class="id">It ' + esc(id) + '.</span>' : '') + '</div>'; }
   if (rep) { const id = ideaOf(h.fa, rep); rows += '<div class="co-row">' + dot('o') + '<span class="k">Best answer</span><b>' + esc(numSan(h.fa, sanOf(h.fa, rep))) + '</b><span class="ev"></span>' + (id ? '<span class="id">It ' + esc(id) + '.</span>' : '') + '</div>'; }
+  const context = Q.rep?.g?.ctx[v.i];
+  const tactic = context && tacticText(context, h.c);
+  if (tactic) rows += '<p class="co-cost">' + esc(tactic) + '</p>';
   const cost = best ? '<p class="co-cost">Winning chances for ' + (mine ? 'you' : charOf(Q.kind).name) + ' <b>' + Math.round(j.Wb * 100) + '%</b> → <b>' + Math.round(j.Wa * 100) + '%</b> · move accuracy <b>' + moveAcc(j).toFixed(0) + '</b></p>' : '';
   const seg = [['after', 'The move'], ['better', best ? 'Best move' : 'Arrows'], ['reply', 'Best answer']].map(([m, n]) => '<button type="button" data-co="mode" data-m="' + m + '" aria-pressed="' + (v.mode === m) + '">' + n + '</button>').join('');
   const leg = v.mode === 'reply' ? '<span>' + dot('o') + 'the best answer to it</span>' : v.mode === 'line' ? '<span>' + dot('g') + 'the side to move</span><span>' + dot('o') + 'the other side</span>'
@@ -683,9 +686,11 @@ function moveCard(v) {
 }
 function openingName() {
   if (Q.start !== START) return '';
-  const sans = []; let nm = '';
-  for (const h of Q.hist) { sans.push(h.m.san); const k = bookKey(sans); if (BK.has(k)) nm = BK.get(k); else break; }
-  return nm;
+  for (let i = Q.hist.length - 1; i >= 0; i--) {
+    const hit = openingAt(Q.hist[i].fa, i + 1);
+    if (hit) return hit.name;
+  }
+  return '';
 }
 // the pieces each side has taken, and who is ahead in material
 const GLYPH = { w: { p: '♙', n: '♘', b: '♗', r: '♖', q: '♕' }, b: { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' } }, FULL = { p: 8, n: 2, b: 2, r: 2, q: 1 };

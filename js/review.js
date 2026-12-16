@@ -6,7 +6,7 @@ import { CL, ORD, BAD, KEY, LISTED, FINE, art, rate, reviewGame, isDone, keyMome
 import { why, note, headline, TAGS } from './coach.js';
 import { talk, CRAB_SVG } from './crab.js';
 import { parseGame, annotatedPgn, tcLabel } from './pgn.js';
-import { BK, bookKey } from './book.js';
+import { openingAt } from './book.js';
 import { Board, pieceUrl } from './board.js';
 import { play, kindFor } from './sound.js';
 import { analyzer, evx } from './analyzer.js';
@@ -69,7 +69,7 @@ export const review = {
   // open a saved library record; preset = analyse it now if not analysed
   async openRec(r, preset) {
     pq = null;
-    const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); g.depth = r.depth; g.engine = r.engine;
+    const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); g.depth = PRESETS[r.targetDepth] ? r.targetDepth : r.depth; g.engine = r.engine;
     load(g);
     if (preset && !isDone(g)) analyzer.add(g, preset, front());
     setS('lastId', r.id);
@@ -93,7 +93,7 @@ export const review = {
     G.err = '';
     // An analysed game keeps its report while every move is checked again; each result replaces the old one as it comes.
     if (isDone(G)) { analyzer.add(G, preset, front(), { redo: true }); renderAll(); return; }
-    if (G.depth !== preset) { G.an = G.an.map(() => undefined); reviewGame(G); if (mode === 'retry') { ply = rt ? rt.k + 1 : ply; mode = 'review'; rt = null; } }
+    if (G.depth !== preset && mode === 'retry') { ply = rt ? rt.k + 1 : ply; mode = 'review'; rt = null; }
     analyzer.add(G, preset, front()); renderAll();
   },
   render: () => renderAll(),
@@ -189,8 +189,10 @@ function onMove(from, to, promo, dropped) {
 function addNode(m, f, fa) {
   if (!vr) vr = { base: ply, list: [], cur: 0 };
   vr.list.length = vr.cur;
-  const sans = G.moves.slice(0, vr.base).map(q => q.san).concat(vr.list.map(v => v.m.san), [m.san]), key = bookKey(sans);
-  const node = { m, f, fa, a1: undefined, cls: null, x: null, msg: '', book: !G.H.FEN && BK.has(key), bn: BK.get(key) };
+  const hit = !G.H.FEN && openingAt(fa, vr.base + vr.list.length + 1);
+  const previous = vr.list.at(-1)?.m || G.moves[vr.base - 1];
+  const recap = !!(previous?.captured && m.captured && previous.to === m.to);
+  const node = { m, f, fa, a1: undefined, cls: null, x: null, msg: '', book: !!hit, bn: hit?.name, recap };
   vr.list.push(node); vr.cur = vr.list.length;
   rateNode(node);
   return node;
@@ -199,7 +201,7 @@ async function rateNode(node) {
   try {
     const [a0, a1] = await Promise.all([evx(node.f), evx(node.fa)]);
     node.a1 = a1;
-    if (a0) { const x = { f: node.f, fa: node.fa, m: node.m, a0, a1, book: node.book, bn: node.bn, prev: null }; node.cls = rate(x); node.x = x; }
+    if (a0) { const x = { f: node.f, fa: node.fa, m: node.m, a0, a1, book: node.book, bn: node.bn, recap: node.recap, prev: null }; node.cls = rate(x); node.x = x; }
   } catch (e) { node.msg = e.message || 'The engine could not rate this move.'; }
   if (vr && vr.list.includes(node)) refresh();
 }
@@ -291,7 +293,7 @@ function drawHead() {
 }
 // what each move rating means, in plain words
 const RDEF = [
-  ['brilliant', 'A sacrifice that works: you give up material on purpose and it is still the best move, or close to it.'],
+  ['brilliant', 'A strong sacrifice that forces mate or leaves material invested beyond the immediate tactic.'],
   ['great', 'The one strong move in a position where the others are clearly worse, often one that turns the game.'],
   ['best', 'The engine’s first choice.'],
   ['excellent', 'Almost as good as the best move.'],
@@ -371,7 +373,12 @@ function lineHtml(f, pv, n = 8) {
 }
 let crabSaid = '';
 function drawCoach() {
-  let h = '', t = '', line = '', b = '', mood = 'happy', say = null;
+  let h = '', t = '', line = '', lineTitle = 'Best line', b = '', mood = 'happy', say = null;
+  const showExchange = x => {
+    const { moves, recovered } = x.exchange;
+    lineTitle = 'If they take';
+    line = lineHtml(x.fa, moves.map(step => step.uci), recovered >= 0 ? recovered + 2 : 8);
+  };
   const ev = a => '<span class="ev">' + esc(a) + '</span>';
   const busy = analyzer.has(G.id), done = isDone(G);
   if (mode === 'retry' && rt) {
@@ -387,7 +394,8 @@ function drawCoach() {
     h = (v.cls ? badge(v.cls, 1) : '') + '<b>' + (v.cls ? esc(headline(numSan(v.f, v.m.san), v.cls)) : esc(numSan(v.f, v.m.san))) + '</b>' + (v.a1 !== undefined ? ev(evStr(v.a1, v.fa)) : '');
     t = v.msg || (v.x ? note(v.x, v.cls) : 'Checking this move…');
     say = v.msg ? { mood: 'hmm', text: v.msg } : v.x ? talk(v.x, v.cls, { open: G.open }) : { mood: 'think', text: pickWait(v.f) };
-    if (v.x && v.cls && !FINE[v.cls] && v.x.a0) line = lineHtml(v.f, (v.x.a0[1] || '').split(' '));
+    if (v.x?.exchange && FINE[v.cls]) showExchange(v.x);
+    else if (v.x && v.cls && !FINE[v.cls] && v.x.a0) line = lineHtml(v.f, (v.x.a0[1] || '').split(' '));
     b = '<button data-a="undo" type="button">Take back</button><button data-a="cont" type="button">Back to the game</button>';
   } else if (G.err) { h = '<b>Analysis stopped</b>'; t = G.err; mood = 'worried'; b = '<button data-a="resume" type="button" class="pri">Try again</button>'; }
   else if (ply === 0) {
@@ -405,7 +413,8 @@ function drawCoach() {
       h = badge(c, 1) + '<b>' + esc(headline(numSan(G.fens[k], m.san), c)) + '</b>' + ev(evStr(G.an[ply], G.fens[ply]));
       t = note(G.ctx[k], c, G.open);
       say = talk(G.ctx[k], c, { open: G.open });
-      if (!FINE[c] && G.ctx[k].a0) line = lineHtml(G.fens[k], (G.ctx[k].a0[1] || '').split(' '));
+      if (G.ctx[k].exchange && FINE[c]) showExchange(G.ctx[k]);
+      else if (!FINE[c] && G.ctx[k].a0) line = lineHtml(G.fens[k], (G.ctx[k].a0[1] || '').split(' '));
       if (BAD[c]) b += '<button data-a="retry" type="button" class="pri">Retry</button>';
     }
     const ks = keyList(), nx = ks.find(p => p > ply), pv = [...ks].reverse().find(p => p < ply);
@@ -421,7 +430,7 @@ function drawCoach() {
     const hop = say.text !== crabSaid; crabSaid = say.text;
     body = '<div class="crabrow"><div class="crab m-' + say.mood + (hop ? ' hop' : '') + '" role="img" aria-label="Coach crab">' + CRAB_SVG + '</div><div class="bubble"><p class="ch-tx">' + esc(say.text) + '</p></div></div>';
   }
-  $('#coach').innerHTML = '<div class="ch-hd">' + h + '</div>' + body + (line ? '<div class="ch-ln"><span class="mu">Best line</span>' + line + '</div>' : '') + prog + (b ? '<div class="bt">' + b + '</div>' : '');
+  $('#coach').innerHTML = '<div class="ch-hd">' + h + '</div>' + body + (line ? '<div class="ch-ln"><span class="mu">' + lineTitle + '</span>' + line + '</div>' : '') + prog + (b ? '<div class="bt">' + b + '</div>' : '');
 }
 const WAIT = ['Hmm, let me think about this one…', 'Counting the attackers and defenders…', 'Thinking… beep boop.', 'Give me a second to look deeper…', 'Checking every capture and check…'];
 const pickWait = f => { let h = 0; for (let i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) | 0; return WAIT[Math.abs(h) % WAIT.length]; };
@@ -520,7 +529,7 @@ function drawReport() {
   const T = G.time, rows = [];
   if (G.acpl) rows.push(['Pawns lost per move', G.acpl.w != null ? (G.acpl.w / 100).toFixed(2) : '–', G.acpl.b != null ? (G.acpl.b / 100).toFixed(2) : '–']);
   rows.push(['Moves', G.moves.filter(m => m.color === 'w').length, G.moves.filter(m => m.color === 'b').length]);
-  const bk = { w: 0, b: 0 }; G.book.forEach((x, k) => { if (x) bk[G.moves[k].color]++; }); rows.push(['Book moves', bk.w, bk.b]);
+  const bk = { w: 0, b: 0 }; G.cls.forEach((x, k) => { if (x === 'book') bk[G.moves[k].color]++; }); rows.push(['Book moves', bk.w, bk.b]);
   if (G.adv && done) rows.push(['Biggest advantage', advStr(G.adv.w), advStr(G.adv.b)]);
   if (T) {
     rows.push(['Time used', fmtDur(T.w.used), fmtDur(T.b.used)]);
@@ -543,8 +552,8 @@ function drawReport() {
     s += '<h3 class="rp-h">Why the mistakes happened</h3><div class="tg">' + tg.map(c => '<div><span class="av ' + c + '"></span>' + Object.entries(G.tags[c]).sort((x, y) => y[1] - x[1]).map(([k, v]) => '<span class="chip">' + TAGS[k] + (v > 1 ? ' ×' + v : '') + '</span>').join('') + '</div>').join('') + '</div>';
   }
   // opening
-  const outK = G.book.length ? G.book.filter(Boolean).length : 0;
-  s += '<h3 class="rp-h">Opening</h3><p class="op">' + esc(G.open || 'Unknown opening') + (G.H.ECO ? ' <span class="chip">' + esc(G.H.ECO) + '</span>' : '') + (outK < G.moves.length && outK > 0 ? '<br><span class="mu">Left the book with ' + label(G.fens[outK], G.moves[outK]) + '</span>' : '') + '</p>';
+  const outK = G.cls.lastIndexOf('book') + 1;
+  s += '<h3 class="rp-h">Opening</h3><p class="op">' + esc(G.open || 'Unknown opening') + (G.eco ? ' <span class="chip">' + esc(G.eco) + '</span>' : '') + (outK < G.moves.length && outK > 0 ? '<br><span class="mu">Left the book with ' + label(G.fens[outK], G.moves[outK]) + '</span>' : '') + '</p>';
   if (T) s += '<h3 class="rp-h">Clock</h3><div class="clk-leg"><span><i style="background:var(--s1)"></i>White</span><span><i style="background:var(--s2)"></i>Black</span></div><div id="clockBox" class="chart"><svg id="clockSvg" role="img" aria-label="Clock time left after each move"></svg><div class="tip" hidden></div></div>';
   box.innerHTML = s;
   if (S.tab === 'report') drawClock();

@@ -1,7 +1,7 @@
 // Move ratings, accuracy, centipawn loss, game phases, time use and the per-game summary kept for stats.
-import { C, sc, Wof, Wstm, Ww, cpW, see, flipF, sqOf, VAL } from './chessx.js';
+import { C, sc, Wof, Wstm, Ww, cpW, see, flipF, VAL, mat, pvMoves, uo } from './chessx.js';
 import { why } from './coach.js';
-import { BK, bookKey } from './book.js';
+import { openingOf } from './book.js';
 import { hdrOpening, tcOf } from './pgn.js';
 
 export const CL = {
@@ -24,36 +24,83 @@ export const LISTED = { brilliant: 1, great: 1, book: 1, inaccuracy: 1, mistake:
 export const FINE = { best: 1, brilliant: 1, great: 1, book: 1, forced: 1 };
 export const art = c => /^[aeiou]/i.test(CL[c].n) ? 'an' : 'a';
 
-// Is the move a real sacrifice? (a piece can be taken and the exchange loses material)
-export function sac(x) {
-  const { m, f, fa } = x; if (m.piece === 'p' || m.piece === 'k') return false;
-  const g = see(fa, m.to);
-  if ((m.captured ? VAL[m.captured] : 0) - Math.max(0, g) <= -2) { x.sacP = m.piece; return true; }
-  const c0 = C(f); if (c0.in_check()) return false;
-  const fl = flipF(f), ca = C(fa), got = m.captured ? VAL[m.captured] : 0;
-  for (const q of sqOf(fa, m.color)) {
-    if (q === m.to) continue; const p = ca.get(q); if (!p || VAL[p.type] < 3) continue;
-    if (got - see(fa, q) > -2) continue;
-    if (fl && see(fl, q) >= 2) continue;
-    x.sacP = p.type; return true;
+// A static exchange identifies an offer, not its outcome. Consider the
+// moved piece first, then other pieces newly exposed by this move.
+function offer(x) {
+  const { m, f, fa } = x;
+  if (m.piece === 'p' || m.piece === 'k') return null;
+  const cost = (VAL[m.captured] || 0) + 2;
+  if (see(fa, m.to) >= cost) return { square: m.to, piece: m.piece };
+  if (x.book || C(f).in_check()) return null;
+  const before = flipF(f);
+  const targets = C(fa).moves({ verbose: true }).filter(r => VAL[r.captured] >= cost);
+  for (const r of targets) {
+    if (r.to === m.to || see(fa, r.to) < cost) continue;
+    if (before && see(before, r.to) >= 2) continue;
+    return { square: r.to, piece: r.captured };
   }
-  return false;
+  return null;
+}
+
+// Follow legal engine moves across squares, including quiet moves such as
+// a pawn fork. Compare against the material BEFORE the original capture.
+export function sac(x) {
+  const offered = offer(x);
+  if (!offered) return false;
+  x.sacP = offered.piece;
+  const mating = x.a1 && sc(x.a1[0]).mate < 0;
+  const lines = [x.a1?.[1], x.a1?.[3]];
+  if (x.a0?.[1]?.startsWith(x.m.uci + ' ')) lines.push(x.a0[1].slice(x.m.uci.length + 1));
+  for (const line of lines) {
+    if (!line || line.slice(2, 4) !== offered.square) continue;
+    const moves = pvMoves(x.fa, line, 8);
+    if (moves[0]?.m.captured !== offered.piece) continue;
+    const initial = mat(x.f, x.m.color);
+    const balance = moves.map(step => mat(step.fa, x.m.color) - initial);
+    // A recapture may be followed immediately by a countercapture. Count
+    // recovery only if it survives that reply or ends the sequence.
+    const recovered = balance.findIndex((v, i) => i > 0 && v >= 0 &&
+      (i === balance.length - 1 || balance[i + 1] >= 0));
+    x.exchange = { moves, recovered };
+    if (mating) return true;
+    if (recovered >= 0) return false;
+    // A truncated line cannot establish a lasting material investment.
+    return moves.length >= 6 && balance.at(-1) <= -2;
+  }
+  // A forced mate remains decisive even if the best defence declines.
+  return !!mating;
+}
+
+function secondChoice(f, a0, best) {
+  const other = a0[3]?.split(' ')[0];
+  if (a0[2] == null || !other || other === best || !C(f).move(uo(other))) return null;
+  return Wof(sc(a0[2]));
 }
 
 // x = { f, fa, m, a0 (engine before), a1 (engine after), book, bn, prev, recap }
 export function rate(x) {
   const { f, fa, m, a0, a1 } = x;
   const s1 = sc(a0[0]), Wb = Wof(s1), Wa = 1 - Wstm(a1, fa); x.Wb = Wb; x.Wa = Wa; x.loss = Math.max(0, Wb - Wa);
-  if (x.book) return 'book';
+  // A named gambit or trap should not hide a clear error.
+  if (x.book && x.loss < 0.05) {
+    if (m.captured && m.piece !== 'p') sac(x);
+    return 'book';
+  }
   const c = C(f); if (c.moves().length === 1) return 'forced';
   const loss = x.loss, best = (a0[1] || '').split(' ')[0];
-  const s2 = a0[2] != null ? sc(a0[2]) : null, W2 = s2 ? Wof(s2) : null;
+  const s2 = a0[2] != null ? sc(a0[2]) : null;
   const sA = a1 ? sc(a1[0]) : null;
-  // the only move that forces mate counts as brilliant even when other moves also win
-  const onlyMate = s1.mate > 0 && !(s2 && s2.mate > 0);
-  if (loss < 0.02 && Wa >= 0.5 && (W2 == null || W2 < 0.9 || onlyMate) && !x.recap && sac(x)) return 'brilliant';
-  if (m.uci === best) {
-    if (W2 != null && Wb - W2 >= 0.15 && Wb >= 0.3 && !c.in_check() && !x.recap && !(m.captured && see(f, m.to) >= 2)) return 'great';
+  const top = m.uci === best;
+  const accurate = loss < 0.02 && !x.recap;
+  const W2 = accurate && (top || Wa >= 0.5) ? secondChoice(f, a0, best) : null;
+  const onlyMate = top && s1.mate > 0 && sA?.mate < 0 && !(s2?.mate > 0);
+  if (accurate && Wa >= 0.5 && (onlyMate || (W2 ?? Wb) < 0.9) && sac(x)) return 'brilliant';
+  if (top) {
+    // Great needs a real, distinct alternative and a meaningful advantage
+    // after the move. Do not double-reward obvious exchanges or mate in one.
+    if (accurate && W2 != null && Math.min(Wb, Wa) - W2 >= 0.15 && Wa >= 0.3 &&
+        !c.in_check() && s1.mate !== 1 && !(x.exchange?.recovered >= 0) &&
+        !(m.captured && see(f, m.to) >= 2)) return 'great';
     return 'best';
   }
   if (s1.mate > 0) {
@@ -67,10 +114,11 @@ export function rate(x) {
 }
 
 export function bookOf(g) {
-  g.book = []; let inB = !g.H.FEN, bn = ''; const sans = [];
-  g.moves.forEach((m, i) => { if (!inB) return; sans.push(m.san); const k = bookKey(sans); if (BK.has(k)) { bn = BK.get(k); g.book[i] = bn; } else inB = false; });
+  const opening = openingOf(g);
+  g.book = opening.book;
   g.bookN = g.book.filter(Boolean).length;
-  g.open = hdrOpening(g.H) || bn;
+  g.open = hdrOpening(g.H) || opening.name;
+  g.eco = g.H.ECO || opening.eco;
 }
 export function rateK(g, k) {
   const a0 = g.an[k], a1 = g.an[k + 1]; if (a0 === undefined || a1 === undefined || a0 === null) return;
@@ -172,6 +220,7 @@ export function reviewGame(g) {
   const n = g.moves.length;
   g.cls = new Array(n).fill(null); g.loss = new Array(n).fill(null); g.ctx = [];
   for (let k = 0; k < n; k++) rateK(g, k);
+  g.bookN = g.cls.filter(c => c === 'book').length;
   accuracy(g); acpl(g); phases(g); timeUse(g);
   g.tags = { w: {}, b: {} }; g.code = [];
   g.cls.forEach((c, k) => { if (c && BAD[c] && g.ctx[k]) { const code = why(g.ctx[k]).code, s = g.moves[k].color; g.code[k] = code; g.tags[s][code] = (g.tags[s][code] || 0) + 1; } });
@@ -182,6 +231,7 @@ export function reviewGame(g) {
 export const isDone = g => g.an.every(a => a !== undefined);
 
 // Small summary stored with the game, used by the stats page.
+export const SUMMARY_VERSION = 2;
 export function summary(g) {
   const cnt = { w: {}, b: {} };
   g.cls.forEach((c, k) => { if (c) { const s = g.moves[k].color; cnt[s][c] = (cnt[s][c] || 0) + 1; } });
@@ -191,7 +241,7 @@ export function summary(g) {
   bad.sort((a, b) => b.loss - a.loss);
   const tm = g.time ? { thr: g.time.thr, w: { used: Math.round(g.time.w.used), n: g.time.w.n, low: g.time.w.low, lowBad: g.time.w.lowBad }, b: { used: Math.round(g.time.b.used), n: g.time.b.n, low: g.time.b.low, lowBad: g.time.b.lowBad } } : null;
   return {
-    v: 1, acc: g.acc ? { w: r1(g.acc.w), b: r1(g.acc.b) } : null, acpl: g.acpl, cnt,
+    v: SUMMARY_VERSION, acc: g.acc ? { w: r1(g.acc.w), b: r1(g.acc.b) } : null, acpl: g.acpl, cnt,
     ph: g.phAcc ? { w: g.phAcc.w.map(r1), b: g.phAcc.b.map(r1) } : null,
     tags: g.tags, time: tm, adv: g.adv, book: g.bookN || 0, bad: bad.slice(0, 30),
     moves: { w: g.moves.filter(m => m.color === 'w').length, b: g.moves.filter(m => m.color === 'b').length },

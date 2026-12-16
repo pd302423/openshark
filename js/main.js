@@ -11,7 +11,7 @@ import { watch } from './watch.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
-import { sync, COARSE } from './sync.js';
+import { sync } from './sync.js';
 import { account } from './account.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
 import { GL } from './chessx.js';
@@ -69,7 +69,7 @@ async function openSettings(at) {
   $('#setBody').innerHTML =
     (sync.available ? '<section id="setAcct"><h3>Account and sync</h3><div id="setAcctB"></div></section>' : '') +
     '<section><h3>You</h3><label>Your usernames, separated by commas. Your side goes at the bottom of the board and stats count these games.<input type="text" id="setMe" value="' + esc(S.me.join(', ')) + '" autocomplete="off" spellcheck="false"></label></section>' +
-    '<section id="setNew"><h3>New games</h3><p class="mu sm">While this app is open it checks for your new games every few minutes and adds them to your library. Games you play while it is closed arrive the next time you open it.</p>' +
+    '<section id="setNew"><h3>New games</h3><p class="mu sm">This device checks the selected site when you return and every five minutes while the app is visible. Automatic analysis uses this device’s processor and battery.</p>' +
     '<div class="fr">' + tog('setWatch', S.watchOn, 'Add new games automatically') + tog('setWatchA', S.watchAnalyse, 'Analyse them straight away') + '</div>' +
     '<div class="fr2"><label>Site' + sel('setWatchSite', [['chess.com', 'chess.com'], ['lichess', 'lichess']], S.watchSite) + '</label><label>Username<input type="text" id="setWatchUser" value="' + esc(S.watchUser || S.lastUser || S.me[0] || '') + '" autocomplete="off" spellcheck="false"></label></div>' +
     '<p class="mu sm"><span id="setWatchSt"></span> <button type="button" class="lnk sm" id="setWatchNow">Check now</button></p></section>' +
@@ -127,8 +127,8 @@ function watchStatus() {
 function watchControls() {
   const user = () => $('#setWatchUser').value.trim(), site = () => $('#setWatchSite').value;
   const ok = u => /^[\w-]{2,30}$/.test(u);
-  const apply = () => { if (ok(user())) watch.follow(site(), user()); else { $('#setWatch').checked = false; setS('watchOn', false); toast('Enter your ' + site() + ' username first.'); } watchStatus(); };
-  $('#setWatch').onchange = e => { if (e.target.checked) apply(); else { setS('watchOn', false); watchStatus(); } };
+  const apply = () => { if (ok(user())) watch.follow(site(), user()); else { $('#setWatch').checked = false; watch.disable(); toast('Enter your ' + site() + ' username first.'); } watchStatus(); };
+  $('#setWatch').onchange = e => { if (e.target.checked) apply(); else { watch.disable(); watchStatus(); } };
   $('#setWatchUser').onchange = $('#setWatchSite').onchange = () => { if (S.watchOn) apply(); };
   $('#setWatchA').onchange = e => setS('watchAnalyse', e.target.checked);
   $('#setWatchNow').onclick = async () => {
@@ -145,7 +145,7 @@ function acctControls() {
   const u = sync.user, st = sync.state;
   if (!u) {
     box.innerHTML = '<p class="mu sm">Sign in (Google or email) on your computer and your phone to have the same library, analysis and stats on both, kept in step as you go. ' +
-      (COARSE ? 'Analysis runs on your computer; this phone shows the results.' : 'This computer analyses new games; your phone shows the results.') + ' Your games are stored privately for your account in Google Firebase.</p>' +
+      'Each device can import and analyse new games on its own. Sync stores games, analysis and usernames in Google Firebase.</p>' +
       (st === 'starting' ? '<p class="mu sm">Checking your sign-in…</p>' : st === 'error' ? '<p class="err sm">' + esc(sync.error) + '</p>' : '') +
       '<p><button type="button" class="pri" id="setSignIn">Sign in</button></p>';
     $('#setSignIn').onclick = () => sync.signIn();

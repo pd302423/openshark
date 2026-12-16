@@ -15,23 +15,30 @@ export const analyzer = {
   // g: an in-memory game ({ id, fens, moves, an, rec? }); higher prio runs first
   add(g, preset, prio = 0, o = {}) {
     const old = jobs.find(j => j.g.id === g.id);
-    // a quick pass first only for the game on screen, and only when nothing of it is analysed yet
-    const quick = prio > 0 && preset !== 'quick' && g.an.every(a => a === undefined);
-    if (old) { old.g = g; old.preset = preset; old.prio = Math.max(old.prio, prio); old.gen++; old.quick = quick; old.redo = null; }
-    else jobs.push({ g, preset, prio, n: 0, gen: 0, quick, redo: null });
-    g.depth = preset; g.err = ''; g.refining = false;
-    // redo: go through an analysed game again, keeping its results until each new one arrives
-    if (o.redo && g.an.every(a => a !== undefined)) {
-      const j = jobs.find(x => x.g.id === g.id);
-      j.quick = false; j.redo = new Set(g.an.map((a, i) => a === null ? -1 : i).filter(i => i >= 0)); j.redoN = j.redo.size;
-      g.refining = true;
+    if (old?.original) restore(old);
+    const previous = g.passDepth || g.rec?.depth || g.depth;
+    const complete = isDone(g);
+    const empty = g.an.every(a => a === undefined);
+    // A checkpoint describes the pass that produced it, not the user's
+    // eventual target. Finish a partial Quick pass before refining it.
+    const quick = !complete && prio > 0 && preset !== 'quick' && (empty || previous === 'quick');
+    const pass = quick ? 'quick' : preset;
+    if (!complete && !empty && previous !== pass && g.rec) {
+      g.an = g.an.map(a => a === null ? null : undefined);
+      if (g.cls) reviewGame(g);
     }
+    const job = old || { gen: 0, prio };
+    Object.assign(job, { g, preset, prio: Math.max(job.prio, prio), n: 0,
+      gen: job.gen + 1, quick, redo: null, original: null });
+    if (!old) jobs.push(job);
+    g.depth = preset; g.passDepth = pass; g.err = ''; g.refining = false;
+    if (complete && (o.redo || (previous && previous !== preset))) beginRedo(job, previous);
     jobs.sort((a, b) => b.prio - a.prio);
     bus.emit('analysis', { g, state: 'queued' });
     if (!running) loop();
   },
-  remove(id) { const i = jobs.findIndex(j => j.g.id === id); if (i >= 0) { const [j] = jobs.splice(i, 1); j.g.refining = false; bus.emit('analysis', { g: j.g, state: 'stopped' }); } },
-  clear(filter = () => true) { for (let i = jobs.length - 1; i >= 0; i--) if (filter(jobs[i])) { const [j] = jobs.splice(i, 1); j.g.refining = false; bus.emit('analysis', { g: j.g, state: 'stopped' }); } },
+  remove(id) { const i = jobs.findIndex(j => j.g.id === id); if (i >= 0) { const [j] = jobs.splice(i, 1); restore(j); bus.emit('analysis', { g: j.g, state: 'stopped' }); } },
+  clear(filter = () => true) { for (let i = jobs.length - 1; i >= 0; i--) if (filter(jobs[i])) { const [j] = jobs.splice(i, 1); restore(j); bus.emit('analysis', { g: j.g, state: 'stopped' }); } },
   // while a quick report is being refined: [positions refined, positions to refine]
   refined: id => { const j = jobs.find(x => x.g.id === id); return j && j.redo ? [j.redoN - j.redo.size, j.redoN] : null; },
   has: id => jobs.some(j => j.g.id === id),
@@ -40,6 +47,26 @@ export const analyzer = {
   busy: () => running,
   current: () => cur,
 };
+
+function beginRedo(j, previous) {
+  const g = j.g;
+  j.original = { an: g.an.slice(), depth: previous, engine: g.engine };
+  j.redo = new Set(g.an.map((a, i) => a === null ? -1 : i).filter(i => i >= 0));
+  j.redoN = j.redo.size;
+  g.refining = true;
+}
+
+// Stopping or failing halfway through refinement must leave a consistent
+// report in memory, just as reopening the last complete saved report does.
+function restore(j) {
+  const g = j.g;
+  if (j.original) {
+    Object.assign(g, j.original);
+    g.passDepth = g.depth;
+    reviewGame(g);
+  }
+  g.refining = false;
+}
 
 // the next position to analyse: the first one not done and not already being analysed, best job first
 function nextPos(flight) {
@@ -53,14 +80,17 @@ const left = j => j.redo ? j.redo.size : j.g.an.includes(undefined) ? 1 : 0;
 function after(j, i) {
   const g = j.g;
   if (g.cls) { if (i > 0 && g.an[i - 1] !== undefined) rateK(g, i - 1); if (i + 1 < g.an.length && g.an[i + 1] !== undefined) rateK(g, i); }
-  bus.emit('analysis', { g, state: 'progress', i, n: g.an.length });
   // partial progress is kept every few positions (not while refining: the quick report is already kept whole)
-  if (!j.redo && ++j.n % 8 === 0 && g.rec) { g.rec.an = pack(g.an); g.rec.depth = j.quick ? 'quick' : j.preset; db.put(g.rec, true).catch(() => {}); }
+  if (!j.redo && ++j.n % 8 === 0 && g.rec && !isDone(g)) {
+    Object.assign(g.rec, { an: pack(g.an), depth: g.passDepth, targetDepth: j.preset });
+    db.put(g.rec, true).catch(() => {});
+  }
+  bus.emit('analysis', { g, state: 'progress', i, n: g.an.length });
 }
 async function loop() {
   running = true;
   try { await work(); }
-  catch (e) { console.error(e); for (const j of jobs.splice(0)) { j.g.err = 'Analysis stopped: ' + (e.message || e); bus.emit('analysis', { g: j.g, state: 'error', err: j.g.err }); } }
+  catch (e) { console.error(e); for (const j of jobs.splice(0)) { restore(j); j.g.err = 'Analysis stopped: ' + (e.message || e); bus.emit('analysis', { g: j.g, state: 'error', err: j.g.err }); } }
   finally { cur = null; running = false; bus.emit('analysis', { state: 'idle' }); }
 }
 async function work() {
@@ -69,7 +99,7 @@ async function work() {
   while (jobs.length) {
     let pool;
     try { pool = await engineFor('analysis'); }
-    catch (e) { for (const j of jobs.splice(0)) { j.g.err = e.message || 'The engine could not be started.'; bus.emit('analysis', { g: j.g, state: 'error', err: j.g.err }); } break; }
+    catch (e) { for (const j of jobs.splice(0)) { restore(j); j.g.err = e.message || 'The engine could not be started.'; bus.emit('analysis', { g: j.g, state: 'error', err: j.g.err }); } break; }
     while (flight.size < (held ? Math.max(1, pool.size >> 1) : pool.size)) {
       const pick = nextPos(flight); if (!pick) break;
       const { j, i } = pick, g = j.g, key = g.id + '|' + i, gen = j.gen, depth = j.quick ? 'quick' : j.preset, P = PRESETS[depth] || PRESETS.standard;
@@ -84,13 +114,15 @@ async function work() {
         after(j, i);
       }, e => {
         flight.delete(key);
+        if (j.gen !== gen || !jobs.includes(j)) return;
         if (e && e.retry) return; // the engine was swapped in Settings: this position is picked up again
         const k = jobs.indexOf(j); if (k >= 0) jobs.splice(k, 1);
+        restore(j);
         g.err = (e && e.message) || 'The engine stopped.'; bus.emit('analysis', { g, state: 'error', err: g.err });
       }));
     }
     for (const j of jobs.slice()) {
-      if (left(j)) continue;
+      if (!jobs.includes(j) || left(j)) continue;
       if (j.quick) { await quickDone(j); continue; }
       jobs.splice(jobs.indexOf(j), 1); await finish(j);
     }
@@ -101,19 +133,20 @@ async function work() {
 }
 // the quick pass is complete: show and keep that report, then go through the game again at full depth
 async function quickDone(j) {
-  const g = j.g;
+  const g = j.g, gen = j.gen;
   reviewGame(g);
-  if (g.rec) { Object.assign(g.rec, { an: pack(g.an), depth: 'quick', engine: g.engine || '', analysedAt: Date.now(), sum: summary(g) }); await db.put(g.rec).catch(() => {}); }
+  if (g.rec) { delete g.rec.targetDepth; Object.assign(g.rec, { an: pack(g.an), depth: 'quick', engine: g.engine || '', analysedAt: Date.now(), sum: summary(g) }); await db.put(g.rec).catch(() => {}); }
+  if (j.gen !== gen || !jobs.includes(j)) return;
   j.quick = false; j.n = 0;
-  j.redo = new Set(g.an.map((a, i) => a === null ? -1 : i).filter(i => i >= 0)); j.redoN = j.redo.size;
-  g.refining = true;
+  beginRedo(j, 'quick');
   bus.emit('analysis', { g, state: 'quick' });
 }
 async function finish(j) {
   const g = j.g;
-  g.refining = false;
+  g.refining = false; g.passDepth = j.preset;
   reviewGame(g);
   if (g.rec) {
+    delete g.rec.targetDepth;
     Object.assign(g.rec, { an: pack(g.an), depth: j.preset, engine: g.engine || '', analysedAt: Date.now(), sum: summary(g) });
     // the review is done either way; only keeping it can fail (storage full or blocked)
     try { await db.put(g.rec); } catch (e) { bus.emit('engine-error', { msg: 'The analysis could not be saved: ' + (e.message || e) + '. Free some space or export your library.' }); }

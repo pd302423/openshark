@@ -1,5 +1,6 @@
 // PGN reading and writing.
 import { rec, stm, moveNo, evStr } from './chessx.js';
+import { openingOf } from './book.js';
 
 const RESULT = /^(1-0|0-1|1\/2-1\/2|\*)$/;
 
@@ -7,7 +8,7 @@ const RESULT = /^(1-0|0-1|1\/2-1\/2|\*)$/;
 // Match whole tags and comments so their contents never count as moves or variations.
 function* mainLine(src) {
   // The second alternative keeps an incomplete tag together at the end of a download chunk.
-  const tokens = /\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]|\[\w+\s+"[^\n]*$|\{[^}]*\}?|;[^\n]*|[()}]|[^\s{}();]+/g;
+  const tokens = /\[\s*(\w+)\s*"((?:[^"\\]|\\.)*)"\s*\]|\[\s*\w*\s*(?:"(?:[^"\\]|\\.)*(?:\\|"\s*)?)?$|\{[^}]*\}?|;[^\n]*|[()}]|\*|[^\s{}();*\[]+|\[/g;
   let depth = 0;
   for (const token of src.matchAll(tokens)) {
     const word = token[0];
@@ -17,7 +18,7 @@ function* mainLine(src) {
   }
 }
 
-// A new game starts at a tag after move text, or at "1." after a game's result.
+// A new game starts at a tag after move text, or at the first move after a result.
 export function splitGames(t) {
   t = String(t || '').replace(/\r/g, '').replace(/^\uFEFF/, '');
   const out = [];
@@ -25,7 +26,7 @@ export function splitGames(t) {
   for (const token of mainLine(t)) {
     const [word, tag] = token;
     if (word[0] === '{') continue;
-    if ((tag && moves) || (ended && /^1\.(?!\d)/.test(word))) {
+    if ((tag && moves) || (ended && /^(?:1\.(?!\d)|[a-hKQRBNO])/.test(word))) {
       out.push(t.slice(start, token.index).trimEnd());
       start = token.index;
       moves = ended = false;
@@ -45,7 +46,10 @@ export function hsh(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) 
 export function parseGame(src) {
   const H = {}, toks = [];
   for (const [word, tag, value] of mainLine(src)) {
-    if (tag) { H[tag] = value.replace(/\\(.)/g, '$1'); continue; }
+    if (tag) {
+      if (tag !== 'Result' || RESULT.test(value)) H[tag] = value.replace(/\\(.)/g, '$1');
+      continue;
+    }
     if (word[0] === '{') { toks.push({ c: word }); continue; }
     if (RESULT.test(word)) { H.Result ||= word; continue; }
     if (/^\$\d+$/.test(word)) continue;
@@ -105,22 +109,49 @@ export const tcLabel = tc => { const t = tcOf(tc); if (!t) return ''; if (t.dail
 // The record stored in the library for a parsed game.
 export function meta(g, source) {
   const H = g.H, d = (H.UTCDate || H.Date || '').replace(/\./g, '-');
+  const opening = openingOf(g);
   return {
     id: g.id, pgn: g.src, src: source || 'pgn',
     white: H.White || 'White', black: H.Black || 'Black',
     welo: +H.WhiteElo || null, belo: +H.BlackElo || null,
     date: /^\d{4}-\d\d-\d\d$/.test(d) ? d : '', time: H.UTCTime || H.StartTime || '',
     result: H.Result || '*', tc: H.TimeControl || '', speed: speedOf(H.TimeControl, H.Event),
-    eco: H.ECO || '', opening: hdrOpening(H), term: H.Termination || '', url: gameUrl(H),
+    eco: H.ECO || opening.eco, opening: hdrOpening(H) || opening.name, term: H.Termination || '', url: gameUrl(H),
     plies: g.moves.length, added: Date.now(), an: null, sum: null,
   };
+}
+
+// Export the source text without regenerating moves, comments or variations.
+// A result inside a comment or side line cannot terminate the main line.
+export function libraryPgn(records) {
+  const games = records.map(r => {
+    let src = r.pgn.trim(), tagged = false, header = '';
+    const markers = [];
+    for (const token of mainLine(src)) {
+      const [word, tag, value] = token;
+      if (tag) tagged = true;
+      if (tag === 'Result' && RESULT.test(value)) header = value;
+      if (RESULT.test(word)) markers.push(token);
+    }
+    const result = header || markers[0]?.[0] || (RESULT.test(r.result) ? r.result : '*');
+    // Work from the end so earlier offsets stay valid. A separate line
+    // puts an appended marker outside any trailing semicolon comment.
+    if (!markers.length) src += '\n' + result;
+    for (let i = markers.length - 1; i >= 0; i--) {
+      const t = markers[i];
+      const space = !i && t.index > 0 && !/\s/.test(src[t.index - 1]) && result !== '*' ? ' ' : '';
+      src = src.slice(0, t.index) + space + (i ? '' : result) + src.slice(t.index + t[0].length);
+    }
+    return records.length > 1 && !tagged ? '[Event "?"]\n\n' + src : src;
+  });
+  return games.length ? games.join('\n\n') + '\n' : '';
 }
 
 // PGN with the engine's evaluations and move ratings as comments and NAGs.
 const NAG = { brilliant: '$3', great: '$1', inaccuracy: '$6', mistake: '$2', miss: '$2', blunder: '$4' };
 const LBL = { brilliant: 'Brilliant', great: 'Great move', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder', forced: 'Forced' };
 export function annotatedPgn(g, best) {
-  const H = Object.assign({}, g.H, { Annotator: 'OpenShark' });
+  const H = Object.assign({ Result: '*' }, g.H, { Annotator: 'OpenShark' });
   let s = Object.entries(H).map(([k, v]) => '[' + k + ' "' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"]').join('\n') + '\n\n';
   const parts = [];
   g.moves.forEach((m, k) => {

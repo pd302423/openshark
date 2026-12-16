@@ -126,3 +126,25 @@ export function fork(f, u) {
   t.sort((a, b) => SV[b.captured] - SV[a.captured]);
   return own(oth(m.color)) + ' ' + andList(t.map(q => q.captured === 'k' ? 'king' : NM[q.captured] + ' on ' + q.to));
 }
+
+// Opening positions ignore clocks. chess.js 0.10 records the en passant
+// target on every double push, even when no legal capture is available.
+export function positionKey(fen) {
+  const [board, turn, rights, target] = fen.split(' ');
+  let ep = '-';
+  if (target !== '-') {
+    const c = C(fen);
+    const file = FL.indexOf(target[0]);
+    for (const i of [file - 1, file + 1]) {
+      if (!FL[i]) continue;
+      const square = FL[i] + (turn === 'w' ? '5' : '4');
+      const p = c.get(square);
+      if (p?.color === turn && p.type === 'p' &&
+          c.moves({ square, verbose: true }).some(m => m.flags.includes('e'))) {
+        ep = target;
+        break;
+      }
+    }
+  }
+  return [board, turn, rights, ep].join(' ');
+}

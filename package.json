@@ -1,6 +1,6 @@
 {
   "name": "openshark",
-  "version": "2.18.0",
+  "version": "2.19.0",
   "description": "Review your chess games with Stockfish on your own computer: move ratings, accuracy, coach notes in plain English, live engine lines, a saved game library and stats.",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -29,8 +29,10 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
+    "build:book": "node scripts/build-book.mjs",
     "setup": "node scripts/setup.js",
-    "deploy:firebase": "sh scripts/deploy-firebase.sh"
+    "deploy:firebase": "sh scripts/deploy-firebase.sh",
+    "test:browser": "node --test checks/browser.mjs"
   },
   "engines": {
     "node": ">=18"
@@ -50,6 +52,7 @@
     "uci"
   ],
   "devDependencies": {
-    "chess.js": "0.10.3"
+    "chess.js": "0.10.3",
+    "playwright-core": "1.56.1"
   }
 }

@@ -29,7 +29,7 @@ export const importer = {
     const d = dlg(); if (!d.open) d.showModal();
     err(''); prog('');
     $('#impUser').value = S.lastUser || (S.me[0] || '');
-    $('#impWatch').checked = !S.watchOn || (S.watchUser || '').toLowerCase() === $('#impUser').value.trim().toLowerCase();
+    $('#impWatch').checked = !S.watchDisabled && (!S.watchOn || (S.watchUser || '').toLowerCase() === $('#impUser').value.trim().toLowerCase());
     $('#impPreset').value = S.preset;
     pick(which || S.lastSrc || 'pgn');
   },
@@ -61,7 +61,7 @@ async function go() {
   setS('lastUser', user); setS('lastSrc', src);
   if ($('#impMe').checked) addMe(user);
   busy(true);
-  try { await (src === 'lichess' ? goLichess : goChessCom)(user, +$('#impPeriod').value); if ($('#impWatch').checked) watch.follow(src, user); }
+  try { await (src === 'lichess' ? goLichess : goChessCom)(user, +$('#impPeriod').value); if ($('#impWatch').checked) watch.follow(src, user); else if (!S.watchOn) watch.disable(); }
   catch (e) { prog(''); err(e.message || 'The import failed.'); }
   busy(false);
 }

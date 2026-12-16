@@ -4,7 +4,7 @@
 // the engine preferred, and how the game stands afterwards. The wording is picked from several
 // variants by the position, so different positions read differently, and the same one always the same.
 import { C, uo, sc, oth, see, fork, flipF, VAL, NM, own, subj, obj, cap1, numSan, sanOf, term, getMe } from './chessx.js';
-import { why, note, ideaOf } from './coach.js';
+import { why, note, ideaOf, tacticText } from './coach.js';
 
 const FL = 'abcdefgh';
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -154,13 +154,14 @@ export function talk(x, c, o = {}) {
   if (tf === 'stale') return { mood: x.Wb > 0.8 ? 'shock' : 'hmm', text: 'Stalemate! The king has no safe move and isn’t in check, so it’s a draw.' + (x.Wb > 0.8 ? ' ' + cap1(subj(s)) + ' ' + (getMe() ? 'were' : 'was') + ' winning. ' + fill(pick(BEST, seed, 3), { bst }) : '') };
   if (tf === 'draw') return { mood: 'hmm', text: pick(['And it’s a draw.', 'The game ends in a draw here.'], seed) };
   const out = [pick(REACT[c] || REACT.good, seed, 1)];
-  if (c === 'brilliant') {
+  const tactic = tacticText(x, c);
+  if (tactic) out.push(tactic);
+  else if (c === 'brilliant') {
     const sA = x.a1 ? sc(x.a1[0]) : null;
     out.push(cap1(own(s)) + ' ' + NM[x.sacP || x.m.piece] + ' can be taken, but ' + (sA && sA.mate != null && sA.mate < 0 ? 'taking it leads to mate.' : 'taking it doesn’t pay off.'));
     out.push(standing(x, seed));
   } else if (c === 'great') {
-    out.push(line(main));
-    out.push(pick(['Every other move ' + (x.Wb >= 0.6 ? 'gives away most of the advantage.' : 'makes things much worse.'), 'Nothing else holds up nearly as well.'], seed, 2));
+    out.push(note(x, c));
   } else if (c === 'book') {
     const n = x.bn || o.open;
     out.push(n ? pick(['This is the {n}.', 'We’re in the {n}.', 'Known territory: the {n}.'], seed, 2).replace('{n}', n) : line(main));

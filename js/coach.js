@@ -1,5 +1,5 @@
 // Coach text: why a move is good or bad, citing moves in notation with move numbers.
-import { C, uo, sc, oth, see, swing, fork, VAL, NM, own, subj, obj, cap1, numSan, sanOf, term, flipF } from './chessx.js';
+import { C, uo, sc, oth, see, swing, fork, VAL, NM, own, subj, obj, cap1, numSan, sanOf, term, flipF, lineText } from './chessx.js';
 
 const ln = s => s ? s.split(' ') : [];
 
@@ -89,6 +89,31 @@ export const TAGS = {
 const HL = { brilliant: 'is brilliant', great: 'is a great move', best: 'is best', excellent: 'is excellent', good: 'is good', book: 'is a book move', inaccuracy: 'is an inaccuracy', mistake: 'is a mistake', miss: 'is a miss', blunder: 'is a blunder', forced: 'is forced' };
 export const headline = (san, c) => san + ' ' + (HL[c] || '');
 
+// Derive the explanation from the same legal continuation that was used
+// to rate the exchange. Format the players' names only at display time.
+export function tacticText(x, rating) {
+  const ex = x.exchange;
+  if (!ex) return '';
+  const { moves, recovered } = ex;
+  const label = step => numSan(step.f, step.san);
+  const first = label(moves[0]);
+  if (rating === 'brilliant' && sc(x.a1?.[0]).mate < 0) {
+    const line = lineText(x.fa, moves.map(step => step.uci));
+    return 'The ' + NM[x.sacP] + ' sacrifice forces mate. One line is ' + line + '.';
+  }
+  if (recovered < 0) return '';
+  const back = moves[recovered];
+  for (let i = 1; i < recovered; i += 2) {
+    const step = moves[i], targets = fork(step.f, step.uci);
+    if (!targets || back.m.from !== step.m.to) continue;
+    const lead = lineText(x.fa, moves.slice(0, i).map(move => move.uci));
+    return 'After ' + lead + ', ' + label(step) + ' forks ' + targets + '. ' +
+      label(back) + ' wins the material back.';
+  }
+  return 'The ' + NM[x.sacP] + ' is only offered temporarily. After ' + first +
+    ', ' + label(back) + ' recovers the material.';
+}
+
 // The full explanation shown in the coach card.
 export function note(x, c, bookName) {
   const S = x.m.color, T = oth(S);
@@ -97,11 +122,18 @@ export function note(x, c, bookName) {
   const tf = term(x.fa);
   if (tf === 'mate') return numSan(x.f, x.m.san) + ' is checkmate.';
   if (tf === 'stale') return 'Stalemate: the side to move has no legal move and isn’t in check, so the game is drawn.' + (x.Wb > 0.8 ? ' ' + cap1(subj(S)) + ' was winning. Best was ' + bst + '.' : '');
+  const tactic = tacticText(x, c);
+  if (tactic) return tactic;
   switch (c) {
     case 'book': { const n = x.bn || bookName; return 'A standard opening move' + (n ? ' in the ' + n : '') + '.'; }
     case 'forced': return 'The only legal move.';
     case 'brilliant': { const sA = x.a1 ? sc(x.a1[0]) : null; return 'A brilliant sacrifice. ' + cap1(own(S)) + ' ' + NM[x.sacP || x.m.piece] + ' can be taken, but taking it ' + (sA && sA.mate != null && sA.mate < 0 ? 'leads to mate.' : 'doesn’t pay off.'); }
-    case 'great': return 'The only good move here. Every other move ' + (x.Wb >= 0.6 ? 'gives away most of the advantage.' : 'makes things much worse.');
+    case 'great': {
+      const next = ln(x.a0[3])[0];
+      const idea = ideaOf(x.f, x.m.uci);
+      return (idea ? 'This ' + idea + '. ' : '') + 'The next best move, ' +
+        numSan(x.f, sanOf(x.f, next)) + ', leaves a much worse position.';
+    }
     case 'best': return best && x.m.uci !== best ? 'Just as good as the engine’s first choice, ' + bst + '.' : 'The engine’s top choice.';
     case 'excellent': case 'good': {
       const s0 = sc(x.a0[0]), sA = x.a1 ? sc(x.a1[0]) : {};
