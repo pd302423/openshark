@@ -3,8 +3,8 @@ rules_version = '2';
 // shapes the app writes, so the database can't be used to store anything else:
 //   users/{uid}/games/{id}  = { j: the game as JSON text (under 128 KB), u: server time }  or  { del: true, u }
 //   users/{uid}/meta/prefs  = { me: [up to 20 usernames], u: server time }
-// Accounts must have a confirmed email address (Google accounts always do), which keeps throwaway
-// sign-ups out. Records are never deleted from the app (a deleted game becomes { del: true }), so nothing can delete them.
+// Confirmed-email ownership protects each user’s data, but does not prevent disposable accounts or
+// limit the number of requests. Deletions are represented by tombstones; direct deletes are denied.
 service cloud.firestore {
   match /databases/{database}/documents {
     function owner(uid) {
@@ -12,20 +12,50 @@ service cloud.firestore {
     }
     function now() { return request.resource.data.u == request.time; }
     function game(d) {
-      return (d.keys().hasOnly(['j', 'u']) && d.j is string && d.j.size() < 131072)
-          || (d.keys().hasOnly(['del', 'u']) && d.del == true);
+      return (d.keys().hasAll(['j', 'u']) && d.keys().hasOnly(['j', 'u']) && d.j is string && d.j.size() < 131072)
+          || (d.keys().hasAll(['del', 'u']) && d.keys().hasOnly(['del', 'u']) && d.del == true);
+    }
+    function entry(names, i) {
+      return names.size() <= i || (names[i] is string && names[i].size() <= 128);
     }
     function prefs(d) {
-      return d.keys().hasOnly(['me', 'u']) && d.me is list && d.me.size() <= 20;
+      return d.keys().hasAll(['me', 'u']) && d.keys().hasOnly(['me', 'u'])
+          && d.me is list && d.me.size() <= 20
+          && entry(d.me, 0)
+          && entry(d.me, 1)
+          && entry(d.me, 2)
+          && entry(d.me, 3)
+          && entry(d.me, 4)
+          && entry(d.me, 5)
+          && entry(d.me, 6)
+          && entry(d.me, 7)
+          && entry(d.me, 8)
+          && entry(d.me, 9)
+          && entry(d.me, 10)
+          && entry(d.me, 11)
+          && entry(d.me, 12)
+          && entry(d.me, 13)
+          && entry(d.me, 14)
+          && entry(d.me, 15)
+          && entry(d.me, 16)
+          && entry(d.me, 17)
+          && entry(d.me, 18)
+          && entry(d.me, 19);
     }
 
     match /users/{uid}/games/{gid} {
       allow read: if owner(uid);
+      // Keep legacy IDs accepted for both local uploads and existing cloud records.
       allow create, update: if owner(uid) && gid.size() <= 64 && now() && game(request.resource.data);
     }
     match /users/{uid}/meta/prefs {
       allow read: if owner(uid);
-      allow create, update: if owner(uid) && now() && prefs(request.resource.data);
+      allow create: if owner(uid) && now() && prefs(request.resource.data);
+      // An unchanged legacy list can still sync its timestamp.
+      allow update: if owner(uid) && now() && (prefs(request.resource.data)
+          || (request.resource.data.keys().hasAll(['me', 'u'])
+              && request.resource.data.keys().hasOnly(['me', 'u'])
+              && request.resource.data.me == resource.data.me));
     }
   }
 }

@@ -265,10 +265,15 @@ By default, a local copy has `FIREBASE = null` in `js/firebase-config.js` and ke
 To give your own copy accounts, use your own Firebase project, on the free Spark plan:
 
 1. In the [Firebase console](https://console.firebase.google.com/), create a project.
-2. Go to **Authentication → Sign-in method** and enable **Google** and **Email/Password**. Leave **Phone** off: text messages cost money and are a target for abuse. Under **Authentication → Settings → Authorized domains**, add the domain you serve OpenShark from (and `127.0.0.1` only if you sign in from `npm start`). Remove `localhost`, which is there by default, so copies run on other people's computers can't sign in to your project. Turning on **App Check** (reCAPTCHA) for Firestore also keeps out requests that don't come from your site.
+2. Go to **Authentication → Sign-in method** and enable **Google** and **Email/Password**. Leave **Phone** off: text messages cost money and are a target for abuse. Under **Authentication → Settings → Authorized domains**, add the domain you serve OpenShark from (and `127.0.0.1` only if you sign in from `npm start`). Review the authorized domains and remove any you do not need. Domain authorization is not a quota control and does not prevent direct API requests.
 3. Go to **Firestore Database**, create a database in production mode, and publish the rules in [`firebase/firestore.rules`](firebase/firestore.rules). With the Firebase CLI: `cd firebase && firebase deploy --only firestore:rules --project <your-project-id>`.
 
 4. Under **Project settings → Your apps**, add a web app. Either copy its `firebaseConfig` object into `js/firebase-config.js` as `export const FIREBASE = { ... };` (on your own computer), or, to publish with GitHub Pages, save it as JSON in a repository variable named `FIREBASE_CONFIG` and let the workflow add it. These values only identify the project; they are not secrets.
+
+The rules permit verified-email users to read their own games and preferences and write only the documented shapes, with game JSON under 128 KiB, at most 20 preference names of up to 128 characters each, and server timestamps. Game IDs are limited to 64 characters, including IDs from older libraries. These checks do not limit how many accounts or requests someone can create, and email verification does not rule out disposable accounts. Firebase Authentication has its own [quotas](https://firebase.google.com/docs/auth/limits); Firestore reads and writes consume separate [quotas](https://firebase.google.com/docs/firestore/quotas). Monitor usage before publicly sharing the app.
+
+**Do not enforce App Check yet.** This app does not initialize its SDK, so enforcement would block legitimate clients, including existing installations. To add it, register a web attestation provider for every production domain, initialize App Check in both the main app and sign-in page, deploy compatible clients, and inspect verification metrics before considering enforcement. Test hosting headers, Google and email sign-in, sync, and older clients first. App Check reduces some abuse but is not a request-rate limit or a guarantee against quota exhaustion; its provider has its own [usage limits and pricing](https://firebase.google.com/docs/app-check). Local or self-hosted copies configured for the same Firebase project also need a compatible setup when enforcement is enabled.
+
 
 ## Your data and safety
 
@@ -279,6 +284,8 @@ To give your own copy accounts, use your own Firebase project, on the free Spark
 ## Development and tests
 
 Run `npm ci --ignore-scripts` followed by `npm test`. The Node tests use recorded Stockfish results, so no account, network access or running engine is required after installation. For the browser suite, run `npx playwright-core install --only-shell chromium` once and then `npm run test:browser`. The tests intercept network requests, simulate both orders of Firebase’s initial snapshots and run the bundled Stockfish worker against a simulated Chess.com import. GitHub Actions also tests PGN export, the clickable fork and the static site build before publishing.
+
+To test Firestore rules locally, install the Firebase CLI and Java, then run `firebase emulators:exec --only firestore --project demo-openshark --config firebase/emulator.json "node checks/firestore-rules.mjs"`. This uses a demo project and the local emulator; it does not deploy rules.
 
 The [rating fixtures](test/fixtures/stockfish.json) cover 186 moves from the central fork example, the Evergreen Game, the Immortal Game and Byrne–Fischer (1956). For each distinct FEN, a fresh Stockfish 19 Lite single-threaded process used 32 MB of hash, MultiPV 2 and depth 14. Each variation retains at most ten half-moves. The saved ratings document expected behaviour for regression testing. Review changes to those labels against the lines and the dedicated tactical tests. Existing library totals are recalculated locally from saved lines as the browser becomes idle.
 
