@@ -11,13 +11,21 @@ import { db, setSink, unpack } from './store.js';
 import { parseGame } from './pgn.js';
 import { analyzer } from './analyzer.js';
 import { FIREBASE } from './firebase-config.js';
+import { boundedBackoff, guardedMail, singleFlightCooldown } from './request-guard.js';
+import { validSyncUsernames } from './sync-limits.js';
 
 const V = '13.5.0', CDN = 'https://www.gstatic.com/firebasejs/' + V + '/';
 const BATCH = 200;
 export const COARSE = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;   // a phone or tablet
-let F, A, FS, app = null, auth = null, fs = null, user = null, stops = [], flushing = false, flushT = null;
+let F, A, FS, app = null, auth = null, fs = null, user = null, stops = [], flushing = false, flushT = null, retryT = null, retryAttempt = 0;
 let state = 'off', err = '', lastOk = 0, loading = null;
 const out = { put: new Set(), del: new Set() };
+let warnedPrefsLimit = false;
+function warnPrefsLimit() {
+  if (warnedPrefsLimit) return;
+  warnedPrefsLimit = true;
+  toast('Your usernames stay on this device. Sync supports up to 20 usernames, each 128 characters or fewer. Shorten the list to sync it.');
+}
 // A game can finish analysing while the original PGN is still uploading.
 // Only acknowledge the version that was actually sent in this batch.
 const versions = new Map();
@@ -54,6 +62,10 @@ export function mergeGame(a, b) {
 }
 const same = (a, b) => { const ks = new Set([...Object.keys(a), ...Object.keys(b)]); for (const k of ks) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false; return true; };
 function schedule() { clearTimeout(flushT); flushT = setTimeout(flush, 800); }
+function retryFlush() {
+  clearTimeout(retryT);
+  retryT = setTimeout(() => { retryT = null; schedule(); }, boundedBackoff(++retryAttempt));
+}
 
 async function load() {
   if (app) return;
@@ -92,8 +104,8 @@ async function flush() {
       }
       saveOut(); bus.emit('sync', { state: 'saving', left: out.put.size + out.del.size });
     }
-    err = ''; lastOk = Date.now(); setState('synced');
-  } catch (e) { err = e.message || String(e); setState('error'); setTimeout(schedule, 30e3); }
+    err = ''; lastOk = Date.now(); retryAttempt = 0; clearTimeout(retryT); retryT = null; setState('synced');
+  } catch (e) { err = e.message || String(e); setState('error'); retryFlush(); }
   flushing = false;
 }
 
@@ -143,14 +155,17 @@ export async function take(docs, { full = false, first = false, quiet = false } 
 // A whole check: every game in the cloud against every game here. Run once on each device after this update
 // (to mend games an earlier version left out of step), and from the Account page.
 const CHECK = 'merge-1';
-async function check(quiet) {
-  if (!user) throw new Error('not signed in');
-  await outReady;
-  const snap = await FS.getDocs(FS.collection(fs, 'users', user.uid, 'games'));
-  const r = await take(snap.docs, { full: true, quiet });
-  await db.setBlob('sync:checked', CHECK);
-  lastOk = Date.now(); schedule();
-  return r;
+const guardedCheck = singleFlightCooldown({ cooldown: 10_000, retryDelay: n => boundedBackoff(n, { base: 5_000, cap: 300_000 }) });
+function check(quiet) {
+  return guardedCheck(async () => {
+    if (!user) throw new Error('not signed in');
+    await outReady;
+    const snap = await FS.getDocs(FS.collection(fs, 'users', user.uid, 'games'));
+    const r = await take(snap.docs, { full: true, quiet });
+    await db.setBlob('sync:checked', CHECK);
+    lastOk = Date.now(); schedule();
+    return r;
+  });
 }
 
 async function listen(uid) {
@@ -174,10 +189,14 @@ async function listen(uid) {
   const prefs = FS.doc(fs, 'users', uid, 'meta', 'prefs');
   stops.push(FS.onSnapshot(prefs, s => {
     const me = (s.exists() && s.data().me) || [], all = [...S.me];
+    if (!validSyncUsernames(me) || !validSyncUsernames(all)) { warnPrefsLimit(); return; }
     for (const n of me) if (!all.some(m => m.toLowerCase() === n.toLowerCase())) all.push(n);
-    if (all.length !== S.me.length) setS('me', all);
+    if (!validSyncUsernames(all)) { warnPrefsLimit(); return; }
+    warnedPrefsLimit = false;
+    const changedLocal = all.length !== S.me.length;
+    if (changedLocal) setS('me', all);
+    else if (all.length !== me.length) FS.setDoc(prefs, { me: all, u: FS.serverTimestamp() }).catch(() => {});
     bus.emit('watch-source');
-    if (all.length !== me.length) FS.setDoc(prefs, { me: all, u: FS.serverTimestamp() }).catch(() => {});
   }, () => {}));
 }
 
@@ -197,8 +216,8 @@ export const sync = {
       created: Date.parse(user.metadata.creationTime) || 0, last: Date.parse(user.metadata.lastSignInTime) || 0 };
   },
   async rename(name) { if (!user) return; await A.updateProfile(user, { displayName: String(name).trim().slice(0, 60) }); bus.emit('sync', { state }); },
-  async verifyEmail() { if (user && user.email && !user.emailVerified) await A.sendEmailVerification(user); },
-  async resetPassword() { if (user && user.email) await A.sendPasswordResetEmail(auth, user.email); },
+  async verifyEmail() { if (user && user.email && !user.emailVerified) await guardedMail('verify', () => A.sendEmailVerification(user)); },
+  async resetPassword() { if (user && user.email) await guardedMail('reset', () => A.sendPasswordResetEmail(auth, user.email)); },
   // after the person clicks the link in the confirmation email: check, and start syncing if it is confirmed
   async recheck() {
     if (!user) return false;
@@ -214,8 +233,15 @@ export const sync = {
   // compare every game with the cloud now: { added, fixed, sent }
   check() { return check(false); },
   async init() {
-    bus.on('settings', k => { if (k === 'me' && user && fs) FS.setDoc(FS.doc(fs, 'users', user.uid, 'meta', 'prefs'), { me: S.me, u: FS.serverTimestamp() }).catch(() => {}); });
-    addEventListener('online', schedule);
+    bus.on('settings', k => {
+      if (k !== 'me' || !user || !fs) return;
+      if (!validSyncUsernames(S.me)) { warnPrefsLimit(); return; }
+      warnedPrefsLimit = false;
+      FS.setDoc(FS.doc(fs, 'users', user.uid, 'meta', 'prefs'), { me: S.me, u: FS.serverTimestamp() }).catch(() => {});
+    });
+    addEventListener('online', () => {
+      retryAttempt = 0; clearTimeout(retryT); retryT = null; schedule();
+    });
     if (!FIREBASE || !S.syncOn) return;
     setState('starting');
     try { await load(); } catch (e) { err = 'could not load the sync code (' + (e.message || e) + ')'; setState('error'); return; }

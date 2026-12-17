@@ -3,6 +3,7 @@
 // storage and starts syncing (sync.js). "Continue without an account" goes straight to the app.
 import { FIREBASE } from './firebase-config.js';
 import { setS } from './settings.js';
+import { guardedMail } from './request-guard.js';
 
 const V = '13.5.0', CDN = 'https://www.gstatic.com/firebasejs/' + V + '/';
 const box = document.getElementById('aBody');
@@ -45,10 +46,16 @@ async function main() {
     if (u) {
       const nm = u.displayName || u.email || 'your account';
       box.innerHTML = '<h2 id="aT">You’re signed in</h2><div class="who"><span class="ava" style="' + (u.photoURL ? 'background-image:url(&quot;' + esc(u.photoURL) + '&quot;)' : '') + '">' + (u.photoURL ? '' : esc(nm.replace(/^\+/, '')[0] || '?')) + '</span><div><b>' + esc(nm) + '</b><br><span class="mu sm">' + esc(u.email || '') + '</span></div></div>' +
-        (u.emailVerified ? '' : '<p class="msg">Before this account can sync, confirm your email: we sent a link to ' + esc(u.email) + '. You can use OpenShark meanwhile.</p>') +
+        (u.emailVerified ? '' : '<p class="msg">' + esc(msg || ('Before this account can sync, confirm your email: we sent a link to ' + (u.email || 'your address') + '. You can use OpenShark meanwhile.')) + '</p><button type="button" id="aResend">Resend confirmation email</button>') +
         '<button type="button" class="pri" id="aGo">Continue to OpenShark</button><button type="button" id="aOut">Use another account</button>';
       $('#aGo').onclick = signedIn;
       $('#aOut').onclick = async () => { await A.signOut(auth); setS('syncOn', false); draw(); };
+      const resend = $('#aResend');
+      if (resend) resend.onclick = async () => {
+        resend.disabled = true;
+        try { await guardedMail('verify', () => A.sendEmailVerification(auth.currentUser)); draw('Confirmation email sent. Check your inbox, then continue to OpenShark.', true); }
+        catch (e) { draw(e.message || why(e), false); }
+      };
       return;
     }
     const create = mode === 'create', keepEm = ($('#aEm') || {}).value || '';
@@ -74,23 +81,34 @@ async function main() {
     for (const b of box.querySelectorAll('[data-m]')) b.onclick = () => { mode = b.dataset.m; draw(); };
     $('#aSkip').onclick = e => { e.preventDefault(); go(); };
     $('#aG').onclick = async () => {
+      const btn = $('#aG'); btn.disabled = true;
       try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); signedIn(); }
-      catch (e) { if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return; say(why(e)); }
+      catch (e) { if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') say(why(e)); }
+      finally { if ($('#aG')) $('#aG').disabled = false; }
     };
     const form = $('#aE');
     form.onsubmit = async e => {
       e.preventDefault();
       const btn = form.querySelector('[type=submit]'); btn.disabled = true;
+      let created = false, verificationAttempted = false;
       try {
         const em = $('#aEm').value.trim(), pw = $('#aPw').value;
         if (create) {
           const name = $('#aName').value.trim();
           const cred = await A.createUserWithEmailAndPassword(auth, em, pw);
+          created = true;
           if (name) await A.updateProfile(cred.user, { displayName: name });
-          await A.sendEmailVerification(cred.user).catch(() => {});
+          verificationAttempted = true;
+          await guardedMail('verify', () => A.sendEmailVerification(cred.user));
         } else await A.signInWithEmailAndPassword(auth, em, pw);
         signedIn();
       } catch (err) {
+        if (created && auth.currentUser && !auth.currentUser.emailVerified) {
+          draw(verificationAttempted
+            ? 'Your account was created, but we could not send the confirmation email. ' + (err.message || why(err)) + ' Use the resend button to try again.'
+            : 'Your account was created, but setup did not finish. ' + (err.message || why(err)) + ' Use the resend button to request the confirmation email.', false);
+          return;
+        }
         btn.disabled = false;
         const pwErr = /password|credential/.test(err.code || '');
         say(why(err), false, pwErr ? $('#aPw') : $('#aEm'));
@@ -100,8 +118,13 @@ async function main() {
     if (forgot) forgot.onclick = async () => {
       const em = $('#aEm').value.trim();
       if (!em) { say('Enter your email first, then press “Forgot your password?”.', false, $('#aEm')); return; }
-      try { await A.sendPasswordResetEmail(auth, em); say('If there is an account for ' + em + ', a link to choose a new password is on its way.', true); }
-      catch (e) { say(why(e), false, $('#aEm')); }
+      forgot.disabled = true;
+      try { await guardedMail('reset', () => A.sendPasswordResetEmail(auth, em)); say('If there is an account for that address, a password reset link is on its way.', true); }
+      catch (e) {
+        if (e.code === 'auth/user-not-found' || e.code === 'auth/invalid-email') say('If there is an account for that address, a password reset link is on its way.', true);
+        else say(why(e), false, $('#aEm'));
+      }
+      finally { if ($('#aForgot')) $('#aForgot').disabled = false; }
     };
   }
   draw();

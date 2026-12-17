@@ -93,8 +93,13 @@ async function onClick(e) {
       } catch (e) { toast('The check failed: ' + (e.message || e), 6000); }
       draw();
     }
-    else if (a === 'verify') { await sync.verifyEmail(); toast('We sent a confirmation link to ' + sync.user.email + '.'); }
-    else if (a === 'reset') { await sync.resetPassword(); toast('We sent a link to change your password to ' + sync.user.email + '.', 6000); }
+    else if (a === 'verify' || a === 'reset') {
+      b.disabled = true;
+      try {
+        if (a === 'verify') { await sync.verifyEmail(); toast('If another confirmation email can be sent now, it is on its way.'); }
+        else { await sync.resetPassword(); toast('If a password reset email can be sent now, it is on its way.', 6000); }
+      } finally { b.disabled = false; }
+    }
     else if (a === 'out') { if (!confirm('Sign out on this device? Its library stays here, but it stops syncing.')) return; await sync.signOut(); toast('Signed out. This device keeps its games but no longer syncs.'); }
   } catch (err) { toast('That did not work: ' + (err.code || err.message || err)); }
 }
