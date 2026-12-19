@@ -25,8 +25,11 @@ export function onSnapshot(key, receive) {
 export function writeBatch() {
   const batch = [];
   return {
-    set(id, data) { batch.push(JSON.parse(data.j)); },
+    set(id, data) { batch.push(JSON.parse(data.j)); window.batchSets = (window.batchSets || 0) + 1; },
     async commit() {
+      window.batchAttempts = (window.batchAttempts || 0) + 1;
+      (window.batchLog ||= []).push({ attempt:window.batchAttempts, ids:batch.map(r=>r.id), failing:!!window.failNextBatch });
+      if (window.failNextBatch) { window.failNextBatch = false; throw new Error('simulated Firestore write failure'); }
       window.uploads.push(...batch);
       // Analysis may finish before the PGN write is acknowledged.
       if (window.uploads.length === 1) await new Promise(resolve => setTimeout(resolve, 2000));

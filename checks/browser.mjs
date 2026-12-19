@@ -89,6 +89,44 @@ for (const first of ['games', 'prefs']) {
   });
 }
 
+test('failed Firestore writes stay queued and drain after reconnect', async t => {
+  const page = await open(t, 'games', []);
+  await page.waitForFunction(async () => {
+    const { db } = await import('./js/store.js');
+    return (await db.blob('sync:uid')) === 'user';
+  });
+  await page.evaluate(() => {
+    localStorage.setItem('cgr.settings', JSON.stringify({ watchAuto:false, watchOn:false, syncOn:true, me:[], voice:false, preset:'quick', threads:1 }));
+    window.first = 'disabled';
+  });
+  const baseline = await page.evaluate(() => window.batchAttempts || 0);
+  const pgn = '[Link "https://www.chess.com/game/live/9901"]\n[Date "2026.12.17"]\n[White "Alice"]\n[Black "OfflineRetry"]\n\n1. e4 e5 1-0';
+  const id = await page.evaluate(async pgn => {
+    window.failNextBatch = true;
+    const { db } = await import('./js/store.js');
+    const { meta, parseGame } = await import('./js/pgn.js');
+    const record = meta(parseGame(pgn), 'chess.com');
+    await db.put(record);
+    return record.id;
+  }, pgn);
+  await page.waitForFunction(({ id, baseline }) => window.batchAttempts > baseline && window.batchLog?.some(b => b.failing && b.ids.includes(id)), { id, baseline }, { timeout: 10000 });
+  const queued = await page.evaluate(async id => { const { db } = await import('./js/store.js'); return { out: await db.blob('sync:out'), local: await db.get(id) }; }, id);
+  assert.ok(queued.out.put.includes(id));
+  assert.ok(queued.local, 'local record remains available while queued');
+  assert.equal(await page.evaluate(id => window.uploads.some(r => r.id === id), id), false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForFunction(id => window.batchLog?.some(b => !b.failing && b.ids.includes(id)) && window.uploads.some(r => r.id === id), id, { timeout: 10000 });
+  let final;
+  for (let i = 0; i < 100; i++) {
+    final = await page.evaluate(async id => { const { db } = await import('./js/store.js'); return { out: await db.blob('sync:out'), local: await db.get(id) }; }, id);
+    if (!final.out.put.includes(id)) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.ok(!final.out.put.includes(id));
+  assert.ok(final.local);
+
+});
+
 test('saved totals refresh and the coach replays the fork on the board', async t => {
   const page = await open(t);
   const example = JSON.parse(read('test/fixtures/stockfish.json'))[0];
