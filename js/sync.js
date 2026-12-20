@@ -19,6 +19,19 @@ const BATCH = 200;
 export const COARSE = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;   // a phone or tablet
 let F, A, FS, app = null, auth = null, fs = null, user = null, stops = [], flushing = false, flushT = null, retryT = null, retryAttempt = 0;
 let state = 'off', err = '', lastOk = 0, loading = null;
+let hydration = { state: S.syncOn ? 'waiting' : 'off' };
+function hydrated(state, message = '') {
+  hydration = { state, ...(message ? { message } : {}) };
+  bus.emit('sync-ready', hydration);
+}
+function ready() {
+  if (hydration.state !== 'waiting') return Promise.resolve(hydration);
+  return new Promise(resolve => {
+    const done = value => { clearTimeout(timer); stop(); resolve(value); };
+    const stop = bus.on('sync-ready', value => { if (value.state !== 'waiting') done(value); });
+    const timer = setTimeout(() => done({ state: 'timeout', message: 'Cloud startup is taking too long.' }), 12000);
+  });
+}
 const out = { put: new Set(), del: new Set() };
 let warnedPrefsLimit = false;
 function warnPrefsLimit() {
@@ -170,24 +183,30 @@ function check(quiet) {
 
 async function listen(uid) {
   await outReady;
+  let gamesReady = false, prefsReady = false;
+  const mark = () => { if (gamesReady && prefsReady && user?.uid === uid) hydrated('ready'); };
   const first = (await db.blob('sync:uid')) !== uid;   // the first time this account is used on this device
   let since = first ? 0 : (await db.blob('sync:since')) || 0, initial = true, chain = Promise.resolve();
   const q = FS.query(FS.collection(fs, 'users', uid, 'games'), FS.where('u', '>', FS.Timestamp.fromMillis(since)));
   // one batch of changes at a time, in order
-  stops.push(FS.onSnapshot(q, snap => { chain = chain.then(async () => {
-    const changes = snap.docChanges().filter(ch => ch.type !== 'removed').map(ch => ch.doc);
+  stops.push(FS.onSnapshot(q, { includeMetadataChanges: true }, snap => { chain = chain.then(async () => {
+    if (initial && snap.metadata?.fromCache) return;
+    const changes = initial && snap.docs ? snap.docs : snap.docChanges().filter(ch => ch.type !== 'removed').map(ch => ch.doc);
     const r = await take(changes, { first: first && initial, quiet: initial && first });
     if (first && initial) await db.setBlob('sync:uid', uid);
     if (r.max > since) { since = r.max; db.setBlob('sync:since', since).catch(() => {}); }
     const wasInitial = initial; initial = false; lastOk = Date.now();
+    if (!snap.metadata?.fromCache && !gamesReady) { gamesReady = true; mark(); }
     if (state !== 'saving') setState(out.put.size || out.del.size ? 'saving' : 'synced');
     schedule();
     if (wasInitial && !first && (await db.blob('sync:checked')) !== CHECK) check(true).catch(() => {});
     else if (wasInitial && first) db.setBlob('sync:checked', CHECK).catch(() => {});
-  }).catch(e => { err = e.message || String(e); setState('error'); }); }, e => { err = e.message || String(e); setState('error'); }));
+  }).catch(e => { err = e.message || String(e); setState('error'); hydrated('error', err); }); }, e => { err = e.message || String(e); setState('error'); hydrated('error', err); }));
   // your usernames, merged across devices
   const prefs = FS.doc(fs, 'users', uid, 'meta', 'prefs');
-  stops.push(FS.onSnapshot(prefs, s => {
+  stops.push(FS.onSnapshot(prefs, { includeMetadataChanges: true }, s => {
+    if (s.metadata?.fromCache) return;
+    if (!s.metadata?.fromCache) { prefsReady = true; mark(); }
     const me = (s.exists() && s.data().me) || [], all = [...S.me];
     if (!validSyncUsernames(me) || !validSyncUsernames(all)) { warnPrefsLimit(); return; }
     for (const n of me) if (!all.some(m => m.toLowerCase() === n.toLowerCase())) all.push(n);
@@ -197,13 +216,13 @@ async function listen(uid) {
     if (changedLocal) setS('me', all);
     else if (all.length !== me.length) FS.setDoc(prefs, { me: all, u: FS.serverTimestamp() }).catch(() => {});
     bus.emit('watch-source');
-  }, () => {}));
+  }, e => { hydrated('error', e.message || String(e)); }));
 }
 
 // the database only accepts accounts with a confirmed email (Google's always are)
 function start() {
-  if (!user.emailVerified) { err = ''; setState('verify'); return; }
-  listen(user.uid).catch(e => { err = e.message || String(e); setState('error'); });
+  if (!user.emailVerified) { err = ''; setState('verify'); hydrated('verify'); return; }
+  listen(user.uid).catch(e => { err = e.message || String(e); setState('error'); hydrated('error', err); });
 }
 
 export const sync = {
@@ -230,6 +249,28 @@ export const sync = {
   get error() { return err; },
   get lastOk() { return lastOk; },
   get pending() { return out.put.size + out.del.size; },
+  get hydration() { return hydration; },
+  ready,
+  // Only read changes since the listener's watermark. The startup listener
+  // handles the initial library and the outbox continues to handle uploads.
+  async refreshRecent() {
+    const h = await ready();
+    if (h.state !== 'ready') return { state: h.state, added: 0, ...(h.message ? { message: h.message } : {}) };
+    if (!user || !navigator.onLine) return { state: 'offline', added: 0, message: 'Cloud sync is offline.' };
+    const uid = user.uid, since = (await db.blob('sync:since')) || 0;
+    const q = FS.query(FS.collection(fs, 'users', uid, 'games'), FS.where('u', '>', FS.Timestamp.fromMillis(Math.max(0, since - 1))));
+    let timeout;
+    try {
+      const snap = await Promise.race([FS.getDocsFromServer(q), new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('Cloud sync timed out.')), 15000);
+      })]);
+      if (user?.uid !== uid) throw new Error('The signed in account changed.');
+      const r = await take(snap.docs, { quiet: true });
+      if (r.max > since) await db.setBlob('sync:since', r.max);
+      lastOk = Date.now(); schedule();
+      return { state: 'synced', added: r.added };
+    } finally { clearTimeout(timeout); }
+  },
   // compare every game with the cloud now: { added, fixed, sent }
   check() { return check(false); },
   async init() {
@@ -242,13 +283,14 @@ export const sync = {
     addEventListener('online', () => {
       retryAttempt = 0; clearTimeout(retryT); retryT = null; schedule();
     });
-    if (!FIREBASE || !S.syncOn) return;
+    if (!FIREBASE || !S.syncOn) { hydrated('off'); return; }
+    hydrated('waiting');
     setState('starting');
-    try { await load(); } catch (e) { err = 'could not load the sync code (' + (e.message || e) + ')'; setState('error'); return; }
+    try { await load(); } catch (e) { err = 'could not load the sync code (' + (e.message || e) + ')'; setState('error'); hydrated('error', err); return; }
     A.onAuthStateChanged(auth, u => {
       for (const s of stops) s(); stops = [];
       user = u;
-      if (!u) { setS('syncOn', false); setState('off'); return; }
+      if (!u) { setS('syncOn', false); setState('off'); hydrated('signed-out', 'Please sign in again to sync your library.'); return; }
       bus.emit('sync', { state, user: true });
       start();
     });

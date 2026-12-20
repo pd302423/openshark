@@ -852,3 +852,12 @@ button kbd{min-width:0;padding:1px 6px;font-size:12px;background:var(--p1)}
 .co-more{overflow-x:auto}
 @media(max-width:480px){.co-op th:nth-child(5),.co-op td:nth-child(5){display:none}}
 @media(max-width:400px){.co-op th:nth-child(2),.co-op td:nth-child(2),.hide-xs{display:none}.co-op td,.co-op th{padding:6px 4px}}
+
+/* Manual sync is shared by Review and Library. */
+.sync-panel{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;min-width:0}
+.rv>.sync-panel{grid-column:1/-1}
+.lib>.sync-panel{margin:0 0 14px}
+.sync-panel button{min-height:44px;flex:none}
+.sync-now-status{color:var(--mu);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.sync-setup input,.sync-setup select,.sync-setup button{min-height:44px}
+@media(max-width:560px){.sync-panel{align-items:flex-start}.sync-now-status{flex:1 1 180px;padding-top:3px}.sync-setup .dlg{padding:16px}}

@@ -9,6 +9,15 @@ import { chromium } from 'playwright-core';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = name => readFileSync(resolve(root, name), 'utf8');
 const origin = 'https://openshark.test';
+// Evaluate asynchronous IndexedDB predicates to completion on each attempt.
+async function waitForData(page, predicate, timeout = 10000) {
+  const end = Date.now() + timeout;
+  do {
+    if (await page.evaluate(predicate)) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  } while (Date.now() < end);
+  throw new Error('Timed out waiting for local data.');
+}
 const sdk = {
   app: 'export function initializeApp() { return {} }',
   auth: 'export function initializeAuth() { return {} }\n' +
@@ -26,10 +35,12 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function open(t, first, games = []) {
+async function open(t, first, games = [], options = {}) {
+  const { mobile = !!first, width = mobile ? 375 : 1360, cloud = !!first, holdSnapshots = false,
+    settings = {}, hash = 'library', source = { games } } = options;
   const page = await browser.newPage({
-    serviceWorkers: 'block', isMobile: !!first, hasTouch: !!first,
-    viewport: first ? { width: 375, height: 795 } : { width: 1360, height: 800 },
+    serviceWorkers: 'block', isMobile: mobile, hasTouch: mobile,
+    viewport: { width, height: mobile ? 795 : 800 },
   });
   const errors = [];
   t.after(async () => { await page.close(); assert.deepEqual(errors, []); });
@@ -38,12 +49,14 @@ async function open(t, first, games = []) {
     const u = new URL(route.request().url());
     const headers = { 'Access-Control-Allow-Origin': '*' };
     const js = body => route.fulfill({ headers, contentType: 'text/javascript', body });
-    if (first && u.hostname === 'api.chess.com' && u.pathname.startsWith('/pub/player/alice/games/'))
-      return route.fulfill({ headers, json: { games } });
+    if (u.hostname === 'api.chess.com' && u.pathname.startsWith('/pub/player/')) {
+      source.requests = (source.requests || 0) + 1;
+      return source.fail ? route.abort('failed') : route.fulfill({ headers, json: { games: source.games || [] } });
+    }
     const module = u.pathname.match(/\/firebase-(app|auth|firestore)\.js$/);
-    if (first && u.hostname === 'www.gstatic.com' && module) return js(sdk[module[1]]);
+    if (cloud && u.hostname === 'www.gstatic.com' && module) return js(sdk[module[1]]);
     if (u.origin !== origin) return route.abort();
-    if (first && u.pathname === '/js/firebase-config.js') return js('export const FIREBASE = { projectId: "demo" };');
+    if (cloud && u.pathname === '/js/firebase-config.js') return js('export const FIREBASE = { projectId: "demo" };');
     if (u.pathname === '/') {
       const body = read('index.html').replace(/<script src="https:\/\/cdnjs[^>]+><\/script>/, '');
       return route.fulfill({ contentType: 'text/html', body });
@@ -54,14 +67,14 @@ async function open(t, first, games = []) {
     return route.fulfill({ path });
   });
   await page.addInitScript({ content: read('node_modules/chess.js/chess.js') + '\n;globalThis.Chess = Chess;' });
-  await page.addInitScript(({ first, existing }) => {
-    Object.assign(window, { first, existing, uploads: [] });
+  await page.addInitScript(({ first, existing, holdSnapshots, settings }) => {
+    Object.assign(window, { first, existing, holdSnapshots, uploads: [] });
     localStorage.setItem('cgr.settings', JSON.stringify({
       watchAuto: true, watchOn: false, syncOn: !!first, me: first ? [] : ['Alice'],
-      voice: false, preset: 'quick', threads: 1,
+      voice: false, preset: 'quick', threads: 1, ...settings,
     }));
-  }, { first, existing: game(1).pgn });
-  await page.goto(origin + '/#library');
+  }, { first, existing: game(1).pgn, holdSnapshots, settings });
+  await page.goto(origin + '/#' + hash);
   await page.locator('#app.ready').waitFor({ state: 'attached' });
   return page;
 }
@@ -89,6 +102,84 @@ for (const first of ['games', 'prefs']) {
   });
 }
 
+test('first cloud load waits for games and recovers the username and source', async t => {
+  const source = { games: [game(1)] };
+  const page = await open(t, 'games', [], { mobile: true, width: 320, cloud: true, holdSnapshots: true, source,
+    settings: { me: [], watchAuto: false } });
+  await page.waitForFunction(() => window.releaseSnapshots?.games && window.releaseSnapshots?.prefs);
+  assert.ok(await page.getByText('Checking your library…').isVisible());
+  assert.equal(await page.getByText('No saved games yet.').isVisible(), false);
+  await page.evaluate(() => window.releaseSnapshots.games());
+  await page.waitForFunction(() => document.querySelector('#libCount').textContent === '1 game');
+  await page.evaluate(() => window.releaseSnapshots.prefs());
+  await waitForData(page, async () => {
+    const { S } = await import('./js/settings.js');
+    return S.me.includes('Alice') && S.watchOn && S.watchUser.toLowerCase() === 'alice' && S.watchSite === 'chess.com';
+  });
+  await waitForData(page, async () => !(await import('./js/watch.js')).watch.busy);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+for (const [mobile, width] of [[true, 320], [false, 1360]]) {
+  test(`manual sync finds games after an automatic check at ${width}px`, async t => {
+    const source = { games: [game(1)] };
+    const page = await open(t, null, [], { mobile, width, cloud: false, source, hash: 'review',
+      settings: { syncOn: false, me: ['Alice'], watchOn: true, watchAuto: true, watchUser: 'Alice',
+        watchSite: 'chess.com', watchAnalyse: false } });
+    await waitForData(page, async () => {
+      const { db } = await import('./js/store.js');
+      return (await db.all()).length === 1 && !(await import('./js/watch.js')).watch.busy;
+    });
+    const reviewSync = page.locator('#vReview .sync-now');
+    assert.ok(await reviewSync.isVisible());
+    assert.ok(await reviewSync.evaluate(el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }));
+    source.games.push(game(2, '1.d4 d5 1-0'));
+    await reviewSync.click();
+    await waitForData(page, async () => (await (await import('./js/store.js')).db.all()).length === 2);
+    await page.evaluate(() => { location.hash = 'library'; });
+    const libSync = page.locator('#vLibrary .sync-now');
+    assert.ok(await libSync.isVisible());
+    await page.locator('#libQ').fill('Bob1');
+    source.games.push(game(3, '1.c4 c5 1-0'));
+    await libSync.click();
+    await waitForData(page, async () => (await (await import('./js/store.js')).db.all()).length === 3);
+    await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.busy);
+    const showAll = page.locator('#syncShowAll');
+    assert.ok(await showAll.isVisible());
+    await showAll.click();
+    assert.equal(await page.locator('#libQ').inputValue(), '');
+    await libSync.click();
+    await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.busy);
+    const records = await page.evaluate(async () => (await (await import('./js/store.js')).db.all()).map(r => r.id));
+    assert.equal(records.length, 3);
+    assert.equal(new Set(records).size, 3);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+}
+
+test('manual setup, failed connection and retry work without enabling automatic imports', async t => {
+  const source = { games: [game(2)], fail: true };
+  const page = await open(t, null, [], { mobile: true, width: 320, cloud: false, source,
+    settings: { syncOn: false, me: [], watchOn: false, watchAuto: false } });
+  await page.locator('#vLibrary .sync-now').click();
+  await page.locator('#dSync').waitFor({ state: 'visible' });
+  await page.locator('#syncUsername').fill('!');
+  await page.locator('#syncSetupForm button[type=submit]').click();
+  assert.match(await page.locator('#syncSetupError').innerText(), /valid username/i);
+  await page.locator('#syncUsername').fill('Alice');
+  await page.locator('#syncSetupForm button[type=submit]').click();
+  await page.waitForFunction(() => /could not|failed|connection/i.test(document.querySelector('#vLibrary .sync-now-status').textContent));
+  assert.ok(source.requests > 0);
+  source.fail = false;
+  await page.locator('#vLibrary .sync-now').click();
+  await waitForData(page, async () => (await (await import('./js/store.js')).db.all()).length === 1);
+  await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.busy);
+  assert.equal(await page.evaluate(async () => (await import('./js/settings.js')).S.watchOn), false);
+  await page.locator('#vLibrary .sync-now').click();
+  await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.busy);
+  assert.equal(await page.evaluate(async () => (await (await import('./js/store.js')).db.all()).length), 1);
+});
+
 test('failed Firestore writes stay queued and drain after reconnect', async t => {
   const page = await open(t, 'games', []);
   await page.waitForFunction(async () => {
@@ -102,7 +193,7 @@ test('failed Firestore writes stay queued and drain after reconnect', async t =>
   const baseline = await page.evaluate(() => window.batchAttempts || 0);
   const pgn = '[Link "https://www.chess.com/game/live/9901"]\n[Date "2026.12.17"]\n[White "Alice"]\n[Black "OfflineRetry"]\n\n1. e4 e5 1-0';
   const id = await page.evaluate(async pgn => {
-    window.failNextBatch = true;
+    window.failAllBatches = true;
     const { db } = await import('./js/store.js');
     const { meta, parseGame } = await import('./js/pgn.js');
     const record = meta(parseGame(pgn), 'chess.com');
@@ -114,7 +205,10 @@ test('failed Firestore writes stay queued and drain after reconnect', async t =>
   assert.ok(queued.out.put.includes(id));
   assert.ok(queued.local, 'local record remains available while queued');
   assert.equal(await page.evaluate(id => window.uploads.some(r => r.id === id), id), false);
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.locator('#vLibrary .sync-now').click();
+  await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.busy);
+  assert.ok(await page.evaluate(async id => (await (await import('./js/store.js')).db.blob('sync:out')).put.includes(id), id));
+  await page.evaluate(() => { window.failAllBatches = false; window.dispatchEvent(new Event('online')); });
   await page.waitForFunction(id => window.batchLog?.some(b => !b.failing && b.ids.includes(id)) && window.uploads.some(r => r.id === id), id, { timeout: 10000 });
   let final;
   for (let i = 0; i < 100; i++) {

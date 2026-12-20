@@ -7,7 +7,7 @@ import { stats } from './stats.js';
 import { tactics } from './tactics.js';
 import { trainer } from './trainer.js';
 import { importer } from './import.js';
-import { watch } from './watch.js';
+import { watch, syncNow, manualSync } from './watch.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
@@ -57,6 +57,56 @@ async function open(o) {
   try { await review.openRec(r, o.analyse || (r.sum ? null : S.preset)); } catch (e) { toast(e.message); return; }
   if (o.ply != null) { if (o.practise) review.practise(o.ply, o.practise.n ? o.practise : null); else review.goto(o.ply + 1); }
   else if (r.sum) review.firstMistake();
+}
+
+/* One action shared by Review and Library. A manual check never changes automatic import settings. */
+function syncControls() {
+  const dialog = $('#dSync'), form = $('#syncSetupForm');
+  let extraError = '';
+  function status() {
+    const r = manualSync.result, running = manualSync.busy;
+    let text = 'Check for new games and cloud updates.';
+    if (running) text = 'Checking for new games and cloud updates…';
+    else if (extraError) text = extraError;
+    else if (r) {
+      const parts = [];
+      if (r.added) parts.push(plural(r.added, 'new game') + ' added to this device.');
+      if (r.sources?.length) {
+        const sources = r.sources.map(source => source.username + ' on ' + source.site).join(', ');
+        parts.push('Checked ' + sources + '.');
+        if (!r.added) parts.push('No new games found; try again later.');
+        parts.push('Recently finished games may appear later.');
+      }
+      if (r.cloud?.state === 'synced') parts.push('Account checked.');
+      if (r.needsSetup) parts.push('Choose a chess site and username to check for new games.');
+      if (r.errors?.length) parts.push('Could not check ' + r.errors.map(e => (e.source ? e.source + ': ' : '') + e.message).join('; ') + '. Try again.');
+      if (manualSync.last) parts.push('Last attempt: ' + new Date(manualSync.last).toLocaleString() + '.');
+      text = parts.join(' ') || 'No sources checked. Choose a chess site and username.';
+    }
+    const added = r?.added || 0;
+    const hiddenByFilters = !running && added > 0 && library.filtersActive;
+    $('#syncShowAll').hidden = !hiddenByFilters;
+    if (hiddenByFilters) text += ' Filters may hide new games.';
+    for (const b of $$('.sync-now')) { b.disabled = running; b.textContent = running ? 'Syncing…' : 'Sync now'; }
+    for (const el of $$('.sync-now-status')) el.textContent = text;
+  }
+  async function run(options) {
+    if (manualSync.busy) return;
+    extraError = ''; let result;
+    try { result = await syncNow(options); }
+    catch (e) { extraError = 'Sync failed: ' + (e.message || 'Please try again.'); }
+    status();
+    if (result?.needsSetup && !options) { $('#syncSetupError').textContent = ''; $('#syncUsername').value = ''; if (!dialog.open) dialog.showModal(); }
+  }
+  for (const b of $$('.sync-now')) b.addEventListener('click', () => run());
+  form.onsubmit = async e => {
+    e.preventDefault(); const username = $('#syncUsername').value.trim();
+    if (!/^[\w-]{2,30}$/.test(username)) { $('#syncSetupError').textContent = 'Enter a valid username (2–30 letters, numbers, underscores or hyphens).'; return; }
+    dialog.close(); await run({ source: $('#syncSource').value, username });
+  };
+  $('#syncSetupClose').onclick = $('#syncSetupCancel').onclick = () => dialog.close();
+  $('#syncShowAll').onclick = () => library.clearAllFilters();
+  bus.on('manual-sync', status); bus.on('library-filter', status); status();
 }
 
 /* ---------- settings ---------- */
@@ -241,6 +291,7 @@ async function boot() {
   $('#bSettings').onclick = $('#sSettings').onclick = () => openSettings();
   account.init(() => library.games);
   soundMenu();
+  syncControls();
   initInstall();
   bus.on('watch', watchStatus);
   bus.on('sync', () => { if ($('#dSettings').open) acctControls(); });

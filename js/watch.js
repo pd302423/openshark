@@ -15,12 +15,13 @@ const SEEN_MAX = 400;
 let timer = null, running = null, lastTry = 0, generation = 0;
 
 const site = () => S.watchSite === 'lichess' ? 'lichess' : 'chess.com';
-const ym = t => { const d = new Date(t); return [d.getUTCFullYear(), String(d.getUTCMonth() + 1).padStart(2, '0')]; };
+const validUser = u => /^[\w-]{2,30}$/.test(u || '');
+const validSource = s => s === 'chess.com' || s === 'lichess';
 
 async function request(url, options = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
-  try { return await fetch(url, { ...options, cache: 'no-cache', signal: controller.signal }); }
+  try { return await fetch(url, { ...options, cache: 'no-store', signal: controller.signal }); }
   finally { clearTimeout(timeout); }
 }
 async function fetchJson(url) {
@@ -31,22 +32,57 @@ async function fetchJson(url) {
   return r.json();
 }
 // The player's games that ended after `since`: [{ pgn, url }]
-async function recentChessCom(user, since) {
+async function recentChessCom(user, since, manual = false) {
   const u = encodeURIComponent(user.toLowerCase()), months = [], now = Date.now();
-  for (let t = since; ; t += 28 * 864e5) { const m = ym(Math.min(t, now)).join('/'); if (!months.includes(m)) months.push(m); if (t >= now) break; }
-  const out = [];
-  for (const m of months.slice(-3)) {
-    const j = await fetchJson('https://api.chess.com/pub/player/' + u + '/games/' + m); if (!j) continue;
-    for (const g of j.games || []) if (g.pgn && (g.rules || 'chess') === 'chess' && (!g.end_time || g.end_time * 1000 >= since)) out.push({ pgn: g.pgn, url: g.url });
+  const first = new Date(Math.min(since, now)), last = new Date(now);
+  let y = last.getUTCFullYear(), m = last.getUTCMonth();
+  while (y > first.getUTCFullYear() || (y === first.getUTCFullYear() && m >= first.getUTCMonth())) {
+    months.push(y + '/' + String(m + 1).padStart(2, '0'));
+    if (--m < 0) { m = 11; y--; }
+    if (months.length >= 4) break;
   }
+  const out = [], older = []; let found = false;
+  const unpackGames = (j, includeOlder = false) => {
+    for (const g of j?.games || []) if (g.pgn && (g.rules || 'chess') === 'chess') {
+      const item = { pgn:g.pgn, url:g.url, ended:g.end_time ? g.end_time * 1000 : 0 };
+      if (!item.ended || item.ended >= since || includeOlder) (includeOlder ? older : out).push(item);
+      else older.push(item);
+    }
+  };
+  // Request the current month first so a slow older archive cannot delay it.
+  for (const m of months) {
+    const j = await fetchJson('https://api.chess.com/pub/player/' + u + '/games/' + m); if (!j) continue;
+    found = true; unpackGames(j);
+  }
+  if (manual && !out.length) {
+    // A new device may be checking a player whose last game was months ago.
+    // Read only the latest archive in that case, never the whole history.
+    if (!older.length) {
+      const index = await fetchJson('https://api.chess.com/pub/player/' + u + '/games/archives');
+      const url = index?.archives?.at(-1);
+      const prefix = 'https://api.chess.com/pub/player/' + u + '/games/';
+      if (typeof url === 'string' && url.toLowerCase().startsWith(prefix) && /^\d{4}\/\d{2}$/.test(url.slice(prefix.length)) &&
+          !months.includes(url.slice(prefix.length))) unpackGames(await fetchJson(prefix + url.slice(prefix.length)), true);
+    }
+    out.push(...older.sort((a, b) => b.ended - a.ended).slice(0, 20));
+  }
+  if (!found && !(await fetchJson('https://api.chess.com/pub/player/' + u))) throw new Error('Chess.com username was not found.');
   return out;
 }
-async function recentLichess(user, since) {
-  const r = await request('https://lichess.org/api/games/user/' + encodeURIComponent(user) + '?clocks=true&opening=true&max=100&since=' + since, { headers: { Accept: 'application/x-chess-pgn' }, cache: 'no-cache' });
-  if (r.status === 404) return [];
+async function recentLichess(user, since, manual = false) {
+  const base = 'https://lichess.org/api/games/user/' + encodeURIComponent(user) + '?clocks=true&opening=true&sort=dateDesc';
+  const opts = { headers: { Accept: 'application/x-chess-pgn' } };
+  const r = await request(base + '&max=100&since=' + since, opts);
+  if (r.status === 404) throw new Error('Lichess username was not found.');
   if (r.status === 429) throw new Error('lichess asked us to slow down');
   if (!r.ok) throw new Error('lichess answered ' + r.status);
-  return splitGames(await r.text()).map(pgn => ({ pgn }));
+  let games = splitGames(await r.text());
+  if (manual && !games.length) {
+    const recent = await request(base + '&max=20', opts);
+    if (!recent.ok) throw new Error('lichess answered ' + recent.status);
+    games = splitGames(await recent.text());
+  }
+  return games.map(pgn => ({ pgn }));
 }
 
 export const watch = {
@@ -61,10 +97,12 @@ export const watch = {
       saveS();
     });
     bus.on('settings', k => {
+      if (k === 'me') discover();
       if (k === 'watchOn' || k === 'watchUser' || k === 'watchSite') {
         generation++; lastTry = 0; this.start(true);
       }
     });
+    bus.on('library', discover);
     const resume = () => {
       if (document.hidden) { clearTimeout(timer); return; }
       this.start(true, Math.max(0, lastTry + AGAIN - Date.now()));
@@ -78,7 +116,7 @@ export const watch = {
   // Earlier releases set watchAuto before the first cloud snapshot, even
   // with no games. A disabled, previously selected player stays disabled.
   async auto() {
-    if (S.watchOn || S.watchDisabled || S.watchUser || (S.watchAuto && !S.syncOn)) return;
+    if (S.watchOn || S.watchDisabled || S.watchUser || S.manualSource || (S.watchAuto && !S.syncOn)) return;
     const me = new Set((S.me || []).map(n => n.toLowerCase())); if (!me.size) return;
     const tally = new Map();   // site|name -> { n, newest }
     for (const r of await db.all()) {
@@ -91,7 +129,7 @@ export const watch = {
         t.n++; if ((r.date || '') > t.newest) t.newest = r.date; tally.set(k, t);
       }
     }
-    const best = [...tally].sort((a, b) => b[1].n - a[1].n)[0]; if (!best || S.watchOn || S.watchDisabled || S.watchUser) return;
+    const best = [...tally].sort((a, b) => b[1].n - a[1].n)[0]; if (!best || S.watchOn || S.watchDisabled || S.watchUser || S.manualSource) return;
     const [src, user] = best[0].split('|'), newest = Date.parse(best[1].newest) || 0;
     if (!S.me.some(n => n.toLowerCase() === user)) return;
     this.follow(src, user, Math.max(newest - 864e5, Date.now() - 60 * 864e5));
@@ -135,33 +173,36 @@ export const watch = {
     try { return await running; }
     catch (e) { if (manual) throw e; return 0; }
   },
-  async fetchNew(current) {
-    const started = Date.now(), src = site(), user = S.watchUser;
+  async fetchNew(current, selection = null) {
+    const started = Date.now(), src = selection?.source || site(), user = selection?.username || S.watchUser;
+    const followed = src === S.watchSite && user?.toLowerCase() === (S.watchUser || '').toLowerCase();
     let added = [];
     try {
-      const since = Math.min(S.watchSince || started - 864e5, started - LOOK_BACK);   // older than LOOK_BACK only right after auto() or follow()
-      const list = src === 'lichess' ? await recentLichess(user, since) : await recentChessCom(user, since);
-      const have = await db.ids(), seen = new Set(S.watchSeen || []), removed = new Set(S.watchRemoved), fresh = [];
-      if (current !== generation) return 0;
-      for (const { pgn, url } of list) {
+      const since = Math.max(started - 60 * 864e5, Math.min(followed && S.watchSince || started - LOOK_BACK, started - LOOK_BACK));
+      const list = src === 'lichess' ? await recentLichess(user, since, !!selection) : await recentChessCom(user, since, !!selection);
+      const have = await db.ids(), seen = new Set(followed ? S.watchSeen || [] : []), removed = new Set(S.watchRemoved), fresh = [];
+      if (current !== null && current !== generation) return 0;
+      for (const { pgn, url, ended } of list) {
         let r; try { r = meta(parseGame(pgn), src); } catch (e) { continue; }
         if (url) r.url = url;
+        if (ended) r.ended = ended;
         // a game you deleted from the library stays deleted: only games this watcher hasn't seen are added
         if (seen.has(r.id) || removed.has(r.id)) continue;
         seen.add(r.id);
         if (have.has(r.id)) continue;
         have.add(r.id); fresh.push(r);
       }
-      if (fresh.length) await db.putMany(fresh);
-      added = fresh;
-      if (current !== generation) return 0;
-      Object.assign(S, { watchSeen: [...seen].slice(-SEEN_MAX), watchSince: started - LOOK_BACK,
-        watchLast: started, watchErr: '' });
-      saveS();
+      if (fresh.length) added = await db.putNew(fresh, id => !(S.watchRemoved || []).includes(id));
+      if (current !== null && current !== generation) return 0;
+      if (followed) {
+        Object.assign(S, { watchSeen: [...seen].slice(-SEEN_MAX), watchSince: started - LOOK_BACK,
+          watchLast: started, watchErr: '' });
+        saveS();
+      }
     } catch (e) {
-      if (current !== generation) return 0;
+      if (current !== null && current !== generation) return 0;
       if (e instanceof TypeError) e = new Error('Could not reach ' + src + '. Check your connection');
-      S.watchErr = e.message || 'The check failed'; saveS();
+      if (followed) { S.watchErr = e.message || 'The check failed'; saveS(); }
       throw e;
     }
     if (added.length) {
@@ -171,10 +212,99 @@ export const watch = {
         try { const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); analyzer.add(g, S.preset, 0); } catch (e) { /* unreadable */ }
       }
       const one = added[added.length - 1];
-      toast(added.length === 1 ? 'New game from ' + src + ': ' + one.white + ' vs ' + one.black + (S.watchAnalyse ? '. Analysing it now.' : '. It’s in your library.')
+      if (!selection) toast(added.length === 1 ? 'New game from ' + src + ': ' + one.white + ' vs ' + one.black + (S.watchAnalyse ? '. Analysing it now.' : '. It’s in your library.')
         : plural(added.length, 'new game') + ' from ' + src + (S.watchAnalyse ? '. Analysing them now.' : '. They’re in your library.'), 6000);
     }
     return added.length;
   },
   get busy() { return !!running; },
 };
+
+// A bare username is not enough to choose a provider. Use an explicit choice,
+// a configured watch, or a username paired with a source in a saved game.
+async function manualSource() {
+  if (validSource(S.manualSource) && validUser(S.manualUser)) return { source:S.manualSource, username:S.manualUser };
+  if (validSource(S.watchSite) && validUser(S.watchUser)) return { source:S.watchSite, username:S.watchUser };
+  const me = new Set((S.me || []).map(n => n.toLowerCase())), candidates = new Map();
+  if (validSource(S.lastSrc) && validUser(S.lastUser) && me.has(S.lastUser.toLowerCase()))
+    return { source:S.lastSrc, username:S.lastUser };
+  for (const r of await db.all()) {
+    const source = validSource(r.src) ? r.src : /^https:\/\/(www\.)?chess\.com\//.test(r.url || '') ? 'chess.com'
+      : /^https:\/\/lichess\.org\//.test(r.url || '') ? 'lichess' : '';
+    if (!source) continue;
+    for (const username of [r.white, r.black]) if (validUser(username) && me.has(username.toLowerCase()))
+      candidates.set(source + '|' + username.toLowerCase(), { source, username });
+  }
+  return candidates.size === 1 ? [...candidates.values()][0] : null;
+}
+
+// Shared by both manual buttons. Explicit choices remain available for the
+// next manual check without enabling background watching.
+let manualRunning = null, manualLast = 0, manualResult = null;
+export const manualSync = {
+  get busy() { return !!manualRunning; },
+  get last() { return manualLast; },
+  get result() { return manualResult; },
+};
+const manualEvent = () => bus.emit('manual-sync', { running:!!manualRunning, last:manualLast, result:manualResult });
+async function manualProvider(selection) {
+  // An automatic check may have started before the click. Wait for it, then
+  // take a fresh snapshot rather than reporting the older request as manual.
+  while (running) { try { await running; } catch (e) { /* retry independently */ } }
+  lastTry = Date.now();
+  running = watch.fetchNew(null, selection).finally(() => { running = null; bus.emit('watch', { state:'idle' }); });
+  bus.emit('watch', { state:'checking' });
+  return running;
+}
+export function syncNow(options = {}) {
+  if (manualRunning) return manualRunning;
+  const explicit = options.source !== undefined || options.username !== undefined;
+  manualRunning = (async () => {
+    const result = { added:0, sources:[], cloud:{ state:'off', added:0 }, errors:[], needsSetup:false };
+    const before = await db.ids();
+    const { sync } = await import('./sync.js');
+    const cloud = (async () => {
+      try {
+        result.cloud = await sync.refreshRecent();
+        if (!['off', 'synced'].includes(result.cloud.state))
+          result.errors.push({ source:'OpenShark cloud', message:result.cloud.message || 'Cloud sync is ' + result.cloud.state + '.' });
+      } catch (e) {
+        result.cloud = { state:'error', added:0 };
+        result.errors.push({ source:'OpenShark cloud', message:e.message || 'Cloud sync failed.' });
+      }
+    })();
+    let selection = null;
+    if (explicit) {
+      const username = String(options.username || '').trim(), source = options.source;
+      if (validSource(source) && validUser(username)) {
+        selection = { source, username };
+        setS('manualSource', source); setS('manualUser', username);
+      } else {
+        result.needsSetup = true;
+        result.errors.push({ source:'Game source', message:'Choose a site and enter a valid username.' });
+      }
+    } else {
+      // Cloud preferences can arrive after the initial local library.
+      if (!validUser(S.manualUser) && !validUser(S.watchUser) && navigator.onLine) {
+        const ready = await sync.ready();
+        if (ready.state === 'timeout') result.errors.push({ source:'OpenShark cloud', message:ready.message });
+      }
+      selection = await manualSource();
+      if (!selection) result.needsSetup = true;
+    }
+    if (selection) {
+      try {
+        if (!navigator.onLine) throw new Error('You are offline.');
+        const added = await manualProvider(selection);
+        result.sources.push({ site:selection.source, username:selection.username, added });
+      } catch (e) { result.errors.push({ source:selection.source, message:e.message || 'The check failed.' }); }
+    }
+    await cloud;
+    result.added = [...await db.ids()].filter(id => !before.has(id)).length;
+    return result;
+  })().catch(e => ({ added:0, sources:[], cloud:{ state:'error', added:0 }, errors:[{ source:'OpenShark', message:e.message || 'Sync failed.' }], needsSetup:false }))
+    .then(result => { manualResult = result; manualLast = Date.now(); return result; })
+    .finally(() => { manualRunning = null; manualEvent(); });
+  manualEvent();
+  return manualRunning;
+}

@@ -35,6 +35,29 @@ export const db = {
   // quiet: a partial save during analysis, not shown or synced yet
   async put(g, quiet) { if (!quiet) g.u = Date.now(); const s = await store('games', 'readwrite'); if (s) await req(s.put(g)); else mem.games.set(g.id, g); if (!quiet) { changed(); tell({ put: [g.id] }); } return g; },
   async putMany(list) { const now = Date.now(); for (const g of list) g.u = now; await this.applyRemote(list, [], true); tell({ put: list.map(g => g.id) }); },
+  // A provider check can overlap a cloud snapshot or an analysis save. Test
+  // for existence in the same transaction as the insert to preserve that copy.
+  async putNew(list, allowed = () => true) {
+    const d = await open(), inserted = [], now = Date.now();
+    if (!d) {
+      for (const g of list) if (!mem.games.has(g.id) && allowed(g.id)) {
+        g.u = now; mem.games.set(g.id, g); inserted.push(g);
+      }
+    } else await new Promise((resolve, reject) => {
+      const t = d.transaction('games', 'readwrite'), s = t.objectStore('games');
+      for (const g of list) {
+        const r = s.get(g.id);
+        r.onsuccess = () => {
+          if (r.result === undefined && allowed(g.id)) { g.u = now; s.put(g); inserted.push(g); }
+        };
+      }
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error || new Error('The game import was interrupted.'));
+    });
+    if (inserted.length) { changed(); tell({ put: inserted.map(g => g.id) }); }
+    return inserted;
+  },
   // write games as they are (from another device, or already stamped), and delete some, in one go
   async applyRemote(puts, dels = []) {
     const d = await open();

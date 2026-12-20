@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import chess from 'chess.js';
+import { S } from '../js/settings.js';
+import { db } from '../js/store.js';
+import { parseGame, meta } from '../js/pgn.js';
+import { syncNow, manualSync, watch } from '../js/watch.js';
+
+globalThis.Chess = chess.Chess;
+globalThis.matchMedia = () => ({ matches:false });
+Object.defineProperty(globalThis, 'navigator', { value:{ onLine:true }, configurable:true });
+S.watchAnalyse = false;
+const game = n => {
+  const url = 'https://www.chess.com/game/live/' + n;
+  const pgn = '[Link "' + url + '"]\n[Date "2026.12.31"]\n[White "Alice"]\n[Black "Bob"]\n\n1.e4 e5 1-0';
+  return { url, pgn, end_time:Date.parse('2026-12-31T23:59:00Z') / 1000 };
+};
+const reply = data => ({ ok:true, status:200, json:async () => data });
+
+test('a bare username never selects a provider', async () => {
+  S.me = ['Alice'];
+  globalThis.fetch = () => { throw new Error('Unexpected provider request'); };
+  const result = await syncNow();
+  assert.equal(result.needsSetup, true);
+  assert.equal(result.cloud.state, 'off');
+  assert.deepEqual(result.errors, []);
+});
+
+test('manual checks cross UTC months, deduplicate, and preserve opt-out and deletions', async () => {
+  const originalNow = Date.now;
+  Date.now = () => Date.parse('2027-01-01T00:01:00Z');
+  const calls = [];
+  S.watchDisabled = true;
+  const removed = meta(parseGame(game(2).pgn), 'chess.com').id;
+  S.watchRemoved = [removed];
+  globalThis.fetch = async (url, options) => {
+    calls.push(url); assert.equal(options.cache, 'no-store');
+    if (url.endsWith('/2027/01')) return reply({ games:[] });
+    if (url.endsWith('/2026/12')) return reply({ games:[game(1), game(1), game(2)] });
+    throw new Error('Unexpected URL ' + url);
+  };
+  try {
+    const first = syncNow({ source:'chess.com', username:'Alice' });
+    assert.equal(first, syncNow());
+    assert.equal((await first).added, 1);
+    assert.deepEqual(calls.map(u => u.slice(-7)), ['2027/01', '2026/12']);
+    assert.equal((await syncNow()).added, 0);
+    await watch.auto();
+    assert.equal(S.watchOn, false);
+    assert.equal(S.watchDisabled, true);
+    assert.equal(await db.count(), 1);
+    assert.equal(manualSync.busy, false);
+  } finally { Date.now = originalNow; }
+});
+
+test('provider failures are reported and do not erase local games', async () => {
+  globalThis.fetch = async () => ({ ok:false, status:429 });
+  const result = await syncNow({ source:'lichess', username:'Alice' });
+  assert.equal(result.added, 0);
+  assert.equal(result.errors[0].source, 'lichess');
+  assert.match(result.errors[0].message, /slow down/);
+  assert.equal(await db.count(), 1);
+});
+
+test('a manual check can find the latest older archive without downloading all history', async () => {
+  const originalNow = Date.now;
+  Date.now = () => Date.parse('2027-06-15T12:00:00Z');
+  const calls = [];
+  globalThis.fetch = async url => {
+    calls.push(url);
+    if (url.endsWith('/2027/06')) return reply({ games:[] });
+    if (url.endsWith('/games/archives')) return reply({ archives:['https://api.chess.com/pub/player/alice/games/2026/12'] });
+    if (url.endsWith('/2026/12')) return reply({ games:[game(3)] });
+    throw new Error('Unexpected URL ' + url);
+  };
+  try {
+    const result = await syncNow({ source:'chess.com', username:'Alice' });
+    assert.equal(result.added, 1);
+    assert.equal(calls.length, 3);
+  } finally { Date.now = originalNow; }
+});
+
+test('a cloud copy arriving during a provider check keeps its analysis', async () => {
+  const originalIds = db.ids;
+  const rec = meta(parseGame(game(4).pgn), 'chess.com');
+  let reads = 0;
+  db.ids = async function() {
+    const ids = await originalIds.call(this);
+    if (++reads === 2) await db.applyRemote([{ ...rec, sum:{ v:1 }, an:['saved analysis'] }]);
+    return ids;
+  };
+  const originalNow = Date.now;
+  Date.now = () => Date.parse('2027-01-01T00:01:00Z');
+  globalThis.fetch = async url => reply({ games:url.endsWith('/2026/12') ? [game(4)] : [] });
+  try {
+    const result = await syncNow({ source:'chess.com', username:'Alice' });
+    assert.equal(result.sources[0].added, 0);
+    assert.deepEqual((await db.get(rec.id)).an, ['saved analysis']);
+  } finally { db.ids = originalIds; Date.now = originalNow; }
+});

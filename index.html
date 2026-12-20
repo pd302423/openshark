@@ -62,6 +62,7 @@
 <p id="bootErr" class="card boot-err" hidden>The chess library could not load. It comes from cdnjs.cloudflare.com, so check your internet connection and reload.</p>
 
 <main id="vReview" class="view rv" aria-label="Review">
+  <div class="sync-panel"><button type="button" class="sync-now">Sync now</button><span class="sync-now-status" role="status" aria-live="polite">Check for new games and cloud updates.</span></div>
   <section class="bcol" aria-label="Board">
     <div class="pbar" id="pTop"></div>
     <div class="bwrap"><div class="evb" id="evb" aria-hidden="true"><i></i><span></span></div><div id="board" role="application" aria-label="Chess board. Drag a piece, or click it and then a square, to try a move. Right-click squares to draw arrows."></div></div>
@@ -99,6 +100,7 @@
       Export PGN
     </button>
   </div>
+  <div class="sync-panel"><button type="button" class="sync-now">Sync now</button><span class="sync-now-status" role="status" aria-live="polite">Check for new games and cloud updates.</span><button type="button" id="syncShowAll" hidden>Show all games</button></div>
   <div class="card lib-tools" id="libTools">
     <input type="search" id="libQ" placeholder="Search players, openings, dates" aria-label="Search games">
     <button type="button" id="libFBtn" class="fbtn" aria-expanded="false" aria-controls="libTools">Filters</button>
@@ -150,6 +152,16 @@
 </div>
 
 
+<dialog id="dSync" class="sync-setup" aria-labelledby="syncSetupTitle">
+  <form class="dlg" id="syncSetupForm">
+    <div class="dh"><h2 id="syncSetupTitle">Find your latest games</h2><button type="button" id="syncSetupClose" class="icon" aria-label="Close">✕</button></div>
+    <p class="mu">Choose where you play and enter your username. This checks for games without enabling automatic imports.</p>
+    <label>Chess site<select id="syncSource"><option value="chess.com">chess.com</option><option value="lichess">lichess</option></select></label>
+    <label>Username<input id="syncUsername" type="text" autocomplete="off" spellcheck="false" required maxlength="30"></label>
+    <p id="syncSetupError" role="alert" class="err"></p>
+    <div class="fr"><button type="submit" class="pri">Sync now</button><button type="button" id="syncSetupCancel">Cancel</button></div>
+  </form>
+</dialog>
 <dialog id="dKeys" aria-labelledby="keysT">
   <div class="dlg">
     <div class="dh"><h2 id="keysT">Keyboard shortcuts</h2><button type="button" id="keysX" class="icon" aria-label="Close">✕</button></div>

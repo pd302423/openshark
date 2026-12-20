@@ -7,8 +7,10 @@ import { analyzer, isDone } from './analyzer.js';
 import { reviewGame, summary, SUMMARY_VERSION } from './classify.js';
 import { PRESETS, perPos } from './engine.js';
 import { pieceUrl, THEMES } from './board.js';
+import { sync } from './sync.js';
 
-let all = [], shown = 200, onOpen = null, delta = new Map();
+let all = [], shown = 200, onOpen = null, delta = new Map(), localLoaded = false, hydrationTimedOut = false, waitingForHydration = false;
+const libraryTime = r => Number.isFinite(r.ended) && r.ended > 0 ? r.ended : gameTime(r);
 const gone = new Map();   // id -> timer: games deleted a moment ago, which Undo can still bring back
 const fens = new Map();   // game id -> final position, worked out when its row first scrolls into view
 const seeThumbs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { seeThumbs.unobserve(e.target); fillThumb(e.target); } }, { rootMargin: '300px' });
@@ -72,12 +74,18 @@ export const library = {
     $('#libImportFile').onchange = e => { const f = e.target.files[0]; if (f) importJson(f); e.target.value = ''; };
     $('#libClear').onclick = async () => { if (!all.length || !confirm('Delete all ' + all.length + ' saved games and their analysis from this browser? This cannot be undone. Export the library first if you want a backup.')) return; analyzer.clear(); await db.clear(); toast('Library cleared'); };
     bus.on('library', throttle(() => this.load(), 400));
+    bus.on('sync-ready', h => { if (h.state !== 'waiting') hydrationTimedOut = false; if (!$('#vLibrary').hidden) draw(); });
     bus.on('analysis', throttle(ev => { if (ev.state === 'done' || ev.state === 'idle') this.load(); else drawBatch(); }, 300));
     bus.on('settings', k => { if (k === 'me' || k === 'theme' || k === 'pieces') { if (k === 'me') delta = ratingDeltas(all); if (!$('#vLibrary').hidden) draw(); } });
   },
   async load() {
     all = (await db.all()).filter(r => !gone.has(r.id));
-    all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || b.added - a.added);
+    localLoaded = true;
+    if (!all.length && sync.available && S.syncOn && sync.hydration.state === 'waiting' && !waitingForHydration) {
+      waitingForHydration = true;
+      sync.ready().then(h => { waitingForHydration = false; hydrationTimedOut = h.state === 'timeout'; if (!$('#vLibrary').hidden) draw(); });
+    }
+    all.sort((a, b) => libraryTime(b) - libraryTime(a) || (b.added || 0) - (a.added || 0));
     refreshSummaries(all);
     delta = ratingDeltas(all);
     for (const e of $$('.libN')) e.textContent = all.length || '';
@@ -87,6 +95,8 @@ export const library = {
   },
   show() { draw(); },
   get games() { return all; },
+  get filtersActive() { return Object.values(F).some(Boolean); },
+  clearAllFilters() { clearFilters(); },
 };
 function updateFilters() {
   const buttons = [];
@@ -102,6 +112,7 @@ function updateFilters() {
   if (buttons.length > 1) buttons.push('<button type="button" class="sm ghost">Clear all</button>');
   active.innerHTML = buttons.join('');
   shown = 200;
+  bus.emit('library-filter');
   if (all.length) draw();
 }
 function clearFilters(key) {
@@ -123,7 +134,9 @@ function filtered() {
   });
 }
 function draw() {
-  const list = filtered(), box = $('#libList');
+  const box = $('#libList');
+  if (!localLoaded) return;
+  const list = filtered();
   // nothing to filter, analyse, export or delete in an empty library
   for (const el of [$('#libTools'), $('.lib-batch'), $('#libExport'), $('#libPgn'), $('#libClear')]) el.hidden = !all.length;
   $('#libPgn').disabled = !list.length;
@@ -131,12 +144,17 @@ function draw() {
   const nf = ['color', 'result', 'speed', 'an'].filter(k => F[k]).length;
   $('#libFBtn').textContent = 'Filters' + (nf ? ' (' + nf + ')' : '');
   $('#libCount').textContent = all.length ? (list.length === all.length ? plural(all.length, 'game') : list.length + ' of ' + plural(all.length, 'game')) : '';
+  if (!all.length && sync.available && sync.hydration.state === 'waiting' && !hydrationTimedOut) { box.innerHTML = '<div class="empty" role="status"><p><b>Checking your library…</b></p><p class="mu">Looking for saved games in your account.</p></div>'; drawBatch(); return; }
+  if (!all.length && sync.available && (hydrationTimedOut || ['error', 'verify', 'signed-out'].includes(sync.hydration.state))) {
+    const msg = sync.hydration.state === 'verify' ? 'Confirm your email to sync your saved games.' : sync.hydration.state === 'signed-out' ? 'Sign in again to check your saved games.' : !navigator.onLine ? 'You are offline. Reconnect to check your saved games.' : 'Cloud sync could not finish. Your saved games may appear when it reconnects.';
+    box.innerHTML = '<div class="empty" role="status"><p><b>Could not check your account yet.</b></p><p class="mu">' + msg + '</p><p><a class="btn" href="#account">Open account</a> <button type="button" data-act="import">Import games</button></p></div>'; drawBatch(); return;
+  }
   if (!all.length) { box.innerHTML = '<div class="empty"><p><b>No saved games yet.</b></p><p class="mu">Import your games from chess.com or lichess, or paste a PGN. Every game you import is kept in this browser, so you can review it again and see stats across all of them.</p><p><button type="button" class="pri" data-act="import">Import games</button> <button type="button" data-act="sample">Open the sample game</button></p></div>'; drawBatch(); return; }
   if (!list.length) { box.innerHTML = '<div class="empty"><p class="mu">No games match these filters.</p><p><button type="button" data-act="clearf">Clear filters</button></p></div>'; drawBatch(); return; }
   const cur = analyzer.current();
   // a heading for each day, with how the day went
   const days = new Map();
-  for (const r of list) { const k = dayKey(gameTime(r)), d = days.get(k) || { n: 0, w: 0, d: 0, l: 0 }; d.n++; const o = outcome(r, meColor(r.white, r.black)); if (o) d[o]++; days.set(k, d); }
+  for (const r of list) { const k = dayKey(libraryTime(r)), d = days.get(k) || { n: 0, w: 0, d: 0, l: 0 }; d.n++; const o = outcome(r, meColor(r.white, r.black)); if (o) d[o]++; days.set(k, d); }
   let day = '';
   let h = '';
   for (const r of list.slice(0, shown)) {
@@ -149,7 +167,7 @@ function draw() {
       (c === side && dl ? ' <span class="rchg ' + (dl > 0 ? 'pos' : 'neg') + '" title="Your rating change from this game">' + (dl > 0 ? '+' : '') + dl + '</span>' : '') + '</span>';
     const sc = r.result === '1-0' ? ['1', '0'] : r.result === '0-1' ? ['0', '1'] : r.result === '1/2-1/2' ? ['½', '½'] : ['', ''];
     const moves = Math.ceil((r.plies || 0) / 2), how = ending(r);
-    const t = gameTime(r), k = dayKey(t);
+    const t = libraryTime(r), k = dayKey(t);
     if (k !== day) {
       day = k; const d = days.get(k);
       h += '<div class="lday" role="row"><h3>' + esc(dayName(k)) + '</h3><span class="mu">' + plural(d.n, 'game') + '</span>' +
@@ -190,7 +208,7 @@ function ending(r) {
 function ratingDeltas(list) {
   const seq = new Map(), out = new Map();
   for (const r of list) { const c = meColor(r.white, r.black); if (!c) continue; const me = c === 'w' ? r.welo : r.belo; if (!me) continue;
-    const k = (c === 'w' ? r.white : r.black).toLowerCase() + '|' + r.src + '|' + r.speed; if (!seq.has(k)) seq.set(k, []); seq.get(k).push([gameTime(r), +me, r.id]); }
+    const k = (c === 'w' ? r.white : r.black).toLowerCase() + '|' + r.src + '|' + r.speed; if (!seq.has(k)) seq.set(k, []); seq.get(k).push([libraryTime(r), +me, r.id]); }
   for (const s of seq.values()) { s.sort((a, b) => a[0] - b[0]); for (let i = 0; i + 1 < s.length; i++) { const d = s[i + 1][1] - s[i][1]; if (Math.abs(d) < 100) out.set(s[i][2], d); } }
   return out;
 }

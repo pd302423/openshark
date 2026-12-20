@@ -76,7 +76,7 @@ Then choose the engine in Settings. Setup accepts these options:
   - by pasting or dropping **PGN** files that hold any number of games.
 - **Every game is saved** in your browser.
 - **New games** can be added automatically. Tick *Keep adding this player’s new games automatically* during import, or choose a site and username in **Settings → New games**. Each device checks when OpenShark opens, when you return or reconnect, and every five minutes while it is visible. A closed app catches up on the next visit. A chess site may take time to list a finished game.
-- **Check now** in **Account → New games from** or **Settings → New games** asks the selected chess site directly. The separate **Check every game now** button compares your library with Firebase.
+- **Sync now** on Review or Library checks for recent games from your selected chess site and, when signed in, recent account updates. If no site is set, choose a site and username; this does not turn on automatic imports. The status reports each check and any errors. Recently finished games can take time to appear in a chess site’s public feed. Use **Check every game now** in Account for a full cloud comparison.
 - **Search and filter** by player, opening, colour, result, time control, or whether a game is analysed. Remove individual filters or use **Clear all** to reset the list.
 - **Export PGN** downloads all the games matching your filters, including games beyond the first page. It keeps comments and variations and supplies a missing result marker. Use **Export library** to back up your analysis as well.
 - **Batch analysis** analyses your latest unanalysed games in the background. The game you are looking at always goes first.
