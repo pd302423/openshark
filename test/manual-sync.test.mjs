@@ -35,6 +35,7 @@ test('manual checks cross UTC months, deduplicate, and preserve opt-out and dele
   S.watchRemoved = [removed];
   globalThis.fetch = async (url, options) => {
     calls.push(url); assert.equal(options.cache, 'no-store');
+    if (url.endsWith('/games/archives')) return reply({ archives:[] });
     if (url.endsWith('/2027/01')) return reply({ games:[] });
     if (url.endsWith('/2026/12')) return reply({ games:[game(1), game(1), game(2)] });
     throw new Error('Unexpected URL ' + url);
@@ -43,7 +44,7 @@ test('manual checks cross UTC months, deduplicate, and preserve opt-out and dele
     const first = syncNow({ source:'chess.com', username:'Alice' });
     assert.equal(first, syncNow());
     assert.equal((await first).added, 1);
-    assert.deepEqual(calls.map(u => u.slice(-7)), ['2027/01', '2026/12']);
+    assert.deepEqual(calls.map(u => u.slice(-7)), ['2027/01', '2026/12', 'rchives']);
     assert.equal((await syncNow()).added, 0);
     await watch.auto();
     assert.equal(S.watchOn, false);
@@ -97,4 +98,34 @@ test('a cloud copy arriving during a provider check keeps its analysis', async (
     assert.equal(result.sources[0].added, 0);
     assert.deepEqual((await db.get(rec.id)).an, ['saved analysis']);
   } finally { db.ids = originalIds; Date.now = originalNow; }
+});
+
+
+test('changing the watched account replaces an older manual selection', async () => {
+  Object.assign(S, { manualSource:'chess.com', manualUser:'Old', watchSite:'chess.com', watchUser:'Old', watchOn:false });
+  watch.follow('lichess', 'New');
+  globalThis.fetch = async () => ({ ok:false, status:429 });
+  const result = await syncNow();
+  assert.deepEqual(result.selection, { source:'lichess', username:'New' });
+  assert.equal(result.errors[0].source, 'lichess');
+  watch.disable();
+});
+
+test('manual sync finds an older missing game even when recent games already exist', async () => {
+  const now = Date.now; Date.now = () => Date.parse('2027-02-15T12:00:00Z');
+  const recent = game(21), older = game(22);
+  recent.end_time = Date.now() / 1000;
+  older.end_time = Date.parse('2027-01-15T12:00:00Z') / 1000;
+  await db.putNew([meta(parseGame(recent.pgn), 'chess.com')]);
+  globalThis.fetch = async url => {
+    if (url.endsWith('/2027/02')) return reply({ games:[recent] });
+    if (url.endsWith('/games/archives')) return reply({ archives:['https://api.chess.com/pub/player/alice/games/2027/01'] });
+    if (url.endsWith('/2027/01')) return reply({ games:[older] });
+    throw new Error('Unexpected URL ' + url);
+  };
+  try {
+    const result = await syncNow({ source:'chess.com', username:'Alice' });
+    assert.equal(result.added, 1);
+    assert.ok(await db.get(meta(parseGame(older.pgn), 'chess.com').id));
+  } finally { Date.now = now; }
 });

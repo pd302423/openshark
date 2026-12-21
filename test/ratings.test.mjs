@@ -62,7 +62,8 @@ test('short or illegal evidence is inconclusive, a lasting investment can earn B
   const accepted = 'c6e5 f1e2 g8f6 e1g1 e8g8 d2d3 d7d6 c1e3';
   assert.equal(pvMoves(x.fa, accepted, 8).length, 8);
   assert.equal(rate({ ...x, a1: [-66, accepted] }), 'brilliant');
-  assert.equal(rate({ ...x, a1: [100, accepted] }), 'best');
+  assert.equal(rate({ ...x, a0: [70, 'f3e5'], a1: [-66, accepted] }), 'best');
+  assert.equal(rate({ ...x, a1: [100, accepted] }), 'good');
 });
 
 test('the Opera Game mating sacrifice and the Evergreen queen sacrifice survive', () => {
@@ -80,7 +81,29 @@ test('Great needs a legal, distinct second choice and a durable gap', () => {
   for (const line of ['', x.m.uci, 'a1a8'])
     assert.equal(rate({ ...x, a0: [x.a0[0], x.a0[1], -500, line] }), 'best');
   assert.equal(rate({ ...x, recap: true }), 'best');
-  assert.equal(rate({ ...x, a1: [200, x.a1[1]] }), 'best');
+  const uncertain = { ...x, a1: [200, x.a1[1]] };
+  assert.equal(rate(uncertain), 'best');
+  assert.match(note(uncertain, 'best'), /searches disagree/);
+});
+
+test('search disagreement compares a legal alternative without assigning an error', () => {
+  for (const [score, expected] of [[0, 'best'], [5, 'excellent'], [30, 'good']]) {
+    const x = { ...fork(), a0: [200, 'f3e5', score, 'c3a4'], a1: [0, ''] };
+    assert.equal(rate(x), expected);
+    assert.match(note(x, expected), /searches disagree/);
+  }
+  for (const line of ['', 'f3e5', 'a1a8']) {
+    const x = { ...fork(), a0: [200, 'f3e5', 0, line], a1: [0, ''] };
+    assert.equal(rate(x), 'good');
+    assert.match(note(x, 'good'), /searches disagree/);
+  }
+});
+
+test('non-top moves use the Best and Excellent loss bands', () => {
+  for (const [score, expected] of [[1, 'best'], [3, 'excellent'], [21, 'excellent'], [22, 'good']]) {
+    const x = { ...fork(), a0: [0, 'c3a4'], a1: [score, ''] };
+    assert.equal(rate(x), expected, `after score ${score}`);
+  }
 });
 
 test('opening lookup handles transpositions, repetitions, and custom starts', () => {

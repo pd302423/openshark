@@ -63,8 +63,22 @@ async function open(o) {
 function syncControls() {
   const dialog = $('#dSync'), form = $('#syncSetupForm');
   let extraError = '';
+  function selection() {
+    return manualSync.result?.selection
+      || (S.manualSource && S.manualUser ? { source:S.manualSource, username:S.manualUser } : null)
+      || (S.watchUser ? { source:S.watchSite, username:S.watchUser } : null);
+  }
+  function chooseSource() {
+    if (manualSync.busy || dialog.open) return;
+    const current = selection();
+    $('#syncSource').value = current?.source === 'lichess' ? 'lichess' : 'chess.com';
+    $('#syncUsername').value = current?.username || '';
+    $('#syncSetupError').textContent = '';
+    dialog.showModal();
+  }
   function status() {
     const r = manualSync.result, running = manualSync.busy;
+    const current = selection();
     let text = 'Check for new games and cloud updates.';
     if (running) text = 'Checking for new games and cloud updates…';
     else if (extraError) text = extraError;
@@ -79,15 +93,27 @@ function syncControls() {
       }
       if (r.cloud?.state === 'synced') parts.push('Account checked.');
       if (r.needsSetup) parts.push('Choose a chess site and username to check for new games.');
-      if (r.errors?.length) parts.push('Could not check ' + r.errors.map(e => (e.source ? e.source + ': ' : '') + e.message).join('; ') + '. Try again.');
+      if (r.errors?.length) {
+        const errors = r.errors.map(e => (e.source ? e.source + ': ' : '') + e.message.replace(/[.!?]+$/, '')).join(' · ');
+        const providerFailed = r.errors.some(e => e.source === current?.source);
+        parts.push('Could not check ' + errors + '. ' + (providerFailed ? 'Try again or import a PGN.' : 'Try again.'));
+      }
       if (manualSync.last) parts.push('Last attempt: ' + new Date(manualSync.last).toLocaleString() + '.');
       text = parts.join(' ') || 'No sources checked. Choose a chess site and username.';
+    }
+    if (current) {
+      const latest = library.latestFrom(current.source, current.username);
+      const time = latest && (latest.ended || (latest.date && library.timeOf(latest)));
+      const known = latest ? latest.white + ' vs ' + latest.black + (time ? ' · ' + new Date(time).toLocaleDateString() : '') : 'None saved on this device';
+      text = current.username + ' on ' + current.source + '. Latest saved game: ' + known + '. ' + text;
     }
     const added = r?.added || 0;
     const hiddenByFilters = !running && added > 0 && library.filtersActive;
     $('#syncShowAll').hidden = !hiddenByFilters;
     if (hiddenByFilters) text += ' Filters may hide new games.';
     for (const b of $$('.sync-now')) { b.disabled = running; b.textContent = running ? 'Syncing…' : 'Sync now'; }
+    for (const b of $$('.sync-change')) b.disabled = running;
+    for (const b of $$('.sync-import')) b.hidden = running || !r?.errors?.some(e => e.source === current?.source);
     for (const el of $$('.sync-now-status')) el.textContent = text;
   }
   async function run(options) {
@@ -96,9 +122,11 @@ function syncControls() {
     try { result = await syncNow(options); }
     catch (e) { extraError = 'Sync failed: ' + (e.message || 'Please try again.'); }
     status();
-    if (result?.needsSetup && !options) { $('#syncSetupError').textContent = ''; $('#syncUsername').value = ''; if (!dialog.open) dialog.showModal(); }
+    if (result?.needsSetup && !options) chooseSource();
   }
   for (const b of $$('.sync-now')) b.addEventListener('click', () => run());
+  for (const b of $$('.sync-change')) b.addEventListener('click', chooseSource);
+  for (const b of $$('.sync-import')) b.addEventListener('click', () => importer.open('pgn'));
   form.onsubmit = async e => {
     e.preventDefault(); const username = $('#syncUsername').value.trim();
     if (!/^[\w-]{2,30}$/.test(username)) { $('#syncSetupError').textContent = 'Enter a valid username (2–30 letters, numbers, underscores or hyphens).'; return; }
@@ -106,7 +134,8 @@ function syncControls() {
   };
   $('#syncSetupClose').onclick = $('#syncSetupCancel').onclick = () => dialog.close();
   $('#syncShowAll').onclick = () => library.clearAllFilters();
-  bus.on('manual-sync', status); bus.on('library-filter', status); status();
+  bus.on('manual-sync', status); bus.on('library-filter', status); bus.on('library-loaded', status);
+  bus.on('sync-source', chooseSource); status();
 }
 
 /* ---------- settings ---------- */

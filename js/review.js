@@ -359,7 +359,7 @@ function drawPlayers() {
     const ac = G.acc && isDone(G) && !G.refining ? G.acc[col] : null, gr = ac != null && G.grate ? G.grate[col] : null;
     el.innerHTML = '<span class="av ' + col + '"></span><b class="nm">' + esc(name(col)) + '</b>' + (elo && elo !== '?' ? '<span class="el">' + esc(elo) + '</span>' : '') +
       (ac != null ? '<span class="pacc" title="Accuracy in this game">' + fx(ac) + '</span>' : '') +
-      (gr != null ? '<span class="pgr" title="Game rating: roughly the rating this play matches, from how much each move gave away. One game is a rough guide.">≈ ' + gr + '</span>' : '') +
+      (gr != null ? '<span class="pgr" title="Game estimate: a rough guide based mainly on accuracy, with average pawn loss also considered. This is not an official rating.">≈ ' + gr + '</span>' : '') +
       '<span class="cps">' + icons + (adv > 0 ? '<span class="adv">+' + adv + '</span>' : '') + '</span>' +
       (t != null ? '<span class="clk' + (stm(f) === col ? ' on' : '') + '">' + fmtClock(t) + '</span>' : '');
   }
@@ -502,7 +502,7 @@ function drawReport() {
   const res = G.H.Result || '*', won = c => (res === '1-0' && c === 'w') || (res === '0-1' && c === 'b');
   const pl = c => '<div class="rp-pl' + (me === c ? ' me' : '') + '"><div class="rp-who"><span class="nm"><span class="av ' + c + '"></span><b>' + esc(name(c)) + '</b></span>' + (me === c ? '<span class="chip">You</span>' : '') + (won(c) ? '<span class="chip win">Won</span>' : '') + '</div>' +
     '<div class="rp-acc">' + fx(a && a[c]) + '</div><div class="rp-sub">Accuracy' + (G.acpl && G.acpl[c] != null ? ' · ' + (G.acpl[c] / 100).toFixed(2) + ' pawns lost per move' : '') + '</div>' +
-    (done && G.grate && G.grate[c] != null ? '<div class="rp-gr"><span class="mu">Game rating</span> <b>' + G.grate[c] + '</b>' + (eloOf(c) ? ' <span class="mu">· rated ' + eloOf(c) + '</span>' : '') + '</div>' : '') + '</div>';
+    (done && G.grate && G.grate[c] != null ? '<div class="rp-gr"><span class="mu" title="A rough guide based mainly on accuracy, with average pawn loss also considered; not an official rating.">Game estimate</span> <b>' + G.grate[c] + '</b>' + (eloOf(c) ? ' <span class="mu">· rated ' + eloOf(c) + '</span>' : '') + '</div>' : '') + '</div>';
   let s = (G.refining ? refining() : busy ? progress() : !done ? '<p class="mu">' + (G.an.some(x => x !== undefined) ? 'Part of this game is analysed. Finish the analysis for the full report.' : 'Analyse this game to get the report.') + '</p>' : '');
   s += '<div class="rp-top">' + pl('w') + pl('b') + '</div>';
   // classification table: icon | name | White | Black

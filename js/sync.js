@@ -187,7 +187,7 @@ async function listen(uid) {
   const mark = () => { if (gamesReady && prefsReady && user?.uid === uid) hydrated('ready'); };
   const first = (await db.blob('sync:uid')) !== uid;   // the first time this account is used on this device
   let since = first ? 0 : (await db.blob('sync:since')) || 0, initial = true, chain = Promise.resolve();
-  const q = FS.query(FS.collection(fs, 'users', uid, 'games'), FS.where('u', '>', FS.Timestamp.fromMillis(since)));
+  const q = FS.query(FS.collection(fs, 'users', uid, 'games'), FS.where('u', '>', FS.Timestamp.fromMillis(Math.max(0, since - 1))));
   // one batch of changes at a time, in order
   stops.push(FS.onSnapshot(q, { includeMetadataChanges: true }, snap => { chain = chain.then(async () => {
     if (initial && snap.metadata?.fromCache) return;
@@ -206,16 +206,16 @@ async function listen(uid) {
   const prefs = FS.doc(fs, 'users', uid, 'meta', 'prefs');
   stops.push(FS.onSnapshot(prefs, { includeMetadataChanges: true }, s => {
     if (s.metadata?.fromCache) return;
-    if (!s.metadata?.fromCache) { prefsReady = true; mark(); }
     const me = (s.exists() && s.data().me) || [], all = [...S.me];
-    if (!validSyncUsernames(me) || !validSyncUsernames(all)) { warnPrefsLimit(); return; }
+    if (!validSyncUsernames(me) || !validSyncUsernames(all)) { warnPrefsLimit(); prefsReady = true; mark(); return; }
     for (const n of me) if (!all.some(m => m.toLowerCase() === n.toLowerCase())) all.push(n);
-    if (!validSyncUsernames(all)) { warnPrefsLimit(); return; }
+    if (!validSyncUsernames(all)) { warnPrefsLimit(); prefsReady = true; mark(); return; }
     warnedPrefsLimit = false;
     const changedLocal = all.length !== S.me.length;
     if (changedLocal) setS('me', all);
     else if (all.length !== me.length) FS.setDoc(prefs, { me: all, u: FS.serverTimestamp() }).catch(() => {});
     bus.emit('watch-source');
+    prefsReady = true; mark();
   }, e => { hydrated('error', e.message || String(e)); }));
 }
 

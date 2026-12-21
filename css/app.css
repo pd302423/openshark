@@ -860,4 +860,4 @@ button kbd{min-width:0;padding:1px 6px;font-size:12px;background:var(--p1)}
 .sync-panel button{min-height:44px;flex:none}
 .sync-now-status{color:var(--mu);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
 .sync-setup input,.sync-setup select,.sync-setup button{min-height:44px}
-@media(max-width:560px){.sync-panel{align-items:flex-start}.sync-now-status{flex:1 1 180px;padding-top:3px}.sync-setup .dlg{padding:16px}}
+@media(max-width:560px){.sync-panel{align-items:flex-start}.sync-now-status{flex:1 1 100%;padding-top:3px;order:1}.sync-panel .sync-import,.sync-panel #syncShowAll{order:2}.sync-setup .dlg{padding:16px}}

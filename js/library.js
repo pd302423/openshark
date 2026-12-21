@@ -95,6 +95,17 @@ export const library = {
   },
   show() { draw(); },
   get games() { return all; },
+  latestFrom(source, username) {
+    if (!source || !username) return null;
+    const name = username.toLowerCase();
+    return all.find(r => {
+      const site = ['chess.com', 'lichess'].includes(r.src) ? r.src
+        : /^https:\/\/(www\.)?chess\.com\//.test(r.url || '') ? 'chess.com'
+        : /^https:\/\/lichess\.org\//.test(r.url || '') ? 'lichess' : '';
+      return site === source && [r.white, r.black].some(n => (n || '').toLowerCase() === name);
+    }) || null;
+  },
+  timeOf: libraryTime,
   get filtersActive() { return Object.values(F).some(Boolean); },
   clearAllFilters() { clearFilters(); },
 };

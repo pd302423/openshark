@@ -3,7 +3,7 @@
 import { $, $$, esc, bus, toast, plural, niceDate } from './util.js';
 import { S, meColor } from './settings.js';
 import { sync } from './sync.js';
-import { watch } from './watch.js';
+import { watch, manualSync } from './watch.js';
 import { outcome } from './library.js';
 
 let getGames = () => [];
@@ -38,10 +38,16 @@ function draw() {
       ' <button type="button" class="lnk sm" data-a="refresh"' + (watch.busy ? ' disabled' : '') + '>Check now</button>' +
       '<br><span class="mu sm">' + esc(checkStatus) + '</span>'
     : 'Off · <button type="button" class="lnk sm" data-a="new-games">Set up new games</button>';
-  const chess = '<section class="card"><h3>Your chess here</h3>' +
+  const manual = manualSync.result?.selection
+    || (S.manualSource && S.manualUser ? { source:S.manualSource, username:S.manualUser } : null)
+    || (S.watchUser ? { source:S.watchSite, username:S.watchUser } : null);
+  const chess = '<section class="card acc-chess"><h3>Your chess here</h3>' +
     '<div class="acc-n"><div><b>' + games.length.toLocaleString() + '</b><span>games saved</span></div><div><b>' + games.filter(r => r.sum).length.toLocaleString() + '</b><span>analysed</span></div><div><b>' + (mine.length ? Math.round((wdl.w + wdl.d / 2) / mine.length * 100) + '%' : '–') + '</b><span>your score</span></div></div>' +
     '<dl class="kv"><dt>Usernames</dt><dd>' + (S.me.length ? S.me.map(esc).join(', ') : '–') + '</dd>' +
-    '<dt>New games from</dt><dd>' + source + '</dd>' +
+    '<dt>Automatic imports</dt><dd>' + source + '</dd>' +
+    '<dt>Manual sync</dt><dd>' + (manual ? esc(manual.username) + ' on ' + esc(manual.source) + ' · ' : '') +
+      '<button type="button" class="lnk sm" data-a="sync-source">Change site or username</button> ' +
+      '<a href="#library">Open library</a></dd>' +
     '<dt>Results</dt><dd>' + wdl.w + ' won · ' + wdl.d + ' drawn · ' + wdl.l + ' lost</dd>' +
     '<dt>First game</dt><dd>' + (first ? esc(niceDate(first)) : '–') + '</dd></dl>' +
     '<div class="row"><a class="btn" href="#stats">See your stats</a><button type="button" data-a="settings">Change usernames</button></div></section>';
@@ -78,6 +84,7 @@ async function onClick(e) {
         if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); }
       }, 200);
     }
+    else if (a === 'sync-source') bus.emit('sync-source');
     else if (a === 'refresh') {
       b.disabled = true;
       try { if (!(await watch.check(true))) toast('No new games from ' + S.watchSite + '.'); }
@@ -111,6 +118,7 @@ export const account = {
     bus.on('sync', () => { menu(); draw(); });
     bus.on('library-loaded', draw);
     bus.on('watch', draw);
+    bus.on('manual-sync', draw);
     bus.on('settings', k => { if (k === 'me' || k === 'watchOn') draw(); });
     menu();
   },

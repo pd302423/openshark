@@ -77,7 +77,7 @@
 {
   "name": "Immortal Game",
   "pgn": "1.e4 e5 2.f4 exf4 3.Bc4 Qh4+ 4.Kf1 b5 5.Bxb5 Nf6 6.Nf3 Qh6 7.d3 Nh5 8.Nh4 Qg5 9.Nf5 c6 10.g4 Nf6 11.Rg1 cxb5 12.h4 Qg6 13.h5 Qg5 14.Qf3 Ng8 15.Bxf4 Qf6 16.Nc3 Bc5 17.Nd5 Qxb2 18.Bd6 Bxg1 19.e5 Qxa1+ 20.Ke2 Na6 21.Nxg7+ Kd8 22.Qf6+ Nxf6 23.Be7# 1-0",
-  "ratings": "book book inaccuracy book book excellent best inaccuracy best best best best inaccuracy inaccuracy inaccuracy good best good mistake inaccuracy best mistake best great great inaccuracy great best best best best mistake miss best blunder miss blunder best best blunder best forced best best best",
+  "ratings": "book book inaccuracy book book excellent best inaccuracy best best best best inaccuracy inaccuracy inaccuracy good best good mistake inaccuracy best mistake best great great inaccuracy great excellent best best best mistake miss best blunder miss blunder good best blunder best forced best best best",
   "an": [
     [34,"d2d4 d7d5 c2c4 e7e6 g1f3 f8e7 b1c3 g8f6 c1f4 e8g8",32,"e2e4 c7c5 b1c3 b8c6 g1f3 e7e5 f1c4 f8e7 a2a4 d7d6"],
     [-23,"e7e5 g1f3 b8c6 f1b5 d8f6 e1g1 g8e7",-42,"e7e6 d2d4 d7d5 b1c3 g8f6 e4e5 f6d7 c3e2 c7c5 c2c3"],
@@ -130,7 +130,7 @@
 {
   "name": "Byrne-Fischer, New York 1956",
   "pgn": "1.Nf3 Nf6 2.c4 g6 3.Nc3 Bg7 4.d4 O-O 5.Bf4 d5 6.Qb3 dxc4 7.Qxc4 c6 8.e4 Nbd7 9.Rd1 Nb6 10.Qc5 Bg4 11.Bg5 Na4 12.Qa3 Nxc3 13.bxc3 Nxe4 14.Bxe7 Qb6 15.Bc4 Nxc3 16.Bc5 Rfe8+ 17.Kf1 Be6 18.Bxb6 Bxc4+ 19.Kg1 Ne2+ 20.Kf1 Nxd4+ 21.Kg1 Ne2+ 22.Kf1 Nc3+ 23.Kg1 axb6 24.Qb4 Ra4 25.Qxb6 Nxd1 26.h3 Rxa2 27.Kh2 Nxf2 28.Re1 Rxe1 29.Qd8+ Bf8 30.Nxe1 Bd5 31.Nf3 Ne4 32.Qb8 b5 33.h4 h5 34.Ne5 Kg7 35.Kg1 Bc5+ 36.Kf1 Ng3+ 37.Ke1 Bb4+ 38.Kd1 Bb3+ 39.Kc1 Ne2+ 40.Kb1 Nc3+ 41.Kc1 Rc2# 0-1",
-  "ratings": "book book book book book book excellent excellent good best good good best excellent best good best excellent good best blunder great best great best best best best best best best best best best mistake best best best forced good best best forced best best best best best best good good best best best excellent best best best best best excellent excellent best excellent excellent best excellent best best best best best forced excellent forced best forced best forced best forced best",
+  "ratings": "book book book book book book excellent excellent good best good good best excellent best good best excellent good best blunder great best great best best best best best best best best best best mistake best best best forced good best best forced best best good best best excellent good good best best best excellent best best best best best excellent excellent best excellent excellent best excellent best best best good best forced excellent forced best forced best forced best forced best",
   "an": [
     [34,"d2d4 d7d5 c2c4 e7e6 g1f3 f8e7 b1c3 g8f6 c1f4 e8g8",32,"e2e4 c7c5 b1c3 b8c6 g1f3 e7e5 f1c4 f8e7 a2a4 d7d6"],
     [-20,"d7d5 d2d4 c8f5 c2c4 e7e6 b1c3 g8f6 c1g5 c7c6 d1b3",-24,"g8f6 d2d4 d7d5 c2c4 e7e6 c1g5 d5c4 e2e4 f8e7 b1c3"],

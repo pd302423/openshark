@@ -68,6 +68,7 @@ Then choose the engine in Settings. Setup accepts these options:
 - Press **L**, or the pulse button, to show live engine lines. You see the top lines with their evaluations and arrows on the board, and the analysis deepens while you look.
 - Drag or click pieces to play your own moves from any position. Each move is rated the same way as the game's moves.
 - Promotion shows a piece picker. Take back your moves or return to the game at any time.
+- Select **Let Crab reply** on the coach card to play from the board position you are viewing, including an explored variation. The crab plays the side to move, using the available predicted engine line or analysing the position if needed; you play the other side. Choose **Back to game** to restore the position you left. This practice does not change the saved game or its ratings.
 
 ### Library and imports
 
@@ -128,9 +129,9 @@ Each card shows the bot's rating, and you can change it per bot. By default a bo
 
 During a game there is **no hand-holding**: no hints, no pauses, no evaluation and no "better was". The bot talks in character, out loud, when something happens (you hang a piece, find a strong move, give check, take back a move), but never gives advice. **←** (or the Take back button) takes your last move back. While the bot thinks you can **premove**: your next move is played the moment it has moved (right-click cancels it). Premove squares and the squares you mark with a right-click are red.
 
-When the game ends (or you resign), it is analysed like any game in Review. The **eval bar** appears beside the board, and the panel shows the game review: your accuracy and the bot's, a **game rating** for each side (the rating the play in this game was worth, from the average loss per move), move ratings for both sides, accuracy by phase, the key moments with the best move, and what to work on, with matching puzzles. Click a move, or use ← → (Home, End), to step through the game on the board; each move shows the best move and the best answer as arrows, and the engine's top lines. **Analyse** opens the game in Review for the evaluation graph and a note on every move.
+When the game ends (or you resign), it is analysed like any game in Review. The **eval bar** appears beside the board, and the panel shows the game review: your accuracy and the bot's, a **game estimate** for each side (a rough estimate from accuracy and average loss per move), move ratings for both sides, accuracy by phase, the key moments with the best move, and what to work on, with matching puzzles. Click a move, or use ← → (Home, End), to step through the game on the board; each move shows the best move and the best answer as arrows, and the engine's top lines. **Analyse** opens the game in Review for the evaluation graph and a note on every move.
 
-**Your bot games** lists your games against the bots, like a game history: the result, your accuracy and game rating, and three move ratings picked by how the game went (your brilliant, great and best moves after a win; blunders, mistakes and misses after a loss). Each opens again on the Coach board or in Review. They are kept in this browser, not in your library, so they never mix into your stats.
+**Your bot games** lists your games against the bots, like a game history: the result, your accuracy and game estimate, and three move ratings picked by how the game went (your brilliant, great and best moves after a win; blunders, mistakes and misses after a loss). Each opens again on the Coach board or in Review. They are kept in this browser, not in your library, so they never mix into your stats.
 
 **Your style** sums up all your analysed games: your play style (such as Attacker, Safe king, Lets wins slip, Fighter or Time trouble, each with the numbers behind it), the three most common tactical reasons behind your mistakes and whether each is getting better, with matching puzzles, your accuracy by phase and strengths, and your openings with your score in each.
 
@@ -201,6 +202,10 @@ Where to get engines:
 - [Ethereal](https://github.com/AndyGrant/Ethereal)
 - [Komodo Dragon](https://komodochess.com/), which is commercial
 
+## How game estimates work
+
+The game estimate is a relative heuristic for play in one game, not a calibrated Elo rating or a measure of player strength. It uses the existing accuracy score as its main input, gives extra separation above 90%, and applies a small penalty for average centipawn loss above 30. It requires at least 10 evaluated moves by that side, reduces high estimates for shorter games, and rounds to the nearest 50. With 40 or more evaluated moves and low loss, 73% gives about 1300, 85% about 1650, 90% about 1800, 95% about 2050, and 100% about 2550. Missing accuracy or loss produces no estimate.
+
 ## How moves are rated
 
 Each position is searched to a fixed depth with the engine's two best lines. Each score is turned into a winning chance with lichess's formula, `1 / (1 + e^(-0.00368208 × centipawns))`. A move's rating depends on how much winning chance it gives away compared with the best move:
@@ -214,9 +219,11 @@ Each position is searched to a fixed depth with the engine's two best lines. Eac
 | Mistake | 10 to 20% |
 | Blunder | 20% or more |
 
+Engine searches before and after a move can disagree. For a top-ranked move with a loss of at least two points, OpenShark compares the later score with the legal second choice: it assigns Best within 0.2 points, Excellent below two points, and Good otherwise or when no legal second choice is available. The coach flags the disagreement. These are estimates, and deeper analysis can change them.
+
 On top of that, some moves get a special rating:
 
-- **Brilliant** requires a sound piece sacrifice. OpenShark follows up to eight half-moves after the offer to check for quick material recovery, even on a different square. Outside forced mates, it needs at least six half-moves of evidence, a lasting investment of at least two pawns, less than two percentage points of lost winning chance and at least an even position. A trivially winning alternative normally rules it out.
+- **Brilliant** requires a sound piece sacrifice. OpenShark follows up to eight half-moves after the offer to check for quick material recovery, even on a different square. Outside forced mates, it needs at least six half-moves of evidence, a lasting investment of at least two pawns, less than two percentage points of lost winning chance and at least an even position. It also requires a distinct legal second choice; a trivially winning alternative normally rules it out.
 - **Great** requires the engine’s first choice and a distinct legal second choice at least 15 percentage points worse, checked against the evaluation before and after the move. Simple recaptures, escaping check, obvious material wins and mate in one are excluded.
 - **Miss**: a chance let go. Your opponent had just made a mistake and you gave the advantage back, or you had a forced mate and played something else.
 - **Book** recognises opening positions reached in different move orders at the same ply. It yields to a clear evaluation loss. For example, after `1.e4 e5 2.Nc3 Bc5 3.Nf3 Nc6 4.Nxe5`, the coach shows how `4...Nxe5 5.d4` forks the bishop and knight. Select a move under **If they take** to play the line on the board.

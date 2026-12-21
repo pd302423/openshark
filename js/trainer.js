@@ -15,7 +15,7 @@ import { openingAt } from './book.js';
 import { play, kindFor } from './sound.js';
 import { CRAB_SVG } from './crab.js';
 import { TAGS, ideaOf, tacticText } from './coach.js';
-import { CL, KEY, ORD, reviewGame, summary, PHASES } from './classify.js';
+import { CL, KEY, ORD, reviewGame, accuracy, acpl, summary, PHASES, GAME_RATING_VERSION } from './classify.js';
 import { review } from './review.js';
 import { parseGame } from './pgn.js';
 import { gatherAll, profile } from './insights.js';
@@ -170,6 +170,21 @@ function when(t) {
 }
 // the three move ratings worth showing for a game: the best ones after a win, the worst after a loss
 const pickCls = res => res === 'w' ? ['brilliant', 'great', 'best'] : res === 'l' ? ['blunder', 'mistake', 'miss'] : ['best', 'mistake', 'blunder'];
+// Recalculate old bot estimates from saved engine positions instead of displaying the old scale.
+const estimates = new WeakMap();
+function savedEstimate(r) {
+  if (estimates.has(r)) return estimates.get(r);
+  let value = null;
+  if (r.grV === GAME_RATING_VERSION) value = r.gr?.me ?? null;
+  else if (r.pgn && Array.isArray(r.an) && (r.you === 'w' || r.you === 'b')) {
+    try {
+      const g = parseGame(r.pgn); g.an = r.an;
+      accuracy(g); acpl(g); value = g.grate[r.you];
+    } catch { /* Incomplete older records have no estimate. */ }
+  }
+  estimates.set(r, value);
+  return value;
+}
 function historySection() {
   const h = '<div class="co-sech"><h2 id="coHistH">Your bot games</h2>';
   if (!saved.length) return '<section class="co-sec" aria-labelledby="coHistH">' + h + '</div><p class="card mu co-empty">Your games against the bots show up here, with your accuracy, game rating and best or worst moves.</p></section>';
@@ -185,7 +200,7 @@ function histRow(r) {
     '<span class="co-hw"><b>vs ' + esc(c.name) + ' <span class="mu">(' + esc(String(r.elo)) + ')</span></b><span class="mu sm">' + when(r.t) + ' · ' + plural(Math.ceil(r.n / 2), 'move') + ' · ' + esc(r.how) + '</span></span>' +
     '<span class="co-res ' + r.res + '">' + RESW[r.res] + '</span>' +
     '<span class="co-hn ha"><span class="mu sm">Accuracy</span><b>' + (r.acc && r.acc.me != null ? r.acc.me.toFixed(1) : '–') + '</b></span>' +
-    '<span class="co-hn hg"><span class="mu sm">Game rating</span><b>' + (r.gr && r.gr.me ? r.gr.me : '–') + '</b></span>' +
+    '<span class="co-hn hg" title="A rough estimate for this game, based mainly on accuracy."><span class="mu sm">Game estimate</span><b>' + (savedEstimate(r) ?? '–') + '</b></span>' +
     '<span class="co-hcs">' + chips + '</span>' +
     '<span class="co-hb"><button type="button" class="sm" data-co="open" data-id="' + r.id + '">Review</button>' + (r.an ? '<button type="button" class="sm" data-co="analyse" data-id="' + r.id + '">Analyse</button>' : '') + '</span></li>';
 }
@@ -522,7 +537,7 @@ function keep(q) {
   const me = q.you, op = me === 'w' ? 'b' : 'w', R = q.rep || {}, sum = R.sum, g = R.g;
   const r = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), kind: q.kind, elo: q.elo, you: me, res: q.res, how: q.how, n: q.hist.length,
     start: q.start, moves: q.hist.map(h => h.m.uci), pgn: pgnOf(q), an: R.err ? null : q.an,
-    acc: sum && sum.acc ? { me: sum.acc[me], op: sum.acc[op] } : null, gr: g && g.grate ? { me: g.grate[me], op: g.grate[op] } : null,
+    acc: sum && sum.acc ? { me: sum.acc[me], op: sum.acc[op] } : null, gr: g && g.grate ? { me: g.grate[me], op: g.grate[op] } : null, grV: GAME_RATING_VERSION,
     cnt: sum ? { me: sum.cnt[me] || {}, op: sum.cnt[op] || {} } : null, target: q.target || null };
   q.rid = r.id;
   saved.unshift(r); if (saved.length > 60) saved.length = 60;
@@ -726,7 +741,7 @@ function repCard() {
   const { g, sum } = R, me = Q.you, op = me === 'w' ? 'b' : 'w', acc = sum.acc || {}, gr = g.grate || {}, c = charOf(Q.kind);
   const pl = (who, col) => '<div class="co-pl"><span class="co-pav' + (who ? '" style="--bc:' + c.col + '">' + c.svg : ' you">' + esc(((S.me && S.me[0]) || 'You')[0].toUpperCase())) + '</span><b>' + (who ? esc(c.name) : 'You') + '</b>' +
     '<span class="co-big' + (who ? ' th' : '') + '">' + (acc[col] != null ? acc[col].toFixed(1) : '–') + '</span><span class="mu sm">Accuracy</span>' + bar(acc[col] || 0, who ? ' th' : '') +
-    '<span class="co-gr"><span class="mu sm">Game rating</span><b>' + (gr[col] || '–') + '</b></span></div>';
+    '<span class="co-gr" title="A rough estimate for this game, based mainly on accuracy."><span class="mu sm">Game estimate</span><b>' + (gr[col] ?? '–') + '</b></span></div>';
   let h = '<section class="co-card co-rep' + enter('rep', 'd' + (Q.rid || '')) + '" aria-label="Game review"><h3>Game review</h3><div class="co-vs">' + pl(0, me) + pl(1, op) + '</div>';
   const cls = ORD.filter(k => CL[k]);
   h += '<table class="co-rt"><thead><tr><th>Move ratings</th><th class="num">You</th><th class="num">' + esc(c.name) + '</th></tr></thead><tbody>' + cls.map(k => { const a = (sum.cnt[me] || {})[k] || 0, b = (sum.cnt[op] || {})[k] || 0; return '<tr' + (a || b ? '' : ' class="z"') + '><td>' + badge(k) + ' ' + CL[k].n + '</td><td class="num">' + a + '</td><td class="num">' + b + '</td></tr>'; }).join('') + '</tbody></table>';

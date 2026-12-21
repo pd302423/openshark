@@ -62,8 +62,8 @@ export function sac(x) {
     const recovered = balance.findIndex((v, i) => i > 0 && v >= 0 &&
       (i === balance.length - 1 || balance[i + 1] >= 0));
     x.exchange = { moves, recovered };
-    if (mating) return true;
     if (recovered >= 0) return false;
+    if (mating) return true;
     // A truncated line cannot establish a lasting material investment.
     return moves.length >= 6 && balance.at(-1) <= -2;
   }
@@ -80,6 +80,7 @@ function secondChoice(f, a0, best) {
 // x = { f, fa, m, a0 (engine before), a1 (engine after), book, bn, prev, recap }
 export function rate(x) {
   const { f, fa, m, a0, a1 } = x;
+  delete x.uncertain; delete x.exchange; delete x.sacP;
   const s1 = sc(a0[0]), Wb = Wof(s1), Wa = 1 - Wstm(a1, fa); x.Wb = Wb; x.Wa = Wa; x.loss = Math.max(0, Wb - Wa);
   // A named gambit or trap should not hide a clear error.
   if (x.book && x.loss < 0.05) {
@@ -93,15 +94,23 @@ export function rate(x) {
   const top = m.uci === best;
   const accurate = loss < 0.02 && !x.recap;
   const W2 = accurate && (top || Wa >= 0.5) ? secondChoice(f, a0, best) : null;
-  const onlyMate = top && s1.mate > 0 && sA?.mate < 0 && !(s2?.mate > 0);
-  if (accurate && Wa >= 0.5 && (onlyMate || (W2 ?? Wb) < 0.9) && sac(x)) return 'brilliant';
+  const onlyMate = top && W2 != null && s1.mate > 0 && sA?.mate < 0 && !(s2?.mate > 0);
+  if (accurate && Wa >= 0.5 && (onlyMate || (W2 != null && W2 < 0.9)) && sac(x)) return 'brilliant';
   if (top) {
     // Great needs a real, distinct alternative and a meaningful advantage
     // after the move. Do not double-reward obvious exchanges or mate in one.
     if (accurate && W2 != null && Math.min(Wb, Wa) - W2 >= 0.15 && Wa >= 0.3 &&
         !c.in_check() && s1.mate !== 1 && !(x.exchange?.recovered >= 0) &&
         !(m.captured && see(f, m.to) >= 2)) return 'great';
-    return 'best';
+    // A later search can disagree with the earlier top line; do not hide
+    // a substantial loss merely because the move was previously top-ranked.
+    if (loss < 0.02) return 'best';
+    // Conflicting searches do not establish that the engine choice was bad.
+    x.uncertain = true;
+    const alternative = secondChoice(f, a0, best);
+    if (alternative == null) return 'good';
+    const gap = alternative - Wa;
+    return gap <= 0.002 ? 'best' : gap < 0.02 ? 'excellent' : 'good';
   }
   if (s1.mate > 0) {
     const still = sA && sA.mate != null && sA.mate < 0;
@@ -155,14 +164,18 @@ export function acpl(g) {
     g.cpl[k] = l; s[col][0] += l; s[col][1]++;
   }
   g.acpl = { w: s.w[1] ? Math.round(s.w[0] / s.w[1]) : null, b: s.b[1] ? Math.round(s.b[0] / s.b[1]) : null };
-  g.grate = { w: gameRating(g.acpl.w, s.w[1]), b: gameRating(g.acpl.b, s.b[1]) };
+  g.grate = { w: gameRating(g.acc?.w, g.acpl.w, s.w[1]), b: gameRating(g.acc?.b, g.acpl.b, s.b[1]) };
 }
-// A rough rating for how one side played in one game, from the average centipawn loss: players who lose
-// fewer centipawns per move are, on average, rated higher (about 2700 at 15, 1900 at 50, 1150 at 100,
-// 500 at 185). One game is a noisy measure, so it needs 10 or more moves and is rounded to 50.
-export function gameRating(cpl, n) {
-  if (cpl == null || n < 10) return null;
-  return Math.max(100, Math.min(3200, Math.round(3100 * Math.exp(-0.01 * cpl) / 50) * 50));
+export const GAME_RATING_VERSION = 1;
+// A relative game estimate, not calibrated player Elo. Accuracy drives the scale;
+// high loss lowers it and short games get less upside above 1200.
+export function gameRating(accuracy, cpl, n) {
+  if (!Number.isFinite(accuracy) || !Number.isFinite(cpl) || !Number.isFinite(n) || n < 10) return null;
+  const a = Math.max(0, Math.min(100, accuracy));
+  const base = 350 + 0.18 * a * a + 4 * Math.max(0, a - 90) ** 2 - Math.min(150, Math.max(0, cpl - 30) * 1.5);
+  const confidence = 0.6 + 0.4 * Math.min(1, (n - 10) / 30);
+  const estimate = Math.min(base, 1200) + Math.max(0, base - 1200) * confidence;
+  return Math.round(estimate / 50) * 50;
 }
 // Phases as lichess divides them: middlegame when pieces leave the back ranks or trades begin, endgame at 6 or fewer pieces.
 const minorsMajors = f => { let n = 0; for (const ch of f.split(' ')[0]) if ('nbrqNBRQ'.includes(ch)) n++; return n; };
@@ -231,7 +244,7 @@ export function reviewGame(g) {
 export const isDone = g => g.an.every(a => a !== undefined);
 
 // Small summary stored with the game, used by the stats page.
-export const SUMMARY_VERSION = 2;
+export const SUMMARY_VERSION = 3;
 export function summary(g) {
   const cnt = { w: {}, b: {} };
   g.cls.forEach((c, k) => { if (c) { const s = g.moves[k].color; cnt[s][c] = (cnt[s][c] || 0) + 1; } });

@@ -51,7 +51,12 @@ async function open(t, first, games = [], options = {}) {
     const js = body => route.fulfill({ headers, contentType: 'text/javascript', body });
     if (u.hostname === 'api.chess.com' && u.pathname.startsWith('/pub/player/')) {
       source.requests = (source.requests || 0) + 1;
+      (source.urls ||= []).push(u.href);
       return source.fail ? route.abort('failed') : route.fulfill({ headers, json: { games: source.games || [] } });
+    }
+    if (u.hostname === 'lichess.org' && u.pathname.startsWith('/api/games/user/')) {
+      (source.urls ||= []).push(u.href);
+      return source.fail ? route.abort('failed') : route.fulfill({ headers, contentType: 'application/x-chess-pgn', body: source.lichessPgn || '' });
     }
     const module = u.pathname.match(/\/firebase-(app|auth|firestore)\.js$/);
     if (cloud && u.hostname === 'www.gstatic.com' && module) return js(sdk[module[1]]);
@@ -85,8 +90,9 @@ for (const first of ['games', 'prefs']) {
     const page = await open(t, first, games);
     assert.ok(await page.evaluate(() => matchMedia('(pointer: coarse)').matches));
     await page.waitForFunction(() => document.querySelector('#libCount').textContent === '2 games');
-    await page.waitForFunction(() => window.uploads.some(r =>
-      r.black === 'Bob2' && r.sum?.v === 2 && r.depth === 'quick' && r.engine.includes('Stockfish')));
+    const version = await page.evaluate(async () => (await import('./js/classify.js')).SUMMARY_VERSION);
+    await page.waitForFunction(version => window.uploads.some(r =>
+      r.black === 'Bob2' && r.sum?.v === version && r.depth === 'quick' && r.engine.includes('Stockfish')), version);
     games.push(game(3, '1.c4 c5 1-0'));
     await page.evaluate(() => {
       const now = Date.now;
@@ -180,6 +186,35 @@ test('manual setup, failed connection and retry work without enabling automatic 
   assert.equal(await page.evaluate(async () => (await (await import('./js/store.js')).db.all()).length), 1);
 });
 
+test('change manual source and import PGN after a failed check on a phone', async t => {
+  const source = { fail:true, games:[], lichessPgn:'[Site "https://lichess.org/abcd1234"]\n[Date "2026.12.20"]\n[White "Carol"]\n[Black "Dan"]\n\n1.d4 d5 1-0' };
+  const page = await open(t, null, [], { mobile:true, width:320, cloud:false, source,
+    settings:{ syncOn:false, watchOn:false, watchDisabled:true, manualSource:'chess.com', manualUser:'Alice' } });
+  await page.locator('#vLibrary .sync-now').click();
+  await page.locator('#vLibrary .sync-import').waitFor({state:'visible'});
+  assert.match(await page.locator('#vLibrary .sync-now-status').innerText(), /Alice on chess.com/);
+  await page.locator('#vLibrary .sync-import').click();
+  await page.locator('#pgnIn').fill('[Date "2026.12.19"]\n[White "Eve"]\n[Black "Frank"]\n\n1.e4 e5 1-0');
+  await page.locator('#impGo').click();
+  await waitForData(page, async () => (await (await import('./js/store.js')).db.all()).length === 1);
+  source.fail = false;
+  await page.evaluate(() => { location.hash = 'library'; });
+  await page.locator('#vLibrary .sync-change').click();
+  assert.equal(await page.locator('#syncUsername').inputValue(), 'Alice');
+  await page.locator('#syncSource').selectOption('lichess');
+  await page.locator('#syncUsername').fill('Carol');
+  await page.locator('#syncSetupForm button[type=submit]').click();
+  await waitForData(page, async () => (await (await import('./js/store.js')).db.all()).length === 2);
+  await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.busy);
+  await page.waitForFunction(() => /Carol vs Dan/.test(document.querySelector('#vLibrary .sync-now-status').textContent));
+  assert.ok(source.urls.some(u => u.includes('lichess.org/api/games/user/Carol')));
+  assert.equal(await page.evaluate(async () => (await import('./js/settings.js')).S.watchOn), false);
+  await page.evaluate(() => { location.hash = 'account'; });
+  await page.locator('[data-a=sync-source]').click();
+  assert.equal(await page.locator('#syncUsername').inputValue(), 'Carol');
+  await page.locator('#syncSetupCancel').click();
+});
+
 test('failed Firestore writes stay queued and drain after reconnect', async t => {
   const page = await open(t, 'games', []);
   await page.waitForFunction(async () => {
@@ -235,9 +270,10 @@ test('saved totals refresh and the coach replays the fork on the board', async t
   const count = await page.evaluate(async () => {
     const { db } = await import('./js/store.js');
     const { review } = await import('./js/review.js');
+    const { SUMMARY_VERSION } = await import('./js/classify.js');
     for (let i = 0; i < 100; i++) {
       const rec = await db.get(window.forkId);
-      if (rec.sum.v === 2) {
+      if (rec.sum.v === SUMMARY_VERSION) {
         await review.openRec(rec, null);
         review.goto(7);
         return rec.sum.cnt.w.brilliant || 0;
@@ -257,6 +293,24 @@ test('saved totals refresh and the coach replays the fork on the board', async t
     review.goto(31);
   });
   assert.match(await coach.innerText(), /Qb8\+ is brilliant/);
+});
+
+test('Crab explains conflicting engine searches in the rendered review', async t => {
+  const page = await open(t, null, [], { cloud:false, hash:'review' });
+  const example = JSON.parse(read('test/fixtures/stockfish.json'))[1];
+  await page.evaluate(async ({pgn, an}) => {
+    const { db } = await import('./js/store.js');
+    const { meta, parseGame } = await import('./js/pgn.js');
+    const { review } = await import('./js/review.js');
+    const rec = meta(parseGame(pgn));
+    an[25][0] = 200;
+    rec.an = an;
+    await db.putMany([rec]);
+    await review.openRec(rec, null);
+    review.goto(25);
+  }, example);
+  assert.ok(await page.locator('#coach .crab').isVisible());
+  assert.match(await page.locator('#coach .bubble').innerText(), /searches disagree/i);
 });
 
 test('filtered export includes games beyond page one, retaining comments', async t => {

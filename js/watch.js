@@ -54,17 +54,22 @@ async function recentChessCom(user, since, manual = false) {
     const j = await fetchJson('https://api.chess.com/pub/player/' + u + '/games/' + m); if (!j) continue;
     found = true; unpackGames(j);
   }
-  if (manual && !out.length) {
-    // A new device may be checking a player whose last game was months ago.
-    // Read only the latest archive in that case, never the whole history.
-    if (!older.length) {
+  if (manual) {
+    // Include recent older games even when this month already has duplicates.
+    // Bound archive reads so an inactive account never downloads its history.
+    const recent = [...out, ...older];
+    if (recent.length < 20) {
       const index = await fetchJson('https://api.chess.com/pub/player/' + u + '/games/archives');
-      const url = index?.archives?.at(-1);
       const prefix = 'https://api.chess.com/pub/player/' + u + '/games/';
-      if (typeof url === 'string' && url.toLowerCase().startsWith(prefix) && /^\d{4}\/\d{2}$/.test(url.slice(prefix.length)) &&
-          !months.includes(url.slice(prefix.length))) unpackGames(await fetchJson(prefix + url.slice(prefix.length)), true);
+      const archives = (index?.archives || []).filter(url => typeof url === 'string' &&
+        url.toLowerCase().startsWith(prefix) && /^\d{4}\/\d{2}$/.test(url.slice(prefix.length)) &&
+        !months.includes(url.slice(prefix.length))).reverse().slice(0, 3);
+      for (const url of archives) {
+        unpackGames(await fetchJson(prefix + url.slice(prefix.length)), true);
+        if (out.length + older.length >= 20) break;
+      }
     }
-    out.push(...older.sort((a, b) => b.ended - a.ended).slice(0, 20));
+    out.push(...older.sort((a, b) => b.ended - a.ended).slice(0, Math.max(0, 20 - out.length)));
   }
   if (!found && !(await fetchJson('https://api.chess.com/pub/player/' + u))) throw new Error('Chess.com username was not found.');
   return out;
@@ -155,6 +160,7 @@ export const watch = {
     if (!/^[\w-]{2,30}$/.test(user)) return;
     if (S.watchUser.toLowerCase() !== user.toLowerCase() || S.watchSite !== src) {
       Object.assign(S, { watchSince: since, watchSeen: [], watchLast: 0, watchErr: '' });
+      if (S.manualSource) Object.assign(S, { manualSource: src, manualUser: user });
     }
     Object.assign(S, { watchSite: src, watchUser: user, watchDisabled: false, watchAuto: true });
     setS('watchOn', true);
@@ -292,6 +298,7 @@ export function syncNow(options = {}) {
       selection = await manualSource();
       if (!selection) result.needsSetup = true;
     }
+    result.selection = selection;
     if (selection) {
       try {
         if (!navigator.onLine) throw new Error('You are offline.');

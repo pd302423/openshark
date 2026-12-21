@@ -1,5 +1,6 @@
 // Coach text: why a move is good or bad, citing moves in notation with move numbers.
 import { C, uo, sc, oth, see, swing, fork, VAL, NM, own, subj, obj, cap1, numSan, sanOf, term, flipF, lineText } from './chessx.js';
+import { moveDescription, moveEffect, predictedReply, replyDescription } from './move-intent.js';
 
 const ln = s => s ? s.split(' ') : [];
 
@@ -122,27 +123,31 @@ export function note(x, c, bookName) {
   const tf = term(x.fa);
   if (tf === 'mate') return numSan(x.f, x.m.san) + ' is checkmate.';
   if (tf === 'stale') return 'Stalemate: the side to move has no legal move and isn’t in check, so the game is drawn.' + (x.Wb > 0.8 ? ' ' + cap1(subj(S)) + ' was winning. Best was ' + bst + '.' : '');
+  if (x.uncertain) return 'The engine searches disagree about this move. A deeper analysis may clarify its quality.';
   const tactic = tacticText(x, c);
   if (tactic) return tactic;
+  const played = moveDescription(x.f, x.m.uci);
+  const reply = replyDescription(x.fa, x.a1, x);
+  const join = (...parts) => parts.filter(Boolean).join(' ');
   switch (c) {
-    case 'book': { const n = x.bn || bookName; return 'A standard opening move' + (n ? ' in the ' + n : '') + '.'; }
-    case 'forced': return 'The only legal move.';
+    case 'book': return join(played, reply) || 'A standard opening move' + (x.bn || bookName ? ' in the ' + (x.bn || bookName) : '') + '.';
+    case 'forced': return join('The only legal move.', played, reply);
     case 'brilliant': { const sA = x.a1 ? sc(x.a1[0]) : null; return 'A brilliant sacrifice. ' + cap1(own(S)) + ' ' + NM[x.sacP || x.m.piece] + ' can be taken, but taking it ' + (sA && sA.mate != null && sA.mate < 0 ? 'leads to mate.' : 'doesn’t pay off.'); }
     case 'great': {
-      const next = ln(x.a0[3])[0];
-      const idea = ideaOf(x.f, x.m.uci);
-      return (idea ? 'This ' + idea + '. ' : '') + 'The next best move, ' +
-        numSan(x.f, sanOf(x.f, next)) + ', leaves a much worse position.';
+      const next = predictedReply(x.f, [x.a0[2], x.a0[3]]);
+      return join(played, next ? 'The next choice, ' + numSan(x.f, next.san) + ', leaves a much worse position.' : reply);
     }
-    case 'best': return best && x.m.uci !== best ? 'Just as good as the engine’s first choice, ' + bst + '.' : 'The engine’s top choice.';
+    case 'best': return join(played, reply);
     case 'excellent': case 'good': {
-      const s0 = sc(x.a0[0]), sA = x.a1 ? sc(x.a1[0]) : {};
+      const s0 = sc(x.a0?.[0]), sA = x.a1 ? sc(x.a1[0]) : {};
       if (s0.mate > 0) return sA.mate < 0 ? 'This still mates, but ' + bst + ' is faster.' : 'Still winning, but ' + subj(S) + ' had mate in ' + s0.mate + ' with ' + bst + '.';
-      return c === 'excellent' ? 'Nearly as good as the best move, ' + bst + '.' : 'A decent move, but ' + bst + ' was stronger.';
+      const alt = predictedReply(x.f, x.a0);
+      const altEffect = alt && alt.uci !== x.m.uci ? moveEffect(x.f, alt.uci) : '';
+      return join(played, altEffect ? 'The engine preferred ' + numSan(x.f, alt.san) + ', which ' + altEffect + '.' : reply);
     }
   }
   let w = why(x).text;
   if (!w && c === 'miss') w = 'This lets ' + obj(T) + ' off the hook after ' + own(T) + ' mistake.';
   const id = best ? ideaOf(x.f, best) : '';
-  return (w ? w + ' ' : '') + (bst && !w.includes(bst) ? 'Best was ' + bst + (id ? ', which ' + id : '') + '.' : '');
+  return join(w || played, bst && !w.includes(bst) ? 'Best was ' + bst + (id ? ', which ' + id : '') + '.' : '', !w ? reply : '');
 }
