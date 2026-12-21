@@ -26,6 +26,33 @@ function menu() {
   if (sub) sub.textContent = u ? (sync.state === 'saving' ? 'Syncing…' : sync.state === 'verify' ? 'Confirm your email' : sync.state === 'error' ? 'Sync stopped' : sync.state === 'offline' ? 'Offline' : 'Synced') : sync.state === 'starting' ? 'Checking…' : sync.available ? 'Not signed in' : 'This browser only';
 }
 
+// Keep unchanged controls mounted while sync and library status updates arrive.
+// Replacing the whole account panel can interrupt a tap or discard focus.
+function updatePanel(box, html) {
+  const template = document.createElement('template'); template.innerHTML = html;
+  const patch = (current, next) => {
+    if (current.nodeType !== next.nodeType || current.nodeName !== next.nodeName) {
+      current.replaceWith(next.cloneNode(true)); return;
+    }
+    if (current.nodeType === Node.TEXT_NODE) { if (current.data !== next.data) current.data = next.data; return; }
+    if (current.nodeType !== Node.ELEMENT_NODE && current.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
+    if (current.nodeType === Node.ELEMENT_NODE) {
+      for (const attr of [...current.attributes]) if (!next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
+      for (const attr of next.attributes) if (current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name, attr.value);
+    }
+    const old = [...current.childNodes], fresh = [...next.childNodes];
+    for (let i = 0; i < Math.max(old.length, fresh.length); i++) {
+      if (!old[i]) current.appendChild(fresh[i].cloneNode(true));
+      else if (!fresh[i]) old[i].remove();
+      else patch(old[i], fresh[i]);
+    }
+  };
+  const holder = document.createElement(box.tagName); holder.append(template.content);
+  // Preserve the panel's own attributes; patch only its children.
+  for (const attr of [...box.attributes]) holder.setAttribute(attr.name, attr.value);
+  patch(box, holder);
+}
+
 function draw() {
   const box = $('#accBody'); if (!box || $('#vAccount').hidden) return;
   const u = sync.user, games = getGames(), mine = games.filter(r => meColor(r.white, r.black));
@@ -52,13 +79,13 @@ function draw() {
     '<dt>First game</dt><dd>' + (first ? esc(niceDate(first)) : '–') + '</dd></dl>' +
     '<div class="row"><a class="btn" href="#stats">See your stats</a><button type="button" data-a="settings">Change usernames</button></div></section>';
   if (!u) {
-    box.innerHTML = '<div class="acc-hd"><span class="ava none">' + PERSON + '</span><div><h1>' + (sync.state === 'starting' ? 'Checking your sign-in…' : 'Not signed in') + '</h1><p class="mu">Your library is kept in this browser only.</p></div></div>' +
-      '<div class="acc-grid">' + (sync.available ? '<section class="card"><h3>Sign in to sync</h3><p class="mu sm">With an account, your games, their analysis and your usernames are the same on your computer and your phone, kept in step as you go. Sign in with Google or with an email and password.</p><div class="row"><a class="btn pri" href="signin.html">Sign in</a><a class="btn" href="signin.html#create">Create an account</a></div></section>' : '') + chess + '</div>';
+    updatePanel(box, '<div class="acc-hd"><span class="ava none">' + PERSON + '</span><div><h1>' + (sync.state === 'starting' ? 'Checking your sign-in…' : 'Not signed in') + '</h1><p class="mu">Your library is kept in this browser only.</p></div></div>' +
+      '<div class="acc-grid">' + (sync.available ? '<section class="card"><h3>Sign in to sync</h3><p class="mu sm">With an account, your games, their analysis and your usernames are the same on your computer and your phone, kept in step as you go. Sign in with Google or with an email and password.</p><div class="row"><a class="btn pri" href="signin.html">Sign in</a><a class="btn" href="signin.html#create">Create an account</a></div></section>' : '') + chess + '</div>');
     return;
   }
   const st = sync.state, left = sync.pending;
   const syncLine = st === 'verify' ? 'Waiting for you to confirm your email. Open the link we sent to ' + u.email + ', then press “I’ve confirmed it”.' : st === 'saving' ? 'Saving ' + (left ? plural(left, 'change') : 'changes') + '…' : st === 'offline' ? 'Offline: ' + plural(left, 'change') + ' will sync when you are back online.' : st === 'error' ? 'Sync stopped: ' + sync.error : 'Up to date' + (sync.lastOk ? ', checked ' + ago(sync.lastOk) : '') + '.';
-  box.innerHTML = '<div class="acc-hd"><span class="ava" id="aAva"></span><div><h1>' + esc(u.name || (u.email || u.phone).split('@')[0]) + '</h1><p class="mu">' + esc(u.email || u.phone) + '</p></div></div>' +
+  updatePanel(box, '<div class="acc-hd"><span class="ava" id="aAva"></span><div><h1>' + esc(u.name || (u.email || u.phone).split('@')[0]) + '</h1><p class="mu">' + esc(u.email || u.phone) + '</p></div></div>' +
     '<div class="acc-grid">' +
     '<section class="card"><h3>Account</h3><dl class="kv">' +
     '<dt>Name</dt><dd>' + esc(u.name || '–') + ' <button type="button" class="lnk sm" data-a="rename">Change</button></dd>' +
@@ -69,7 +96,7 @@ function draw() {
     '<dt>Last sign-in</dt><dd>' + longDate(u.last) + '</dd></dl>' +
     '<div class="row">' + (u.provider === 'Email and password' ? '<button type="button" data-a="reset">Change password</button>' : '') + '<button type="button" data-a="out">Sign out</button></div></section>' +
     '<section class="card"><h3>Sync</h3><p>' + esc(syncLine) + '</p>' + (st === 'verify' ? '<div class="row"><button type="button" class="pri" data-a="recheck">I’ve confirmed it</button><button type="button" data-a="verify">Send the link again</button></div>' : '<div class="row"><button type="button" data-a="check">Check every game now</button></div>') + '<p class="mu sm">Your games, their analysis and your usernames are kept in step on every device where you sign in. This device can check the chess site and analyse the games it imports independently.</p></section>' +
-    chess + '</div>';
+    chess + '</div>');
   paint($('#aAva'), u);
 }
 

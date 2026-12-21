@@ -100,8 +100,7 @@ for (const first of ['games', 'prefs']) {
       window.dispatchEvent(new Event('pageshow'));
     });
     await page.waitForFunction(() => document.querySelector('#libCount').textContent === '3 games');
-    await page.evaluate(() => { location.hash = 'account'; });
-    games.push(game(4, '1.b3 d5 1-0'));
+    await page.waitForFunction(version => window.uploads.some(r => r.black === 'Bob3' && r.sum?.v === version), version);
     // Let the third game's analysis and its cloud write finish before opening
     // the account controls, which redraw when those operations complete.
     await page.waitForFunction(async () => {
@@ -110,7 +109,16 @@ for (const first of ['games', 'prefs']) {
       const { watch } = await import('./js/watch.js');
       return !analyzer.busy() && !analyzer.queued() && !watch.busy && !sync.pending && sync.state === 'synced';
     });
+    await page.evaluate(() => { location.hash = 'account'; });
+    games.push(game(4, '1.b3 d5 1-0'));
     const button = page.locator('[data-a=refresh]');
+    await button.waitFor({ state:'visible' });
+    assert.ok(await page.evaluate(async () => {
+      const before = document.querySelector('[data-a=refresh]');
+      const { bus } = await import('./js/util.js');
+      before.focus(); bus.emit('sync', { state:'synced' }); bus.emit('watch', { state:'idle' });
+      return before === document.querySelector('[data-a=refresh]') && document.activeElement === before;
+    }));
     await button.evaluate(el => el.scrollIntoView({ block:'center' }));
     assert.ok(await button.evaluate(el => {
       const r = el.getBoundingClientRect(), bar = document.querySelector('.bnav').getBoundingClientRect();
