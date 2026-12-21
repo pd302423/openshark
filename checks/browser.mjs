@@ -87,7 +87,7 @@ async function open(t, first, games = [], options = {}) {
 for (const first of ['games', 'prefs']) {
   test('phone imports and analyses without a desktop, ' + first + ' arrive first', async t => {
     const games = [game(1), game(2, '1.d4 d5 2.c4 c6 3.Nc3 Nf6 4.e3 e6 0-1')];
-    const page = await open(t, first, games);
+    const page = await open(t, first, games, { width:first === 'games' ? 320 : 375 });
     assert.ok(await page.evaluate(() => matchMedia('(pointer: coarse)').matches));
     await page.waitForFunction(() => document.querySelector('#libCount').textContent === '2 games');
     const version = await page.evaluate(async () => (await import('./js/classify.js')).SUMMARY_VERSION);
@@ -102,6 +102,11 @@ for (const first of ['games', 'prefs']) {
     await page.waitForFunction(() => document.querySelector('#libCount').textContent === '3 games');
     await page.evaluate(() => { location.hash = 'account'; });
     games.push(game(4, '1.b3 d5 1-0'));
+    await page.locator('[data-a=refresh]').evaluate(el => el.scrollIntoView({ block:'center' }));
+    assert.ok(await page.locator('[data-a=refresh]').evaluate(el => {
+      const r = el.getBoundingClientRect(), bar = document.querySelector('.bnav').getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= bar.top && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }));
     await page.locator('[data-a=refresh]').click();
     await page.waitForFunction(() => document.querySelector('#accBody .acc-n b').textContent === '4');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
