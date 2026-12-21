@@ -102,12 +102,21 @@ for (const first of ['games', 'prefs']) {
     await page.waitForFunction(() => document.querySelector('#libCount').textContent === '3 games');
     await page.evaluate(() => { location.hash = 'account'; });
     games.push(game(4, '1.b3 d5 1-0'));
-    await page.locator('[data-a=refresh]').evaluate(el => el.scrollIntoView({ block:'center' }));
-    assert.ok(await page.locator('[data-a=refresh]').evaluate(el => {
+    // Let the third game's analysis and its cloud write finish before opening
+    // the account controls, which redraw when those operations complete.
+    await page.waitForFunction(async () => {
+      const { analyzer } = await import('./js/analyzer.js');
+      const { sync } = await import('./js/sync.js');
+      const { watch } = await import('./js/watch.js');
+      return !analyzer.busy() && !analyzer.queued() && !watch.busy && !sync.pending && sync.state === 'synced';
+    });
+    const button = page.locator('[data-a=refresh]');
+    await button.evaluate(el => el.scrollIntoView({ block:'center' }));
+    assert.ok(await button.evaluate(el => {
       const r = el.getBoundingClientRect(), bar = document.querySelector('.bnav').getBoundingClientRect();
       return r.top >= 0 && r.bottom <= bar.top && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
     }));
-    await page.locator('[data-a=refresh]').click();
+    await button.click();
     await page.waitForFunction(() => document.querySelector('#accBody .acc-n b').textContent === '4');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
