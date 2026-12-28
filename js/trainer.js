@@ -15,7 +15,7 @@ import { openingAt } from './book.js';
 import { play, kindFor } from './sound.js';
 import { CRAB_SVG } from './crab.js';
 import { TAGS, ideaOf, tacticText } from './coach.js';
-import { CL, KEY, ORD, reviewGame, accuracy, acpl, summary, PHASES, GAME_RATING_VERSION } from './classify.js';
+import { CL, KEY, ORD, reviewGame, moveAccuracy, summary, PHASES, GAME_RATING_VERSION } from './classify.js';
 import { review } from './review.js';
 import { parseGame } from './pgn.js';
 import { gatherAll, profile } from './insights.js';
@@ -179,7 +179,7 @@ function savedEstimate(r) {
   else if (r.pgn && Array.isArray(r.an) && (r.you === 'w' || r.you === 'b')) {
     try {
       const g = parseGame(r.pgn); g.an = r.an;
-      accuracy(g); acpl(g); value = g.grate[r.you];
+      reviewGame(g); value = g.grate[r.you];
     } catch { /* Incomplete older records have no estimate. */ }
   }
   estimates.set(r, value);
@@ -657,8 +657,8 @@ function evPaint() {
 /* ---------- drawing ---------- */
 const evalTxt = s => s.mate != null ? (s.mate > 0 ? 'M' : '−M') + Math.abs(s.mate) : (s.cp > 0 ? '+' : s.cp < 0 ? '−' : '') + Math.abs(s.cp / 100).toFixed(Math.abs(s.cp) >= 1000 ? 0 : 1);
 const flipS = s => s.mate != null ? { mate: -s.mate } : { cp: -s.cp };
-// one move's accuracy, the same formula as the game review (lichess's)
-const moveAcc = j => { const be = j.Wb * 100, af = j.Wa * 100; return af >= be ? 100 : Math.max(0, Math.min(100, 103.1668100711649 * Math.exp(-0.04354415386753951 * (be - af)) - 3.166924740191411 + 1)); };
+// one move's accuracy, shared with the game review
+const moveAcc = j => moveAccuracy((j.Wb - j.Wa) * 100);
 const lineStr = mv => mv.map((m, x) => !x || stm(m.fb) === 'w' ? numSan(m.fb, m.san) : m.san).join(' ');
 const dot = c => '<i class="dot ' + c + '" aria-hidden="true"></i>';
 const CHEV = d => '<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path d="' + (d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7') + '" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';

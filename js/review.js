@@ -115,9 +115,9 @@ function applyLook() {
 }
 function load(g) {
   live.update(null);
+  const mc = meColor(g.H.White, g.H.Black); setMe(mc);
   reviewGame(g);
   G = g; ply = 0; vr = null; mode = 'review'; rt = null; barW = 0.5; barT = '';
-  const mc = meColor(g.H.White, g.H.Black); setMe(mc);
   flip = mc === 'b'; board.flip(flip ? 'b' : 'w');
   board.setPos(g.fens[0], {});
   renderAll();
@@ -201,7 +201,7 @@ async function rateNode(node) {
   try {
     const [a0, a1] = await Promise.all([evx(node.f), evx(node.fa)]);
     node.a1 = a1;
-    if (a0) { const x = { f: node.f, fa: node.fa, m: node.m, a0, a1, book: node.book, bn: node.bn, recap: node.recap, prev: null }; node.cls = rate(x); node.x = x; }
+    if (a0) { const elo = +(node.m.color === 'w' ? G.H?.WhiteElo : G.H?.BlackElo) || null; const x = { f: node.f, fa: node.fa, m: node.m, a0, a1, book: node.book, bn: node.bn, recap: node.recap, elo, prev: null }; node.cls = rate(x); node.x = x; }
   } catch (e) { node.msg = e.message || 'The engine could not rate this move.'; }
   if (vr && vr.list.includes(node)) refresh();
 }
@@ -241,12 +241,16 @@ async function tryRetry(m, fa, anim, snd) {
   const syn = s => term(fa) ? null : [neg(s)];
   if (m.uci === G.moves[k].uci) { r.msg = 'That’s the move from the game. Look for something better.'; drawBoard(); refresh(); play('wrong'); return; }
   if (m.uci === best) return ok('is the best move.', syn(a0[0]));
-  if (a0[2] != null && (a0[3] || '').split(' ')[0] === m.uci && Wof(sc(a0[0])) - Wof(sc(a0[2])) < 0.02) return ok('is as good as the engine’s first choice.', syn(a0[2]));
+  if (a0[2] != null && (a0[3] || '').split(' ')[0] === m.uci) {
+    const s0 = sc(a0[0]), s2 = sc(a0[2]);
+    if (!(s0.mate > 0 && !(s2.mate > 0)) && Wof(s0) - Wof(s2) < 0.02) return ok('is as good as the engine’s first choice.', syn(a0[2]));
+  }
   r.msg = 'Checking ' + numSan(r.f, m.san) + '…'; drawBoard(); refresh();
   try {
     const [b0, a1] = await Promise.all([evx(r.f), evx(fa)]);
     if (rt !== r) return;
-    const x = { f: r.f, fa, m, a0: b0 || a0, a1, book: false, prev: null }, c = rate(x);
+    const elo = +(m.color === 'w' ? G.H?.WhiteElo : G.H?.BlackElo) || null;
+    const x = { f: r.f, fa, m, a0: b0 || a0, a1, book: false, elo, prev: null }, c = rate(x);
     if (c === 'best' || c === 'great' || c === 'brilliant' || c === 'excellent') return ok(c === 'excellent' ? 'is nearly as strong as the best move.' : 'works just as well.', a1, c === 'excellent' ? 'excellent' : 'best');
     if (c !== 'good') play('wrong');
     r.msg = [numSan(r.f, m.san) + (c === 'good' ? ' is not bad, but there’s something stronger.' : ' would be ' + art(c) + ' ' + CL[c].n.toLowerCase() + '.'), c === 'good' ? '' : why(x).text, 'Try again.'].filter(Boolean).join(' ');
@@ -303,6 +307,7 @@ const RDEF = [
   ['mistake', 'Gives away a clear part of your advantage, or makes a bad position worse.'],
   ['miss', 'Your opponent made a mistake and you didn’t punish it: there was a winning move you didn’t play.'],
   ['blunder', 'Throws away a lot at once, often a piece or the game.'],
+  ['forced', 'The only legal move in the position.'],
 ];
 function headClick(e) {
   const b = e.target.closest('[data-h]'); if (!b || !G) return;

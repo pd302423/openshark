@@ -5,7 +5,8 @@ import chess from 'chess.js';
 import { parseGame, meta } from '../js/pgn.js';
 import { openingAt, openingOf } from '../js/book.js';
 import { positionKey, pvMoves } from '../js/chessx.js';
-import { rate, reviewGame, summary } from '../js/classify.js';
+import { rate, reviewGame, summary, moveAccuracy, accuracy, ORD, SUMMARY_VERSION, GAME_RATING_VERSION } from '../js/classify.js';
+import { wp } from '../js/chessx.js';
 import { note } from '../js/coach.js';
 
 globalThis.Chess = chess.Chess;
@@ -151,4 +152,37 @@ test('keys keep side, castling and legal en passant rights, ignoring counters an
   assert.notEqual(positionKey(f), positionKey(f.replace('KQkq', 'Kq')));
   assert.notEqual(positionKey(f), positionKey(f.replace(' w ', ' b ')));
   assert.equal(positionKey(f), positionKey(f.replace('0 1', '8 12')));
+});
+
+test('accuracy excludes book/forced moves, omits +1/harmonic inflation, and wp avoids ±1000 clamp', () => {
+  assert.equal(SUMMARY_VERSION, 5);
+  assert.equal(GAME_RATING_VERSION, 3);
+  assert.ok(ORD.includes('forced'));
+  assert.ok(wp(1500) > wp(1000));
+  assert.ok(wp(-1500) < wp(-1000));
+  assert.equal(moveAccuracy(0), 100);
+  assert.ok(Math.abs(moveAccuracy(20) - 40.0) < 0.2);
+
+  // Build a 30-move game (60 plies): 10 book moves (20 plies), then 3 blunders (0 -> -250),
+  // 3 mistakes (0 -> -115), 3 inaccuracies (0 -> -60), and 11 quiet moves.
+  const seq = [];
+  for (let i = 0; i < 15; i++) seq.push('Nf3', 'Nf6', 'Ng1', 'Ng8');
+  const g = parseGame(seq.reduce((out, m, i) => out + (i % 2 === 0 ? (i / 2 + 1) + '. ' : '') + m + ' ', '').trim());
+  const pairs = [
+    ...Array(10).fill([0, 0]),
+    ...Array(3).fill([-250, 0]),
+    ...Array(3).fill([-115, 0]),
+    ...Array(3).fill([-60, 0]),
+    ...Array(11).fill([0, 0]),
+  ];
+  const wCps = [0, ...pairs.flat()];
+  g.an = wCps.map((cp, i) => [i % 2 === 0 ? cp : -cp, '']);
+  g.cls = g.moves.map((_, k) => k < 20 ? 'book' : 'best');
+  accuracy(g);
+  assert.ok(g.acc.w < 68, `Expected blunder-filled game accuracy < 68, got ${g.acc.w.toFixed(1)}`);
+
+  // If every move for a side is book/forced, fall back to all moves so accuracy is not null.
+  g.cls = g.moves.map(() => 'book');
+  accuracy(g);
+  assert.ok(Number.isFinite(g.acc.w));
 });

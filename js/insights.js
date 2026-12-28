@@ -36,9 +36,9 @@ export const KIND = { punish: 'Punish their mistake', missed: 'A win you missed'
 function puzzleAt(g, i, side, kind, r, me) {
   const f = g.fens[i], a = g.an[i];
   if (!f || !a || !a[1] || stm(f) !== side) return null;
-  const s1 = sc(a[0]), s2 = a[2] != null ? sc(a[2]) : null, W1 = Wof(s1), W2 = s2 ? Wof(s2) : 0;
+  const s1 = sc(a[0]), s2 = a[2] != null ? sc(a[2]) : null, W1 = Wof(s1), W2 = s2 ? Wof(s2) : null;
   const onlyMate = s1.mate > 0 && !(s2 && s2.mate > 0);
-  if (W1 < 0.75 || !(W1 - W2 >= 0.2 || onlyMate)) return null;
+  if (W1 < 0.75 || !(onlyMate || (W2 != null && W1 - W2 >= 0.2))) return null;
   const pv = a[1].split(' ');
   let n = 0, mate = null;
   if (s1.mate > 0 && s1.mate <= 5 && pv.length >= 2 * s1.mate - 1) { n = s1.mate; mate = s1.mate; }

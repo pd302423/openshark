@@ -208,7 +208,7 @@ The game estimate is a relative heuristic for play in one game, not a calibrated
 
 ## How moves are rated
 
-Each position is searched to a fixed depth with the engine's two best lines. Each score is turned into a winning chance with lichess's formula, `1 / (1 + e^(-0.00368208 × centipawns))`. A move's rating depends on how much winning chance it gives away compared with the best move:
+Each position is searched to a fixed depth with the engine's two best lines. Each score is turned into a winning chance with lichess's logistic formula, `1 / (1 + e^(-0.00368208 × centipawns))` (without clamping centipawns at ±1000). A move's rating depends on how much winning chance it gives away compared with the best move:
 
 | Rating | Winning chance given away |
 |---|---|
@@ -229,7 +229,7 @@ On top of that, some moves get a special rating:
 - **Book** recognises opening positions reached in different move orders at the same ply. It yields to a clear evaluation loss. For example, after `1.e4 e5 2.Nc3 Bc5 3.Nf3 Nc6 4.Nxe5`, the coach shows how `4...Nxe5 5.d4` forks the bishop and knight. Select a move under **If they take** to play the line on the board.
 - **Forced**: the only legal move.
 
-Each move's accuracy comes from the drop in winning chance. A game's accuracy combines a volatility-weighted mean and a harmonic mean of those, as lichess does.
+Each move's accuracy comes from the drop in winning chance using `103.1668 × e^(-0.04354 × drop) - 3.1669` (without the extra +1 offset). Game and phase accuracy use a volatility-weighted mean of those scores, excluding book and forced moves when other moves exist so quiet theory and forced recaptures do not dilute blunders and mistakes.
 
 ## Keyboard shortcuts
 

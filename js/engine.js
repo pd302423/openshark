@@ -87,19 +87,28 @@ export class Engine {
     return new Promise(res => {
       if (this.dead) { res(null); return; }
       if (mpv !== this.mpv) { this.opt('MultiPV', mpv); this.mpv = mpv; }
-      const L = [], st = { depth: 0, nodes: 0, nps: 0 }; let tm = null;
+      const L = [], st = { depth: 0, nodes: 0, nps: 0 }; let tm = null, full = null;
       this.lis = l => {
         if (l.startsWith('info ') && l.includes(' pv ')) {
           if (/ (lower|upper)bound/.test(l)) return;
           const mp = l.match(/ multipv (\d+)/), i = mp ? +mp[1] - 1 : 0, s = l.match(/ score (cp|mate) (-?\d+)/), d = l.match(/ depth (\d+)/);
-          if (s && i < mpv) L[i] = { s: s[1] === 'cp' ? +s[2] : '#' + s[2], pv: l.slice(l.indexOf(' pv ') + 4).trim().split(/\s+/), depth: d ? +d[1] : 0 };
+          const depth = d ? +d[1] : 0;
+          if (s && i < mpv) {
+            L[i] = { s: s[1] === 'cp' ? +s[2] : '#' + s[2], pv: l.slice(l.indexOf(' pv ') + 4).trim().split(/\s+/), depth };
+            if (mpv > 1 && depth > 0 && L.length >= mpv && L.slice(0, mpv).every(x => x && x.depth === depth))
+              full = L.slice(0, mpv).map(x => ({ ...x }));
+          }
           const n = l.match(/ nodes (\d+)/), p = l.match(/ nps (\d+)/);
           if (n) st.nodes = +n[1]; if (p) st.nps = +p[1]; if (d && i === 0) st.depth = +d[1];
           if (onInfo) onInfo(L, st);
         } else if (l.startsWith('bestmove')) {
           clearTimeout(tm); this.lis = null; const b = l.split(' ')[1];
-          if (!L[0] && b && b !== '(none)') L[0] = { s: 0, pv: [b], depth: 0 };
-          res(Object.assign({ lines: L.filter(Boolean) }, st));
+          const present = L.filter(Boolean);
+          // Avoid mixing MultiPV lines from different depths if the search timed out mid-iteration.
+          const mixed = mpv > 1 && present.length > 1 && present.some(x => x.depth !== present[0].depth);
+          const lines = mixed ? (full || [present[0]]) : present;
+          if (!lines.length && b && b !== '(none)') lines.push({ s: 0, pv: [b], depth: 0 });
+          res(Object.assign({ lines }, st));
         }
       };
       this.t.send('position fen ' + fen); this.t.send(go);

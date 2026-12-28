@@ -17,7 +17,7 @@ export const CL = {
   blunder: { n: 'Blunder', s: '??', c: '#d9433b', t: '#fff' },
   forced: { n: 'Forced', s: '→', c: '#8d8a84', t: '#1a1917' },
 };
-export const ORD = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+export const ORD = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder', 'forced'];
 export const BAD = { inaccuracy: 1, mistake: 1, miss: 1, blunder: 1 };
 export const KEY = { mistake: 1, miss: 1, blunder: 1 };
 export const LISTED = { brilliant: 1, great: 1, book: 1, inaccuracy: 1, mistake: 1, miss: 1, blunder: 1 };
@@ -200,8 +200,18 @@ export function rateK(g, k) {
   g.cls[k] = rate(x); g.loss[k] = x.loss; g.ctx[k] = x;
 }
 
-const wmean = xs => { if (!xs.length) return null; const wm = xs.reduce((s, [a, w]) => s + a * w, 0) / xs.reduce((s, [, w]) => s + w, 0); const hm = xs.length / xs.reduce((s, [a]) => s + 1 / Math.max(a, 1), 0); return (wm + hm) / 2; };
-// Lichess accuracy: per-move accuracy from the drop in win chance, averaged with volatility weights.
+export function moveAccuracy(drop) {
+  if (drop <= 0) return 100;
+  return Math.max(0, Math.min(100, 103.1668100711649 * Math.exp(-0.04354415386753951 * drop) - 3.166924740191411));
+}
+const wmean = xs => {
+  if (!xs.length) return null;
+  const wsum = xs.reduce((s, [, w]) => s + w, 0);
+  return wsum ? xs.reduce((s, [a, w]) => s + a * w, 0) / wsum : null;
+};
+// Per-move accuracy from the drop in win chance, averaged with volatility weights.
+// Book and forced moves are excluded when other moves exist, and unweighted harmonic-mean dilution
+// and the +1 offset are omitted so blunders and mistakes are not masked by quiet stretches.
 export function accuracy(g) {
   const n = g.moves.length, W = []; g.acc = null; g.mAcc = [];
   for (let i = 0; i <= n; i++) { const w = Ww(g, i); if (w == null) return; W.push(w * 100); }
@@ -209,15 +219,15 @@ export function accuracy(g) {
   for (let i = 0; i < Math.min(ws, W.length) - 2; i++) wins.push(W.slice(0, ws));
   for (let i = 0; i + ws <= W.length; i++) wins.push(W.slice(i, i + ws));
   const sd = a => { const mu = a.reduce((s, v) => s + v, 0) / a.length; return Math.sqrt(a.reduce((s, v) => s + (v - mu) ** 2, 0) / a.length); };
-  const r = { w: [], b: [] };
+  const all = { w: [], b: [] }, rated = { w: [], b: [] };
   for (let k = 0; k < n; k++) {
     const col = g.moves[k].color, be = col === 'w' ? W[k] : 100 - W[k], af = col === 'w' ? W[k + 1] : 100 - W[k + 1];
-    let a = af >= be ? 100 : 103.1668100711649 * Math.exp(-0.04354415386753951 * (be - af)) - 3.166924740191411 + 1;
-    a = Math.max(0, Math.min(100, a));
-    const p = [a, Math.max(0.5, Math.min(12, sd(wins[k] || [50])))];
-    g.mAcc[k] = p; r[col].push(p);
+    const p = [moveAccuracy(be - af), Math.max(0.5, Math.min(12, sd(wins[k] || [50])))];
+    g.mAcc[k] = p; all[col].push(p);
+    const c = g.cls && g.cls[k];
+    if (c !== 'book' && c !== 'forced') rated[col].push(p);
   }
-  g.acc = { w: wmean(r.w), b: wmean(r.b) };
+  g.acc = { w: wmean(rated.w.length ? rated.w : all.w), b: wmean(rated.b.length ? rated.b : all.b) };
 }
 export function acpl(g) {
   const s = { w: [0, 0], b: [0, 0] }; g.cpl = [];
@@ -229,7 +239,7 @@ export function acpl(g) {
   g.acpl = { w: s.w[1] ? Math.round(s.w[0] / s.w[1]) : null, b: s.b[1] ? Math.round(s.b[0] / s.b[1]) : null };
   g.grate = { w: gameRating(g.acc?.w, g.acpl.w, s.w[1]), b: gameRating(g.acc?.b, g.acpl.b, s.b[1]) };
 }
-export const GAME_RATING_VERSION = 2;
+export const GAME_RATING_VERSION = 3;
 const RATING_ANCHORS = [
   [0, 100], [45, 100], [50, 200], [55, 350], [60, 550], [65, 750],
   [70, 1000], [75, 1250], [80, 1500], [85, 1800], [90, 2100],
@@ -269,7 +279,10 @@ export function phases(g) {
   if (mg < 0 || mg > eg) mg = eg;
   g.ph = { mg, eg };
   const xs = { w: [[], [], []], b: [[], [], []] };
-  (g.mAcc || []).forEach((p, k) => { if (p) xs[g.moves[k].color][phaseOf(g, k)].push(p); });
+  (g.mAcc || []).forEach((p, k) => {
+    const c = g.cls && g.cls[k];
+    if (p && c !== 'book' && c !== 'forced') xs[g.moves[k].color][phaseOf(g, k)].push(p);
+  });
   g.phAcc = g.mAcc && g.mAcc.length ? { w: xs.w.map(wmean), b: xs.b.map(wmean) } : null;
 }
 export const phaseOf = (g, k) => k < g.ph.mg ? 0 : k < g.ph.eg ? 1 : 2;
@@ -321,7 +334,7 @@ export function reviewGame(g) {
 export const isDone = g => g.an.every(a => a !== undefined);
 
 // Small summary stored with the game, used by the stats page.
-export const SUMMARY_VERSION = 4;
+export const SUMMARY_VERSION = 5;
 export function summary(g) {
   const cnt = { w: {}, b: {} };
   g.cls.forEach((c, k) => { if (c) { const s = g.moves[k].color; cnt[s][c] = (cnt[s][c] || 0) + 1; } });

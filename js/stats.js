@@ -169,7 +169,7 @@ function draw(quiet) {
     card('open', 'Your openings', 'Most played, with results and accuracy', leg([['Won', WDL.w], ['Drawn', WDL.d], ['Lost', WDL.l]]), 1) +
     (A.length ? card('phase', 'Accuracy by phase', '', leg([['You', YOU], ['Opponents', OPP]])) : '') +
     (A.length ? card('conv', 'Winning and saving positions', 'From the engine’s evaluation during each game') : '') +
-    (A.some(g => g.s.time) ? card('time', 'Time trouble', 'Mistakes and blunders per 100 moves') : '') +
+    (A.some(g => g.s.time) ? card('time', 'Time trouble', 'Mistakes, misses and blunders per 100 clocked moves') : '') +
     '</div>';
   if (A.length) h += causesCard(A);
   box.innerHTML = h;
@@ -294,7 +294,7 @@ const tipHover = box => {
   box.onpointerover = e => { const r = e.target.closest('[data-tip]'); if (!r || !r.dataset.tip) { tip.hidden = true; return; } const b = box.getBoundingClientRect(), rr = r.getBoundingClientRect(); tip.hidden = false; tip.textContent = r.dataset.tip; tip.style.left = clamp(rr.left - b.left + rr.width / 2, 90, b.width - 90) + 'px'; tip.style.top = (rr.top - b.top) + 'px'; };
   box.onpointerleave = () => { tip.hidden = true; };
 };
-const roll = (a, n = 10) => a.map((_, i) => { const s = a.slice(Math.max(0, i - n + 1), i + 1); return avg(s); });
+const roll = (a, n = 10) => a.map((_, i) => avg(a.slice(Math.max(0, i - n + 1), i + 1).filter(v => v != null)));
 
 const CH = {
   rating(G, A, w) {
@@ -307,8 +307,10 @@ const CH = {
   acc(G, A, w) {
     const a = A.filter(g => g.s.acc && g.s.acc[g.c] != null);
     if (!a.length) return null;
-    const me = roll(a.map(g => g.s.acc[g.c])), op = roll(a.map(g => g.s.acc[g.oc] ?? 0));
-    const r = lineChart(w, [{ n: 'You', c: YOU, pts: a.map((g, i) => [g.t, me[i]]) }, { n: 'Opponents', c: OPP, pts: a.map((g, i) => [g.t, op[i]]) }], { yFmt: v => Math.round(v), yLo: Math.max(0, Math.min(...me, ...op) - 5), yHi: Math.min(100, Math.max(...me, ...op) + 5) });
+    const me = roll(a.map(g => g.s.acc[g.c])), op = roll(a.map(g => g.s.acc[g.oc]));
+    const opPts = a.map((g, i) => [g.t, op[i]]).filter(p => p[1] != null);
+    const ys = [...me, ...opPts.map(p => p[1])];
+    const r = lineChart(w, [{ n: 'You', c: YOU, pts: a.map((g, i) => [g.t, me[i]]) }, { n: 'Opponents', c: OPP, pts: opPts }], { yFmt: v => Math.round(v), yLo: Math.max(0, Math.min(...ys) - 5), yHi: Math.min(100, Math.max(...ys) + 5) });
     return { html: r.html, hover: r.hover, table: '<tr><th>Date</th><th>Game</th><th>Your accuracy</th><th>Opponent</th></tr>' + a.slice(-40).reverse().map(g => '<tr><td>' + esc(niceDate(g.r.date)) + '</td><td>' + esc(g.r.white + ' vs ' + g.r.black) + '</td><td>' + fx(g.s.acc[g.c]) + '</td><td>' + fx(g.s.acc[g.oc]) + '</td></tr>').join('') };
   },
   cls(G, A) {
@@ -345,11 +347,11 @@ const CH = {
   },
   time(G, A) {
     let low = 0, lowBad = 0, moves = 0, bad = 0, thr = new Set();
-    for (const g of A) { const t = g.s.time; if (!t) continue; thr.add(t.thr); low += t[g.c].low; lowBad += t[g.c].lowBad; moves += g.s.moves[g.c]; bad += (g.s.cnt[g.c].mistake || 0) + (g.s.cnt[g.c].blunder || 0) + (g.s.cnt[g.c].miss || 0); }
+    for (const g of A) { const t = g.s.time; if (!t || !t[g.c].n) continue; thr.add(t.thr); low += t[g.c].low; lowBad += t[g.c].lowBad; moves += t[g.c].n; bad += (g.s.cnt[g.c].mistake || 0) + (g.s.cnt[g.c].blunder || 0) + (g.s.cnt[g.c].miss || 0); }
     const a = low ? lowBad / low * 100 : null, b = moves - low ? (bad - lowBad) / (moves - low) * 100 : null, lt = thr.size === 1 ? [...thr][0] + 's' : 'little time';
-    const rows = [{ l: 'With under ' + lt + ' left', v: a || 0, vl: fx(a), c: OPP, tip: lowBad + ' mistakes and blunders in ' + low + ' moves' }, { l: 'With more time', v: b || 0, vl: fx(b), c: YOU, tip: (bad - lowBad) + ' mistakes and blunders in ' + (moves - low) + ' moves' }];
-    if (!low) return { html: '<p class="mu">You never got below ' + lt + ' on the clock in these games, so there is nothing to compare yet. In them you made ' + fx(b) + ' mistakes and blunders per 100 moves.</p>', table: '<tr><th></th><th>Moves</th><th>Mistakes and blunders</th><th>Per 100 moves</th></tr><tr><td>All moves</td><td>' + moves + '</td><td>' + bad + '</td><td>' + fx(b) + '</td></tr>' };
-    return { html: hbars(rows) + (a != null && b != null && a > b * 1.5 ? '<p class="mu sm">You make ' + fx(a / b) + '× as many mistakes when short of time.</p>' : ''), hover: tipHover, table: '<tr><th></th><th>Moves</th><th>Mistakes and blunders</th><th>Per 100 moves</th></tr><tr><td>Under ' + lt + '</td><td>' + low + '</td><td>' + lowBad + '</td><td>' + fx(a) + '</td></tr><tr><td>More time</td><td>' + (moves - low) + '</td><td>' + (bad - lowBad) + '</td><td>' + fx(b) + '</td></tr>' };
+    const rows = [{ l: 'With under ' + lt + ' left', v: a || 0, vl: fx(a), c: OPP, tip: lowBad + ' mistakes, misses and blunders in ' + low + ' moves' }, { l: 'With more time', v: b || 0, vl: fx(b), c: YOU, tip: (bad - lowBad) + ' mistakes, misses and blunders in ' + (moves - low) + ' moves' }];
+    if (!low) return { html: '<p class="mu">You never got below ' + lt + ' on the clock in these games, so there is nothing to compare yet. In them you made ' + fx(b) + ' mistakes, misses and blunders per 100 clocked moves.</p>', table: '<tr><th></th><th>Moves</th><th>Mistakes, misses and blunders</th><th>Per 100 moves</th></tr><tr><td>All moves</td><td>' + moves + '</td><td>' + bad + '</td><td>' + fx(b) + '</td></tr>' };
+    return { html: hbars(rows) + (a != null && b != null && a > b * 1.5 ? '<p class="mu sm">You make ' + fx(a / b) + '× as many mistakes when short of time.</p>' : ''), hover: tipHover, table: '<tr><th></th><th>Moves</th><th>Mistakes, misses and blunders</th><th>Per 100 moves</th></tr><tr><td>Under ' + lt + '</td><td>' + low + '</td><td>' + lowBad + '</td><td>' + fx(a) + '</td></tr><tr><td>More time</td><td>' + (moves - low) + '</td><td>' + (bad - lowBad) + '</td><td>' + fx(b) + '</td></tr>' };
   },
 };
 function wdlRows(groups, extra) {
@@ -368,7 +370,7 @@ const noun = (c, many) => BAD[c] ? (many ? PL[c] : c) : CL[c].n.toLowerCase() + 
 // Finding every move of one rating means re-reading each game, so each game's rated moves are worked out
 // once (in the background as soon as Stats opens) and kept while the app is open.
 const IDX = new Map();
-const idxKey = r => r.id + '|' + (r.analysedAt || 0) + '|' + (r.depth || '');
+const idxKey = r => r.id + '|' + (r.analysedAt || 0) + '|' + (r.depth || '') + '|' + (r.sum?.v || 0);
 function indexOf(r) {
   const key = idxKey(r); let v = IDX.get(key);
   if (v) return v;

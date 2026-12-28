@@ -80,3 +80,25 @@ test('recalculating stats cannot overwrite a newer analysis or resurrect a delet
   assert.equal(await db.updateSummary(r, { v: 2 }), false);
   assert.equal(await db.get(r.id), undefined);
 });
+
+test('a null engine result on a non-terminal position errors instead of saving a draw', async () => {
+  const g = open();
+  pool.analyse = async () => null;
+  await run(g);
+  assert.match(g.err, /no analysis/i);
+  assert.ok(g.an.every(a => a === undefined));
+});
+
+test('Engine.search avoids mixing MultiPV lines from different depths on timeout', async () => {
+  const { Engine } = await import('../js/engine.js');
+  const e = new Engine({ id: 'mock', name: 'Mock', kind: 'web' }, 'analysis');
+  e.dead = false; e.mpv = 2;
+  e.t = { send() {} };
+  const p = e.search('startpos', 'go depth 18', 2, null, 0);
+  e.lis('info depth 16 multipv 1 score cp 40 pv e2e4');
+  e.lis('info depth 16 multipv 2 score cp 10 pv d2d4');
+  e.lis('info depth 17 multipv 1 score cp -10 pv e2e4');
+  e.lis('bestmove e2e4');
+  const r = await p;
+  assert.deepEqual(r.lines.map(l => [l.depth, l.s]), [[16, 40], [16, 10]]);
+});

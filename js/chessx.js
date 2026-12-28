@@ -9,7 +9,7 @@ export const C = f => { const c = new Chess(); if (f && !c.load(f)) return null;
 export const uo = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined });
 export const stm = f => f.split(' ')[1];
 export const oth = c => c === 'w' ? 'b' : 'w';
-export const wp = cp => 1 / (1 + Math.exp(-0.00368208 * Math.max(-1000, Math.min(1000, cp))));
+export const wp = cp => 1 / (1 + Math.exp(-0.00368208 * cp));
 // engine score: number = centipawns, '#3' / '#-2' = mate, from the side to move
 export const sc = x => typeof x === 'number' ? { cp: x } : (typeof x === 'string' && x[0] === '#') ? { mate: +x.slice(1) } : { cp: 0 };
 export const Wof = s => s.mate != null ? (s.mate > 0 ? 1 : 0) : wp(s.cp);

@@ -109,6 +109,13 @@ async function work() {
         flight.delete(key);
         const now = performance.now(); timing(pool.spec.id, depth, (now - lastDone) / 1000); lastDone = now;
         if (j.gen !== gen || !jobs.includes(j) || (j.redo ? !j.redo.has(i) : g.an[i] !== undefined)) return;
+        if (!r && !term(g.fens[i])) {
+          const k = jobs.indexOf(j); if (k >= 0) jobs.splice(k, 1);
+          restore(j);
+          g.err = 'The engine returned no analysis for a position.';
+          bus.emit('analysis', { g, state: 'error', err: g.err });
+          return;
+        }
         if (j.redo) j.redo.delete(i);
         g.an[i] = r; g.engine = pool.idName || pool.name;
         after(j, i);
