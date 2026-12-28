@@ -3,13 +3,13 @@
 // win / draw / loss as two poles with a neutral middle, always shown with labels.
 import { $, $$, esc, bus, plural, niceDate, debounce, MON, clamp, gameTime, dayKey, dayStart, nextDay, dayName, clock } from './util.js';
 import { S, addMe, meColor } from './settings.js';
-import { CL, ORD, BAD, KEY, reviewGame } from './classify.js';
+import { CL, ORD, BAD, KEY, reviewGame, SUMMARY_VERSION } from './classify.js';
 import { parseGame } from './pgn.js';
 import { unpack } from './store.js';
 import { TAGS } from './coach.js';
 import { numSan, sanOf, FL } from './chessx.js';
 import { pieceUrl } from './board.js';
-import { outcome } from './library.js';
+import { outcome, library, refreshStatus } from './library.js';
 
 const SER = { rapid: '#338ced', blitz: '#e76624', bullet: '#00a888', classical: '#d28e05', daily: '#d28e05', other: '#a7a198' };
 const YOU = '#338ced', OPP = '#e76624', WDL = { w: '#0aac23', d: '#8f8a82', l: '#dc3c3d' }, WDLN = { w: 'Won', d: 'Drawn', l: 'Lost' };
@@ -51,6 +51,12 @@ export const stats = {
     new ResizeObserver(debounce(() => { if (!$('#vStats').hidden && data) charts(); }, 120)).observe($('#vStats'));
     // a game finishing analysis updates the page in place, once things settle, without moving it
     bus.on('library', debounce(() => { if (!$('#vStats').hidden) draw(true); }, 1500));
+    bus.on('summary-refresh', st => {
+      const el = $('#mvRefresh');
+      if (el) el.textContent = st.running ? 'Updating move ratings… ' + st.done + ' of ' + st.total : '';
+      const btn = $('[data-act=recalc]');
+      if (btn) btn.disabled = st.running;
+    });
     bus.on('settings', k => { if (k === 'me' && !$('#vStats').hidden) draw(); });
   },
   show() { draw(); },
@@ -144,7 +150,8 @@ function draw(quiet) {
     tile('Pawns lost per move', fx(avg(cpl) == null ? null : avg(cpl) / 100, 2), 'how much each move gave away on average; lower is better') +
     '</div>';
   if (oneDay()) h += dayCard(G, wdl);   // the day's games, under its numbers
-  if (A.length) h += '<section class="card" id="mvTot"><div class="sc-hd"><h3>Your move totals</h3></div><p class="mu sm">Every rated move you played in ' + plural(A.length, 'analysed game') + '. Click a rating to see those moves.</p><div class="mt" role="group" aria-label="Move ratings">' +
+  const rs = refreshStatus();
+  if (A.length) h += '<section class="card" id="mvTot"><div class="sc-hd"><h3>Your move totals</h3><button type="button" class="sm" data-act="recalc"' + (rs.running ? ' disabled' : '') + '>Recalculate</button></div><p class="mu sm">Every rated move you played in ' + plural(A.length, 'analysed game') + '. Click a rating to see those moves. <span id="mvRefresh">' + (rs.running ? 'Updating move ratings… ' + rs.done + ' of ' + rs.total : '') + '</span></p><div class="mt" role="group" aria-label="Move ratings">' +
     ORD.map(k => '<button type="button" data-mv="' + k + '" aria-pressed="' + (MV.c === k) + '" style="--c:' + CL[k].c + '" title="Opponents: ' + (tot.w[k] || 0) + '"><span class="bg" style="--c:' + CL[k].c + ';--t:' + CL[k].t + '">' + CL[k].s + '</span>' + CL[k].n + ' <b class="n">' + (tot.me[k] || 0).toLocaleString() + '</b></button>').join('') +
     '</div><div id="mvList"></div></section>';
   if (A.length) h += '<section class="card" id="mkSec"><div class="sc-hd"><h3>Your mistakes to learn from</h3></div><p class="mu sm">The position before each mistake, newest first. Red is what you played, green is what the engine wanted. Click one to review it, or practise them as puzzles: find the better move, then go on to the next.</p><div class="mkf" id="mkF"></div><div id="mkList"></div></section>';
@@ -376,7 +383,7 @@ let idxRun = 0;
 // work through the games newest first, a little at a time, so the page stays smooth
 function warmIndex() {
   if (!data) return;
-  const run = ++idxRun, todo = data.A.slice().reverse().map(g => g.r).filter(r => !IDX.has(idxKey(r)));
+  const run = ++idxRun, todo = data.A.slice().reverse().map(g => g.r).filter(r => !IDX.has(idxKey(r)) && (r.sum.v || 0) >= SUMMARY_VERSION);
   const step = dl => {
     if (run !== idxRun) return;
     const t0 = performance.now();
@@ -504,4 +511,5 @@ function onClick(e) {
   const a = e.target.closest('[data-act]'); if (!a) return;
   if (a.dataset.act === 'me') { const v = $('#stMe').value.trim(); if (v) { addMe(v); draw(); } }
   else if (a.dataset.act === 'import') onOpen({ act: 'import' });
+  else if (a.dataset.act === 'recalc') { IDX.clear(); library.recalculate(); }
 }

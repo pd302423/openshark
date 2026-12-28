@@ -8,6 +8,7 @@ import { reviewGame, summary, SUMMARY_VERSION } from './classify.js';
 import { PRESETS, perPos } from './engine.js';
 import { pieceUrl, THEMES } from './board.js';
 import { sync } from './sync.js';
+import { task } from './load.js';
 
 let all = [], shown = 200, onOpen = null, delta = new Map(), localLoaded = false, hydrationTimedOut = false, waitingForHydration = false;
 const libraryTime = r => Number.isFinite(r.ended) && r.ended > 0 ? r.ended : gameTime(r);
@@ -19,37 +20,67 @@ const fields = { q: '#libQ', color: '#libColor', result: '#libResult', speed: '#
 const F = {};
 export const outcome = (r, c) => { if (!c) return null; if (r.result === '1/2-1/2') return 'd'; if (r.result === '1-0') return c === 'w' ? 'w' : 'l'; if (r.result === '0-1') return c === 'b' ? 'w' : 'l'; return null; };
 
-// Refresh old totals one game at a time, outside the startup path. No
+// Refresh old totals in small time-sliced batches outside the startup path. No
 // engine work or sync notifications are needed for a local recalculation.
 const pending = new Map();
-let updating = false;
-function refreshSummaries(records) {
+let updating = false, currentId = null, refreshTotal = 0, refreshDone = 0, refreshUpdated = 0, refreshForce = false;
+export const refreshStatus = () => ({ running: updating, done: refreshDone, total: refreshTotal });
+function refreshSummaries(records, force = false) {
+  let queued = 0;
   for (const r of records) {
-    if (r.sum && (r.sum.v || 0) < SUMMARY_VERSION && r.an) pending.set(r.id, r);
+    if (r.sum && (force || (r.sum.v || 0) < SUMMARY_VERSION) && r.an) {
+      if (!pending.has(r.id) && r.id !== currentId) queued++;
+      if (r.id !== currentId) pending.set(r.id, r);
+    }
   }
-  if (updating || !pending.size) return;
+  if (force) refreshForce = true;
+  if (!pending.size) {
+    if (force) toast('No analysed games to recalculate.');
+    return;
+  }
+  refreshTotal += queued;
+  if (updating) return;
   updating = true;
-  const later = fn => globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1000 }) : setTimeout(fn, 20);
+  const bar = task('Updating move ratings');
   let changed = 0;
+  const emitProgress = () => {
+    bar.set(refreshDone / Math.max(1, refreshTotal));
+    bus.emit('summary-refresh', refreshStatus());
+  };
+  emitProgress();
   async function step() {
-    const [id, r] = pending.entries().next().value;
-    pending.delete(id);
-    try {
-      const g = parseGame(r.pgn);
-      g.an = unpack(r.an, g.fens.length);
-      if (isDone(g)) {
-        reviewGame(g);
-        if (await db.updateSummary(r, summary(g), g.open, g.eco)) changed++;
-      }
-    } catch (e) { /* Keep unreadable or unwritable records intact. */ }
+    const t0 = performance.now();
+    const forceNow = refreshForce;
+    while (pending.size && performance.now() - t0 < 20) {
+      const [id, r] = pending.entries().next().value;
+      pending.delete(id);
+      currentId = id;
+      try {
+        const g = parseGame(r.pgn);
+        g.an = unpack(r.an, g.fens.length);
+        if (isDone(g)) {
+          reviewGame(g);
+          if (await db.updateSummary(r, summary(g), g.open, g.eco, forceNow)) { changed++; refreshUpdated++; }
+        }
+      } catch (e) { console.warn('Could not refresh summary for', id, e); }
+      currentId = null;
+      refreshDone++;
+    }
+    emitProgress();
     if (!pending.size || changed >= 25) {
       if (changed) bus.emit('library');
       changed = 0;
     }
-    if (pending.size) later(step);
-    else updating = false;
+    if (pending.size) setTimeout(step, 0);
+    else {
+      const updated = refreshUpdated, forced = refreshForce;
+      updating = false; currentId = null; refreshTotal = 0; refreshDone = 0; refreshUpdated = 0; refreshForce = false;
+      bar.done();
+      bus.emit('summary-refresh', refreshStatus());
+      if (updated || forced) toast('Updated move ratings for ' + plural(updated, 'game') + '.');
+    }
   }
-  later(step);
+  setTimeout(step, 0);
 }
 
 export const library = {
@@ -94,6 +125,7 @@ export const library = {
     return all;
   },
   show() { draw(); },
+  recalculate() { refreshSummaries(all, true); },
   get games() { return all; },
   latestFrom(source, username) {
     if (!source || !username) return null;

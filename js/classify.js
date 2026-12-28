@@ -49,25 +49,37 @@ export function sac(x, allowEnPrise = false) {
   delete x.sacSq;
   const moved = m.promotion || m.piece;
   const got = m.captured ? VAL[m.captured] : 0;
-  if (moved !== 'p' && moved !== 'k') {
+  const ca = C(fa);
+  if (!ca) return false;
+  // Collect legally capturable targets once instead of running see() on every friendly piece.
+  const attacked = new Set();
+  for (const r of ca.moves({ verbose: true })) {
+    if (r.captured && VAL[r.captured] >= got + 2) attacked.add(r.to);
+  }
+  if (!attacked.size) return false;
+  if (moved !== 'p' && moved !== 'k' && attacked.has(m.to) && VAL[moved] >= got + 2) {
     const g = see(fa, m.to);
     if (got - Math.max(0, g) <= -2) { x.sacP = moved; x.sacSq = m.to; return true; }
   }
-  const c0 = C(f); if (c0.in_check()) return false;
-  const fl = flipF(f), ca = C(fa);
-  const movedWasHung = fl ? see(fl, m.from) : 0;
+  const c0 = C(f); if (!c0 || c0.in_check()) return false;
   const cands = [];
-  for (const q of sqOf(fa, m.color)) {
-    if (q === m.to) continue; const p = ca.get(q); if (!p || VAL[p.type] < 3) continue;
-    cands.push({ q, p });
+  for (const q of attacked) {
+    if (q === m.to) continue;
+    const p = ca.get(q);
+    if (p && VAL[p.type] >= 3) cands.push({ q, p });
   }
+  if (!cands.length) return false;
+  const fl = flipF(f);
+  let movedWasHung = null;
   // Prefer the highest-value offered piece (e.g. queen over knight on 17...Be6).
   cands.sort((a, b) => VAL[b.p.type] - VAL[a.p.type]);
   for (const { q, p } of cands) {
     if (got - see(fa, q) > -2) continue;
     const alreadyHanging = fl && see(fl, q) >= 2;
     if (alreadyHanging) {
-      if (!allowEnPrise || movedWasHung >= VAL[p.type]) continue;
+      if (!allowEnPrise) continue;
+      if (movedWasHung === null) movedWasHung = fl ? see(fl, m.from) : 0;
+      if (movedWasHung >= VAL[p.type]) continue;
       if (x.prevSacSq === q || (x.prevFa && see(x.prevFa, q) >= 2)) continue;
     }
     x.sacP = p.type; x.sacSq = q; return true;

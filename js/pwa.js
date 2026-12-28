@@ -12,7 +12,7 @@
   // isolated over http without this worker in control: the local server (npm start) sent the headers
   if (location.protocol === 'http:' && window.crossOriginIsolated && !sw.controller) return;
   if (window.crossOriginIsolated) sessionStorage.removeItem(KEY);
-  sw.register('sw.js').then(function (reg) {
+  sw.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
     if (window.crossOriginIsolated) {
       // store the app and the engine in the background, for offline use
       var w = sw.controller || reg.active; if (w) w.postMessage('precache');
