@@ -150,8 +150,8 @@ function draw(quiet) {
     tile('Pawns lost per move', fx(avg(cpl) == null ? null : avg(cpl) / 100, 2), 'how much each move gave away on average; lower is better') +
     '</div>';
   if (oneDay()) h += dayCard(G, wdl);   // the day's games, under its numbers
-  const rs = refreshStatus();
-  if (A.length) h += '<section class="card" id="mvTot"><div class="sc-hd"><h3>Your move totals</h3><button type="button" class="sm" data-act="recalc"' + (rs.running ? ' disabled' : '') + '>Recalculate</button></div><p class="mu sm">Every rated move you played in ' + plural(A.length, 'analysed game') + '. Click a rating to see those moves. <span id="mvRefresh">' + (rs.running ? 'Updating move ratings… ' + rs.done + ' of ' + rs.total : '') + '</span></p><div class="mt" role="group" aria-label="Move ratings">' +
+  const refSt = refreshStatus();
+  if (A.length) h += '<section class="card" id="mvTot"><div class="sc-hd"><h3>Your move totals</h3><button type="button" class="sm" data-act="recalc"' + (refSt.running ? ' disabled' : '') + '>Recalculate</button></div><p class="mu sm">Every rated move you played in ' + plural(A.length, 'analysed game') + '. Click a rating to see those moves. <span id="mvRefresh">' + (refSt.running ? 'Updating move ratings… ' + refSt.done + ' of ' + refSt.total : '') + '</span></p><div class="mt" role="group" aria-label="Move ratings">' +
     ORD.map(k => '<button type="button" data-mv="' + k + '" aria-pressed="' + (MV.c === k) + '" style="--c:' + CL[k].c + '" title="Opponents: ' + (tot.w[k] || 0) + '"><span class="bg" style="--c:' + CL[k].c + ';--t:' + CL[k].t + '">' + CL[k].s + '</span>' + CL[k].n + ' <b class="n">' + (tot.me[k] || 0).toLocaleString() + '</b></button>').join('') +
     '</div><div id="mvList"></div></section>';
   if (A.length) h += '<section class="card" id="mkSec"><div class="sc-hd"><h3>Your mistakes to learn from</h3></div><p class="mu sm">The position before each mistake, newest first. Red is what you played, green is what the engine wanted. Click one to review it, or practise them as puzzles: find the better move, then go on to the next.</p><div class="mkf" id="mkF"></div><div id="mkList"></div></section>';
