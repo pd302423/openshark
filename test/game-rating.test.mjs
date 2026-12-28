@@ -7,19 +7,26 @@ import { parseGame } from '../js/pgn.js';
 
 globalThis.Chess = chess.Chess;
 
-test('accuracy drives the game estimate, even with very low centipawn loss', () => {
-  assert.equal(gameRating(73, 40, 40), 1300);
-  assert.equal(gameRating(73, 0, 40), 1300);
-  assert.deepEqual([85, 90, 95, 100].map(a => gameRating(a, 30, 40)), [1650, 1800, 2050, 2550]);
-  for (const n of [10, 20, 40, 100]) for (const loss of [0, 15, 30, 50, 100, 300]) {
+test('accuracy drives the game estimate without an inflated low-end floor', () => {
+  assert.equal(gameRating(0, 0, 40), 100);
+  assert.equal(gameRating(45, 40, 40), 100);
+  assert.equal(gameRating(50, 40, 40), 200);
+  assert.equal(gameRating(55, 40, 40), 350);
+  assert.equal(gameRating(55, 100, 40), 300);
+  assert.equal(gameRating(55, 150, 40), 250);
+  assert.equal(gameRating(73, 40, 40), 1150);
+  assert.equal(gameRating(73, 0, 40), 1150);
+  assert.deepEqual([80, 85, 90, 95, 98, 100].map(a => gameRating(a, 30, 40)), [1500, 1800, 2100, 2500, 2750, 3000]);
+  for (const n of [10, 20, 40, 100]) for (const loss of [0, 15, 30, 40, 100, 300, 600]) {
     const v = gameRating(73, loss, n);
-    assert.ok(v >= 1150 && v <= 1300, `${n} moves, ${loss} loss: ${v}`);
+    assert.ok(v >= 850 && v <= 1150, `${n} moves, ${loss} loss: ${v}`);
   }
-  for (const loss of [0, 30, 50, 100, 300]) {
+  for (const loss of [0, 40, 60, 100, 300]) {
     const scores = Array.from({ length: 101 }, (_, a) => gameRating(a, loss, 40));
-    assert.ok(scores.every((v, i) => v % 50 === 0 && (!i || v >= scores[i - 1])));
+    assert.ok(scores.every((v, i) => v >= 100 && v <= 3200 && v % 50 === 0 && (!i || v >= scores[i - 1])));
   }
-  assert.ok(gameRating(73, 100, 40) <= gameRating(73, 30, 40));
+  assert.ok(gameRating(73, 200, 40) < gameRating(73, 100, 40));
+  assert.ok(gameRating(73, 100, 40) < gameRating(73, 40, 40));
 });
 
 test('short games have less upside and missing inputs have no estimate', () => {

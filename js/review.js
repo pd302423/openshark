@@ -293,7 +293,7 @@ function drawHead() {
 }
 // what each move rating means, in plain words
 const RDEF = [
-  ['brilliant', 'A strong sacrifice that forces mate or leaves material invested beyond the immediate tactic.'],
+  ['brilliant', 'A sound piece sacrifice that leaves you equal or better when the position isn’t already completely winning (scaled like Chess.com by player rating when known).'],
   ['great', 'The one strong move in a position where the others are clearly worse, often one that turns the game.'],
   ['best', 'The engine’s first choice.'],
   ['excellent', 'Almost as good as the best move.'],

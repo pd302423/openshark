@@ -1,5 +1,5 @@
 // Move ratings, accuracy, centipawn loss, game phases, time use and the per-game summary kept for stats.
-import { C, sc, Wof, Wstm, Ww, cpW, see, flipF, VAL, mat, pvMoves, uo } from './chessx.js';
+import { C, sc, Wof, Wstm, Ww, cpW, see, flipF, sqOf, VAL, mat, pvMoves, uo } from './chessx.js';
 import { why } from './coach.js';
 import { openingOf } from './book.js';
 import { hdrOpening, tcOf } from './pgn.js';
@@ -24,9 +24,60 @@ export const LISTED = { brilliant: 1, great: 1, book: 1, inaccuracy: 1, mistake:
 export const FINE = { best: 1, brilliant: 1, great: 1, book: 1, forced: 1 };
 export const art = c => /^[aeiou]/i.test(CL[c].n) ? 'an' : 'a';
 
-// A static exchange identifies an offer, not its outcome. Consider the
-// moved piece first, then other pieces newly exposed by this move.
-function offer(x) {
+// Chess.com-style Brilliant (!!) rules:
+// 1. A sound piece sacrifice (knight, bishop, rook, queen — including promoted pieces and
+//    discovered/en-prise offers, never pawns or kings).
+// 2. The engine's best or nearly best move (excluding book, forced, and simple recaptures).
+// 3. Does not leave the player in a bad position after the move.
+// 4. The position is not already completely winning without the sacrifice (unless it is the
+//    only move that forces checkmate).
+// 5. Rating-scaled generosity: lower-rated players get slightly wider thresholds than
+//    higher-rated players (neutral defaults when no Elo is recorded).
+export function brilliantThresholds(elo) {
+  const r = Number.isFinite(elo) && elo > 0 ? elo : null;
+  if (r != null && r < 800) return { maxLoss: 0.05, minAfter: 0.45, maxAlt: 0.94 };
+  if (r != null && r < 1000) return { maxLoss: 0.03, minAfter: 0.50, maxAlt: 0.94 };
+  if (r != null && r < 1400) return { maxLoss: 0.03, minAfter: 0.50, maxAlt: 0.90 };
+  if (r != null && r < 1800) return { maxLoss: 0.02, minAfter: 0.50, maxAlt: 0.90 };
+  if (r != null && r < 2000) return { maxLoss: 0.02, minAfter: 0.50, maxAlt: 0.86 };
+  if (r != null) return { maxLoss: 0.015, minAfter: 0.50, maxAlt: 0.86 };
+  return { maxLoss: 0.02, minAfter: 0.50, maxAlt: 0.90 };
+}
+
+export function sac(x, allowEnPrise = false) {
+  const { m, f, fa } = x;
+  delete x.sacSq;
+  const moved = m.promotion || m.piece;
+  const got = m.captured ? VAL[m.captured] : 0;
+  if (moved !== 'p' && moved !== 'k') {
+    const g = see(fa, m.to);
+    if (got - Math.max(0, g) <= -2) { x.sacP = moved; x.sacSq = m.to; return true; }
+  }
+  const c0 = C(f); if (c0.in_check()) return false;
+  const fl = flipF(f), ca = C(fa);
+  const movedWasHung = fl ? see(fl, m.from) : 0;
+  const cands = [];
+  for (const q of sqOf(fa, m.color)) {
+    if (q === m.to) continue; const p = ca.get(q); if (!p || VAL[p.type] < 3) continue;
+    cands.push({ q, p });
+  }
+  // Prefer the highest-value offered piece (e.g. queen over knight on 17...Be6).
+  cands.sort((a, b) => VAL[b.p.type] - VAL[a.p.type]);
+  for (const { q, p } of cands) {
+    if (got - see(fa, q) > -2) continue;
+    const alreadyHanging = fl && see(fl, q) >= 2;
+    if (alreadyHanging) {
+      if (!allowEnPrise || movedWasHung >= VAL[p.type]) continue;
+      if (x.prevSacSq === q || (x.prevFa && see(x.prevFa, q) >= 2)) continue;
+    }
+    x.sacP = p.type; x.sacSq = q; return true;
+  }
+  return false;
+}
+
+// Optional PV details used purely for coach explanations ("If they take" / fork / mating line),
+// never to veto a Brilliant rating.
+function offeredSquare(x) {
   const { m, f, fa } = x;
   if (m.piece === 'p' || m.piece === 'k') return null;
   const cost = (VAL[m.captured] || 0) + 2;
@@ -42,13 +93,9 @@ function offer(x) {
   return null;
 }
 
-// Follow legal engine moves across squares, including quiet moves such as
-// a pawn fork. Compare against the material BEFORE the original capture.
-export function sac(x) {
-  const offered = offer(x);
-  if (!offered) return false;
-  x.sacP = offered.piece;
-  const mating = x.a1 && sc(x.a1[0]).mate < 0;
+function attachExchange(x) {
+  const offered = offeredSquare(x);
+  if (!offered) return;
   const lines = [x.a1?.[1], x.a1?.[3]];
   if (x.a0?.[1]?.startsWith(x.m.uci + ' ')) lines.push(x.a0[1].slice(x.m.uci.length + 1));
   for (const line of lines) {
@@ -57,34 +104,27 @@ export function sac(x) {
     if (moves[0]?.m.captured !== offered.piece) continue;
     const initial = mat(x.f, x.m.color);
     const balance = moves.map(step => mat(step.fa, x.m.color) - initial);
-    // A recapture may be followed immediately by a countercapture. Count
-    // recovery only if it survives that reply or ends the sequence.
     const recovered = balance.findIndex((v, i) => i > 0 && v >= 0 &&
       (i === balance.length - 1 || balance[i + 1] >= 0));
     x.exchange = { moves, recovered };
-    if (recovered >= 0) return false;
-    if (mating) return true;
-    // A truncated line cannot establish a lasting material investment.
-    return moves.length >= 6 && balance.at(-1) <= -2;
+    return;
   }
-  // A forced mate remains decisive even if the best defence declines.
-  return !!mating;
 }
 
-function secondChoice(f, a0, best) {
+function secondChoice(f, a0, best, played) {
   const other = a0[3]?.split(' ')[0];
-  if (a0[2] == null || !other || other === best || !C(f).move(uo(other))) return null;
+  if (a0[2] == null || !other || other === best || other === played || !C(f).move(uo(other))) return null;
   return Wof(sc(a0[2]));
 }
 
 // x = { f, fa, m, a0 (engine before), a1 (engine after), book, bn, prev, recap }
 export function rate(x) {
   const { f, fa, m, a0, a1 } = x;
-  delete x.uncertain; delete x.exchange; delete x.sacP;
+  delete x.uncertain; delete x.exchange; delete x.sacP; delete x.sacSq;
   const s1 = sc(a0[0]), Wb = Wof(s1), Wa = 1 - Wstm(a1, fa); x.Wb = Wb; x.Wa = Wa; x.loss = Math.max(0, Wb - Wa);
   // A named gambit or trap should not hide a clear error.
   if (x.book && x.loss < 0.05) {
-    if (m.captured && m.piece !== 'p') sac(x);
+    if (m.captured && m.piece !== 'p' && sac(x)) attachExchange(x);
     return 'book';
   }
   const c = C(f); if (c.moves().length === 1) return 'forced';
@@ -92,22 +132,30 @@ export function rate(x) {
   const s2 = a0[2] != null ? sc(a0[2]) : null;
   const sA = a1 ? sc(a1[0]) : null;
   const top = m.uci === best;
+  const { maxLoss, minAfter, maxAlt } = brilliantThresholds(x.elo);
   const accurate = loss < 0.02 && !x.recap;
-  const W2 = accurate && (top || Wa >= 0.5) ? secondChoice(f, a0, best) : null;
-  const onlyMate = top && W2 != null && s1.mate > 0 && sA?.mate < 0 && !(s2?.mate > 0);
-  if (accurate && Wa >= 0.5 && (onlyMate || (W2 != null && W2 < 0.9)) && sac(x)) return 'brilliant';
+  const nearBest = loss < maxLoss && !x.recap;
+  const W2 = (accurate || nearBest || top) ? secondChoice(f, a0, best, m.uci) : null;
+  // The only move that forces mate counts as brilliant even when other moves also win.
+  const onlyMate = s1.mate > 0 && !(s2 && s2.mate > 0);
+  const notAlreadyWinning = onlyMate || (W2 != null ? W2 < maxAlt : Wb < 0.96);
+  const soundForBrilliant = nearBest || (top && !x.recap && loss < 0.06 && W2 != null && Wa - W2 >= 0.05);
+  if (soundForBrilliant && Wa >= minAfter && notAlreadyWinning && sac(x, top)) {
+    if (sA?.mate < 0) attachExchange(x);
+    return 'brilliant';
+  }
   if (top) {
     // Great needs a real, distinct alternative and a meaningful advantage
     // after the move. Do not double-reward obvious exchanges or mate in one.
     if (accurate && W2 != null && Math.min(Wb, Wa) - W2 >= 0.15 && Wa >= 0.3 &&
-        !c.in_check() && s1.mate !== 1 && !(x.exchange?.recovered >= 0) &&
+        !c.in_check() && s1.mate !== 1 &&
         !(m.captured && see(f, m.to) >= 2)) return 'great';
     // A later search can disagree with the earlier top line; do not hide
     // a substantial loss merely because the move was previously top-ranked.
     if (loss < 0.02) return 'best';
     // Conflicting searches do not establish that the engine choice was bad.
     x.uncertain = true;
-    const alternative = secondChoice(f, a0, best);
+    const alternative = secondChoice(f, a0, best, m.uci);
     if (alternative == null) return 'good';
     const gap = alternative - Wa;
     return gap <= 0.002 ? 'best' : gap < 0.02 ? 'excellent' : 'good';
@@ -132,7 +180,10 @@ export function bookOf(g) {
 export function rateK(g, k) {
   const a0 = g.an[k], a1 = g.an[k + 1]; if (a0 === undefined || a1 === undefined || a0 === null) return;
   const m = g.moves[k];
-  const x = { f: g.fens[k], fa: g.fens[k + 1], m, a0, a1, book: !!g.book[k], bn: g.book[k], prev: null, recap: k > 0 && !!g.moves[k - 1].captured && !!m.captured && m.to === g.moves[k - 1].to };
+  const elo = +(m.color === 'w' ? g.H?.WhiteElo : g.H?.BlackElo) || null;
+  const prevSacSq = k >= 2 ? g.ctx[k - 2]?.sacSq || null : null;
+  const prevFa = k >= 2 ? g.fens[k - 1] : null;
+  const x = { f: g.fens[k], fa: g.fens[k + 1], m, a0, a1, book: !!g.book[k], bn: g.book[k], prev: null, elo, prevSacSq, prevFa, recap: k > 0 && !!g.moves[k - 1].captured && !!m.captured && m.to === g.moves[k - 1].to };
   if (k > 0 && g.loss[k - 1] != null && g.an[k - 1]) x.prev = { loss: g.loss[k - 1], before: 1 - Wof(sc(g.an[k - 1][0])) };
   g.cls[k] = rate(x); g.loss[k] = x.loss; g.ctx[k] = x;
 }
@@ -166,16 +217,30 @@ export function acpl(g) {
   g.acpl = { w: s.w[1] ? Math.round(s.w[0] / s.w[1]) : null, b: s.b[1] ? Math.round(s.b[0] / s.b[1]) : null };
   g.grate = { w: gameRating(g.acc?.w, g.acpl.w, s.w[1]), b: gameRating(g.acc?.b, g.acpl.b, s.b[1]) };
 }
-export const GAME_RATING_VERSION = 1;
-// A relative game estimate, not calibrated player Elo. Accuracy drives the scale;
-// high loss lowers it and short games get less upside above 1200.
+export const GAME_RATING_VERSION = 2;
+const RATING_ANCHORS = [
+  [0, 100], [45, 100], [50, 200], [55, 350], [60, 550], [65, 750],
+  [70, 1000], [75, 1250], [80, 1500], [85, 1800], [90, 2100],
+  [95, 2500], [98, 2750], [100, 3000],
+];
+function accuracyRating(a) {
+  for (let i = 1; i < RATING_ANCHORS.length; i++) {
+    const [a0, r0] = RATING_ANCHORS[i - 1], [a1, r1] = RATING_ANCHORS[i];
+    if (a <= a1) return r0 + (r1 - r0) * (a - a0) / (a1 - a0);
+  }
+  return RATING_ANCHORS[RATING_ANCHORS.length - 1][1];
+}
+// A relative game estimate, not calibrated player Elo.
+// Anchored to accuracy across the full range (no artificial 350+ floor),
+// penalises high average centipawn loss up to 300 points, and dampens
+// high estimates on short games (10–39 evaluated moves).
 export function gameRating(accuracy, cpl, n) {
   if (!Number.isFinite(accuracy) || !Number.isFinite(cpl) || !Number.isFinite(n) || n < 10) return null;
   const a = Math.max(0, Math.min(100, accuracy));
-  const base = 350 + 0.18 * a * a + 4 * Math.max(0, a - 90) ** 2 - Math.min(150, Math.max(0, cpl - 30) * 1.5);
-  const confidence = 0.6 + 0.4 * Math.min(1, (n - 10) / 30);
-  const estimate = Math.min(base, 1200) + Math.max(0, base - 1200) * confidence;
-  return Math.round(estimate / 50) * 50;
+  const base = accuracyRating(a) - Math.min(300, Math.max(0, cpl - 40));
+  const confidence = 0.7 + 0.3 * Math.min(1, (n - 10) / 30);
+  const estimate = base > 1200 ? 1200 + (base - 1200) * confidence : base;
+  return Math.max(100, Math.min(3200, Math.round(estimate / 50) * 50));
 }
 // Phases as lichess divides them: middlegame when pieces leave the back ranks or trades begin, endgame at 6 or fewer pieces.
 const minorsMajors = f => { let n = 0; for (const ch of f.split(' ')[0]) if ('nbrqNBRQ'.includes(ch)) n++; return n; };
@@ -244,7 +309,7 @@ export function reviewGame(g) {
 export const isDone = g => g.an.every(a => a !== undefined);
 
 // Small summary stored with the game, used by the stats page.
-export const SUMMARY_VERSION = 3;
+export const SUMMARY_VERSION = 4;
 export function summary(g) {
   const cnt = { w: {}, b: {} };
   g.cls.forEach((c, k) => { if (c) { const s = g.moves[k].color; cnt[s][c] = (cnt[s][c] || 0) + 1; } });

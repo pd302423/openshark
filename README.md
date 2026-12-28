@@ -204,7 +204,7 @@ Where to get engines:
 
 ## How game estimates work
 
-The game estimate is a relative heuristic for play in one game, not a calibrated Elo rating or a measure of player strength. It uses the existing accuracy score as its main input, gives extra separation above 90%, and applies a small penalty for average centipawn loss above 30. It requires at least 10 evaluated moves by that side, reduces high estimates for shorter games, and rounds to the nearest 50. With 40 or more evaluated moves and low loss, 73% gives about 1300, 85% about 1650, 90% about 1800, 95% about 2050, and 100% about 2550. Missing accuracy or loss produces no estimate.
+The game estimate is a relative heuristic for play in one game, not a calibrated Elo rating or a measure of player strength. It maps accuracy across the full range using anchor points (no artificial 350+ floor), subtracts 1 point per centipawn of average loss above 40 (capped at 300), requires at least 10 evaluated moves by that side, dampens high estimates above 1200 for shorter games (10–39 moves), clamps to 100–3200, and rounds to the nearest 50. With 40 or more evaluated moves and low loss, 45% or below gives 100, 55% about 350 (250–300 with high loss), 65% about 750, 70% about 1000, 80% about 1500, 90% about 2100, 95% about 2500, and 100% about 3000. Missing accuracy or loss produces no estimate.
 
 ## How moves are rated
 
@@ -223,7 +223,7 @@ Engine searches before and after a move can disagree. For a top-ranked move with
 
 On top of that, some moves get a special rating:
 
-- **Brilliant** requires a sound piece sacrifice. OpenShark follows up to eight half-moves after the offer to check for quick material recovery, even on a different square. Outside forced mates, it needs at least six half-moves of evidence, a lasting investment of at least two pawns, less than two percentage points of lost winning chance and at least an even position. It also requires a distinct legal second choice; a trivially winning alternative normally rules it out.
+- **Brilliant** follows Chess.com's criteria: a sound piece sacrifice (knight, bishop, rook, or queen, including promoted pieces and discovered/en-prise offers like `17... Be6` in Byrne–Fischer, never pawns or kings) that is the engine's best or nearly best move, does not leave you in a bad position, and isn't played when you are already completely winning (unless it is the only forced mate). Book moves, forced moves, and simple recaptures are excluded. Thresholds are slightly more generous for lower-rated players when the PGN includes Elo headers.
 - **Great** requires the engine’s first choice and a distinct legal second choice at least 15 percentage points worse, checked against the evaluation before and after the move. Simple recaptures, escaping check, obvious material wins and mate in one are excluded.
 - **Miss**: a chance let go. Your opponent had just made a mistake and you gave the advantage back, or you had a forced mate and played something else.
 - **Book** recognises opening positions reached in different move orders at the same ply. It yields to a clear evaluation loss. For example, after `1.e4 e5 2.Nc3 Bc5 3.Nf3 Nc6 4.Nxe5`, the coach shows how `4...Nxe5 5.d4` forks the bishop and knight. Select a move under **If they take** to play the line on the board.

@@ -42,28 +42,55 @@ function fork() {
     a1: [-66, 'c6e5 d2d4 c5d6 d4e5 d6e5 f1d3 d7d6 e1g1', -94, 'c5f2 e1f2 c6e5'] };
 }
 
-test('4.Nxe5 is a temporary offer even without the book', () => {
+test('4.Nxe5 stays book with the fork explanation and counts as a piece sacrifice off-book', () => {
   const g = review(examples[0]);
   assert.equal(g.cls[6], 'book');
   assert.equal(g.eco, 'C46');
   assert.match(note(g.ctx[6], 'book'), /d4 forks Black’s bishop on c5 and knight on e5.*dxe5 wins the material back/);
-  const x = fork();
-  assert.equal(rate(x), 'best');
-  assert.equal(x.exchange.moves[x.exchange.recovered].m.san, 'dxe5');
+  assert.equal(rate(fork()), 'brilliant');
   assert.equal(rate({ ...fork(), book: true }), 'book');
   assert.equal(rate({ ...fork(), book: true, a0: [70, 'c3a4'], a1: [300, 'c6e5'] }), 'blunder');
 });
 
-test('short or illegal evidence is inconclusive, a lasting investment can earn Brilliant', () => {
-  const x = { ...fork(), a0: [70, 'f3e5', 25, 'c3a4'] };
-  for (const pv of ['c6e5', 'c6e5 d2d4 c5d6', 'c6e5 a1a8', 'c5d6'])
-    assert.equal(rate({ ...x, a1: [-66, pv] }), 'best');
-  // Controlled scores isolate the material test from the actual fork choice.
-  const accepted = 'c6e5 f1e2 g8f6 e1g1 e8g8 d2d3 d7d6 c1e3';
-  assert.equal(pvMoves(x.fa, accepted, 8).length, 8);
-  assert.equal(rate({ ...x, a1: [-66, accepted] }), 'brilliant');
-  assert.equal(rate({ ...x, a0: [70, 'f3e5'], a1: [-66, accepted] }), 'best');
-  assert.equal(rate({ ...x, a1: [100, accepted] }), 'good');
+test('Chess.com Brilliant rule handles en-prise sacrifices, already-winning guards, and rating scaling', () => {
+  // Byrne-Fischer 17... Be6 leaves the queen on b6 en prise as the top engine move.
+  const bf = review(examples[3]);
+  assert.equal(bf.moves[33].san, 'Be6');
+  assert.equal(bf.cls[33], 'brilliant');
+  assert.equal(bf.ctx[33].sacP, 'q');
+  assert.equal(bf.ctx[33].sacSq, 'b6');
+
+  // Repeating the same already-hanging pieces on consecutive moves does not double-award Brilliant.
+  assert.equal(rate({ ...bf.ctx[33], prevFa: bf.fens[34] }), 'best');
+
+  // Already completely winning without a second PV line is excluded (unless only forced mate).
+  const x = fork();
+  assert.equal(rate({ ...x, a0: [1000, 'f3e5'], a1: [-1000, 'c6e5'] }), 'best');
+
+  // Rating scaling: lower-rated players get slightly wider thresholds than higher-rated players.
+  const marginal = { ...x, a0: [90, 'c3a4', 25, 'c3d5'], a1: [-45, 'c6e5'] };
+  assert.equal(rate({ ...marginal, elo: 600 }), 'brilliant');
+  assert.equal(rate({ ...marginal, elo: 2200 }), 'good');
+
+  // A player in a bad position after the move does not earn Brilliant even at low rating.
+  const losing = { ...x, a0: [-200, 'f3e5', -250, 'c3a4'], a1: [200, 'c6e5'] };
+  assert.equal(rate({ ...losing, elo: 600 }), 'best');
+
+  // Discovered sacrifice triggered by a pawn move counts; a bare pawn offer does not.
+  const disc = '4k3/8/8/8/8/5b2/4P3/3QK3 w - - 0 1';
+  const discGame = parseGame('[FEN "' + disc + '"]\n1. e3');
+  assert.equal(rate({
+    f: discGame.fens[0], fa: discGame.fens[1], m: discGame.moves[0],
+    a0: [100, 'e2e3', 0, 'e1f2'], a1: [-100, 'f3d1'],
+    book: false, recap: false, elo: 1200,
+  }), 'brilliant');
+  const pawnOnly = '4k3/8/8/3p4/8/8/4P3/4K3 w - - 0 1';
+  const pawnGame = parseGame('[FEN "' + pawnOnly + '"]\n1. e4');
+  assert.equal(rate({
+    f: pawnGame.fens[0], fa: pawnGame.fens[1], m: pawnGame.moves[0],
+    a0: [50, 'e2e4', 0, 'e1d2'], a1: [-50, 'd5e4'],
+    book: false, recap: false, elo: 600,
+  }), 'best');
 });
 
 test('the Opera Game mating sacrifice and the Evergreen queen sacrifice survive', () => {
