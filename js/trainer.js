@@ -648,7 +648,7 @@ function evPaint() {
   if (a === null) { const c = C(fen); if (c.in_checkmate()) { w = stm(fen) === 'w' ? 0 : 1; t = '#'; } else t = '½'; }
   else if (a) { const s = sc(a[0]), ws = Wof(s); w = stm(fen) === 'w' ? ws : 1 - ws; t = s.mate != null ? 'M' + Math.abs(s.mate) : Math.abs(s.cp / 100).toFixed(1); }
   eb.classList.toggle('fl', flip); eb.classList.toggle('wait', a === undefined);
-  eb.querySelector('i').style.height = (w * 100) + '%';
+  eb.querySelector('i').style.transform = 'scaleY(' + w + ')';
   const sp = eb.querySelector('span'), wl = w >= 0.5;
   sp.textContent = t; sp.className = wl ? 'onw' : 'onb'; sp.style.top = (wl === flip) ? '0' : 'auto'; sp.style.bottom = (wl === flip) ? 'auto' : '0';
   eb.setAttribute('aria-label', 'Evaluation: ' + (w >= 0.5 ? 'White' : 'Black') + ' ' + Math.round(Math.max(w, 1 - w) * 100) + '% to win');
