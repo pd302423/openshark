@@ -77,6 +77,18 @@ export function gameUrl(H) {
   if (H.Site && /^https:\/\/lichess\.org\/\w{8}/.test(H.Site)) return H.Site.slice(0, 28);
   return '';
 }
+// Fast game ID from Link/Site headers without replaying moves in chess.js.
+export function fastGameId(pgn) {
+  if (typeof pgn !== 'string') return '';
+  const head = pgn.split(/\r?\n\r?\n/, 1)[0];
+  let Link = '', Site = '';
+  for (const [, tag, val] of head.matchAll(/^\[\s*(Link|Site)\s+"([^"\\]*)"\s*\]/gm)) {
+    if (tag === 'Link') Link = val;
+    else if (tag === 'Site') Site = val;
+  }
+  const url = gameUrl({ Link, Site });
+  return url ? hsh(url) : '';
+}
 export function hdrOpening(H) {
   if (H.Opening && H.Opening !== '?') return H.Opening;
   if (H.ECOUrl) { try { return slugName(decodeURIComponent(H.ECOUrl.split('/').pop())); } catch (e) { /* bad URL */ } }

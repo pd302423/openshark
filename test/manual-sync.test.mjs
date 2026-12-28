@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import chess from 'chess.js';
 import { S } from '../js/settings.js';
 import { db } from '../js/store.js';
-import { parseGame, meta } from '../js/pgn.js';
+import { parseGame, meta, fastGameId } from '../js/pgn.js';
 import { syncNow, manualSync, watch } from '../js/watch.js';
 
 globalThis.Chess = chess.Chess;
@@ -127,5 +127,36 @@ test('manual sync finds an older missing game even when recent games already exi
     const result = await syncNow({ source:'chess.com', username:'Alice' });
     assert.equal(result.added, 1);
     assert.ok(await db.get(meta(parseGame(older.pgn), 'chess.com').id));
+  } finally { Date.now = now; }
+});
+
+test('fastGameId matches parseGame IDs for Chess.com and Lichess and skips missing headers', () => {
+  const cc = game(99);
+  assert.equal(fastGameId(cc.pgn), meta(parseGame(cc.pgn), 'chess.com').id);
+  const li = '[Site "https://lichess.org/AbCdEf12/white"]\n[White "Alice"]\n[Black "Bob"]\n\n1.e4 e5 1-0';
+  assert.equal(fastGameId(li), meta(parseGame(li), 'lichess').id);
+  assert.equal(fastGameId('[White "Alice"]\n[Black "Bob"]\n\n1.e4 e5 1-0'), '');
+});
+
+test('recentChessCom fetches multiple months in parallel and skips reparsing known games', async () => {
+  const now = Date.now; Date.now = () => Date.parse('2027-03-01T00:01:00Z');
+  const seenUrls = [];
+  let releaseSecond;
+  const secondGate = new Promise(resolve => { releaseSecond = resolve; });
+  const bothStarted = new Promise(resolve => {
+    globalThis.fetch = async url => {
+      seenUrls.push(url);
+      if (url.endsWith('/2027/02')) { resolve(); await secondGate; return reply({ games:[] }); }
+      if (url.endsWith('/2027/03')) return reply({ games:[game(1), game(300)] });
+      return reply({ archives:[] });
+    };
+  });
+  try {
+    const run = syncNow({ source:'chess.com', username:'Alice' });
+    await Promise.race([bothStarted, new Promise((_, rej) => setTimeout(() => rej(new Error('Months did not fetch in parallel')), 1000))]);
+    releaseSecond();
+    const res = await run;
+    assert.equal(res.added, 1);
+    assert.deepEqual(seenUrls.slice(0, 2).map(u => u.slice(-7)), ['2027/03', '2027/02']);
   } finally { Date.now = now; }
 });

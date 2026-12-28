@@ -125,7 +125,12 @@ async function flush() {
 // Take in a set of cloud records: new games are added, copies are combined, and where this device's copy has
 // something the cloud lacks it goes back up. With full (a whole check), games the cloud lacks go up too.
 export async function take(docs, { full = false, first = false, quiet = false } = {}) {
-  const local = new Map((await db.all()).map(r => [r.id, r])), puts = [], dels = [], removed = [], seen = new Set();
+  const local = new Map(), puts = [], dels = [], removed = [], seen = new Set();
+  if (!full && !first && docs.length <= 20) {
+    for (const doc of docs) { const mine = await db.get(doc.id); if (mine) local.set(doc.id, mine); }
+  } else {
+    for (const r of await db.all()) local.set(r.id, r);
+  }
   let max = 0, fixed = 0, sent = 0;
   for (const doc of docs) {
     const d = doc.data({ serverTimestamps: 'none' }), id = doc.id;

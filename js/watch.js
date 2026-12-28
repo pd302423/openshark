@@ -4,11 +4,11 @@
 // games played meanwhile arrive the next time it opens.
 import { bus, toast, plural } from './util.js';
 import { S, save as saveS, setS, addMe } from './settings.js';
-import { parseGame, meta, splitGames } from './pgn.js';
+import { parseGame, meta, splitGames, fastGameId } from './pgn.js';
 import { db, unpack } from './store.js';
 import { analyzer } from './analyzer.js';
 
-const EVERY = 5 * 60e3;          // check every 5 minutes while the app is visible
+const EVERY = 60e3;              // check every minute while the app is visible
 const AGAIN = 10e3;              // and on return to the app, if the last check is older than this
 const LOOK_BACK = 2 * 864e5;     // the sites can be slow to list a finished game, so look 2 days back
 const SEEN_MAX = 400;
@@ -49,9 +49,10 @@ async function recentChessCom(user, since, manual = false) {
       else older.push(item);
     }
   };
-  // Request the current month first so a slow older archive cannot delay it.
-  for (const m of months) {
-    const j = await fetchJson('https://api.chess.com/pub/player/' + u + '/games/' + m); if (!j) continue;
+  // Fetch all needed monthly archives in parallel (current month first).
+  const results = await Promise.all(months.map(m => fetchJson('https://api.chess.com/pub/player/' + u + '/games/' + m)));
+  for (const j of results) {
+    if (!j) continue;
     found = true; unpackGames(j);
   }
   if (manual) {
@@ -64,8 +65,9 @@ async function recentChessCom(user, since, manual = false) {
       const archives = (index?.archives || []).filter(url => typeof url === 'string' &&
         url.toLowerCase().startsWith(prefix) && /^\d{4}\/\d{2}$/.test(url.slice(prefix.length)) &&
         !months.includes(url.slice(prefix.length))).reverse().slice(0, 3);
-      for (const url of archives) {
-        unpackGames(await fetchJson(prefix + url.slice(prefix.length)), true);
+      const olderMonths = await Promise.all(archives.map(url => fetchJson(prefix + url.slice(prefix.length))));
+      for (const j of olderMonths) {
+        unpackGames(j, true);
         if (out.length + older.length >= 20) break;
       }
     }
@@ -182,21 +184,30 @@ export const watch = {
   async fetchNew(current, selection = null) {
     const started = Date.now(), src = selection?.source || site(), user = selection?.username || S.watchUser;
     const followed = src === S.watchSite && user?.toLowerCase() === (S.watchUser || '').toLowerCase();
-    let added = [];
+    let added = [], parsed = new Map();
     try {
       const since = Math.max(started - 60 * 864e5, Math.min(followed && S.watchSince || started - LOOK_BACK, started - LOOK_BACK));
       const list = src === 'lichess' ? await recentLichess(user, since, !!selection) : await recentChessCom(user, since, !!selection);
       const have = await db.ids(), seen = new Set(followed ? S.watchSeen || [] : []), removed = new Set(S.watchRemoved), fresh = [];
       if (current !== null && current !== generation) return 0;
+      list.sort((a, b) => (b.ended || 0) - (a.ended || 0));
       for (const { pgn, url, ended } of list) {
-        let r; try { r = meta(parseGame(pgn), src); } catch (e) { continue; }
+        const fid = fastGameId(pgn);
+        if (fid) {
+          if (seen.has(fid) || removed.has(fid)) continue;
+          seen.add(fid);
+          if (have.has(fid)) continue;
+        }
+        let g, r; try { g = parseGame(pgn); r = meta(g, src); } catch (e) { continue; }
         if (url) r.url = url;
         if (ended) r.ended = ended;
         // a game you deleted from the library stays deleted: only games this watcher hasn't seen are added
-        if (seen.has(r.id) || removed.has(r.id)) continue;
-        seen.add(r.id);
-        if (have.has(r.id)) continue;
-        have.add(r.id); fresh.push(r);
+        if (!fid) {
+          if (seen.has(r.id) || removed.has(r.id)) continue;
+          seen.add(r.id);
+          if (have.has(r.id)) continue;
+        }
+        have.add(r.id); fresh.push(r); parsed.set(r.id, g);
       }
       if (fresh.length) added = await db.putNew(fresh, id => !(S.watchRemoved || []).includes(id));
       if (current !== null && current !== generation) return 0;
@@ -215,7 +226,7 @@ export const watch = {
       addMe(user);
       added.sort((a, b) => String(a.date).localeCompare(String(b.date)));
       if (S.watchAnalyse) for (const r of added) {
-        try { const g = parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); analyzer.add(g, S.preset, 0); } catch (e) { /* unreadable */ }
+        try { const g = parsed.get(r.id) || parseGame(r.pgn); g.rec = r; g.an = unpack(r.an, g.fens.length); analyzer.add(g, S.preset, 0); } catch (e) { /* unreadable */ }
       }
       const one = added[added.length - 1];
       if (!selection) toast(added.length === 1 ? 'New game from ' + src + ': ' + one.white + ' vs ' + one.black + (S.watchAnalyse ? '. Analysing it now.' : '. It’s in your library.')
