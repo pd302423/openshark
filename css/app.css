@@ -153,12 +153,13 @@ a{color:#8ec0ff}
 .bg.q{background:#5b8fe0;color:#fff}
 /* coach */
 .coach{background:var(--p2);border-radius:var(--r);padding:12px 14px}
-#coach{display:flex;flex-direction:column;flex:none;height:224px;overflow:hidden}
+#coach{display:flex;flex-direction:column;flex:none;min-height:clamp(280px,34dvh,360px)}
 #coach .ch-hd{flex:none}
-#coach .ch-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
-#coach .crabrow{padding-top:10px;margin-top:0}
-#coach .bt{flex:none;margin-top:0;padding-top:8px}
-@media(max-width:860px){#coach{height:204px}}
+#coach .ch-body{flex:1}
+#coach .crab{flex-basis:76px;width:76px;height:55px}
+#coach .crabrow{padding-top:10px;margin-top:0;gap:10px}
+#coach .bt{flex:none;margin-top:auto;padding-top:8px}
+@media(max-width:860px){#coach{min-height:240px}}
 .ch-hd{display:flex;align-items:center;gap:10px;min-height:32px;font-size:17px}
 .ch-hd b{font-weight:800}
 .ev{margin-left:auto;font-size:13px;background:var(--p3);border-radius:6px;padding:2px 8px;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
