@@ -94,13 +94,23 @@ test('Chess.com Brilliant rule handles en-prise sacrifices, already-winning guar
   }), 'best');
 });
 
-test('the Opera Game mating sacrifice and the Evergreen queen sacrifice survive', () => {
+test('the Opera Game sacrifices and the Evergreen queen sacrifice survive', () => {
   const g = review(read('../sample/opera-game.json'));
+  assert.equal(g.moves[18].san, 'Nxb5');
+  assert.equal(g.cls[18], 'brilliant');
   assert.equal(g.moves[30].san, 'Qb8+');
   assert.equal(g.cls[30], 'brilliant');
   assert.match(note(g.ctx[30], g.cls[30]), /Nxb8 17\. Rd8#/);
   assert.equal(g.cls[32], 'best');
   assert.equal(review(examples[1]).cls[40], 'brilliant');
+
+  // Net −1 knight-for-2-pawns sacrifice (13. Nxg6 fxg6 14. Qxg6+) counts as Brilliant.
+  const nxg6 = parseGame('[WhiteElo "615"][BlackElo "604"]\n1. e4 c6 2. d4 d5 3. Nc3 e6 4. f4 Bb4 5. Bd3 Bxc3+ 6. bxc3 Ne7 7. Nf3 O-O 8. O-O h6 9. f5 exf5 10. exf5 Nxf5 11. Ne5 Re8 12. Qh5 g6 13. Nxg6');
+  assert.equal(rate({
+    f: nxg6.fens[24], fa: nxg6.fens[25], m: nxg6.moves[24],
+    a0: [684, 'e5g6 d8f6', 417, 'h5h3 h6h5'], a1: [-727, 'd8f6 g6e5'],
+    book: false, recap: false, elo: 615,
+  }), 'brilliant');
 });
 
 test('Great needs a legal, distinct second choice and a durable gap', () => {
@@ -162,7 +172,7 @@ test('keys keep side, castling and legal en passant rights, ignoring counters an
 });
 
 test('accuracy excludes book/forced moves, omits +1/harmonic inflation, and wp avoids ±1000 clamp', () => {
-  assert.equal(SUMMARY_VERSION, 6);
+  assert.equal(SUMMARY_VERSION, 7);
   assert.equal(GAME_RATING_VERSION, 4);
   assert.ok(ORD.includes('forced'));
   assert.ok(wp(1500) > wp(1000));

@@ -59,7 +59,8 @@ export function sac(x, allowEnPrise = false) {
   if (!attacked.size) return false;
   if (moved !== 'p' && moved !== 'k' && attacked.has(m.to) && VAL[moved] >= got + 2) {
     const g = see(fa, m.to);
-    if (got - Math.max(0, g) <= -2) { x.sacP = moved; x.sacSq = m.to; return true; }
+    // Allow net −1 piece sacrifices (e.g. N/B for 2 pawns, R for minor piece + pawn).
+    if (got - Math.max(0, g) <= -1) { x.sacP = moved; x.sacSq = m.to; return true; }
   }
   const c0 = C(f); if (!c0 || c0.in_check()) return false;
   const cands = [];
@@ -74,13 +75,13 @@ export function sac(x, allowEnPrise = false) {
   // Prefer the highest-value offered piece (e.g. queen over knight on 17...Be6).
   cands.sort((a, b) => VAL[b.p.type] - VAL[a.p.type]);
   for (const { q, p } of cands) {
-    if (got - see(fa, q) > -2) continue;
-    const alreadyHanging = fl && see(fl, q) >= 2;
+    if (got - see(fa, q) > -1) continue;
+    const alreadyHanging = fl && see(fl, q) >= 1;
     if (alreadyHanging) {
       if (!allowEnPrise) continue;
       if (movedWasHung === null) movedWasHung = fl ? see(fl, m.from) : 0;
       if (movedWasHung >= VAL[p.type]) continue;
-      if (x.prevSacSq === q || (x.prevFa && see(x.prevFa, q) >= 2)) continue;
+      if (x.prevSacSq === q || (x.prevFa && see(x.prevFa, q) >= 1)) continue;
     }
     x.sacP = p.type; x.sacSq = q; return true;
   }
@@ -348,7 +349,7 @@ export function reviewGame(g) {
 export const isDone = g => g.an.every(a => a !== undefined);
 
 // Small summary stored with the game, used by the stats page.
-export const SUMMARY_VERSION = 6;
+export const SUMMARY_VERSION = 7;
 export function summary(g) {
   const cnt = { w: {}, b: {} };
   g.cls.forEach((c, k) => { if (c) { const s = g.moves[k].color; cnt[s][c] = (cnt[s][c] || 0) + 1; } });

@@ -3,7 +3,7 @@
 //    to run on several CPU cores. Plain hosts such as GitHub Pages cannot send these headers themselves.
 //    This is the approach of coi-serviceworker by Guido Zuidhof.
 // 2. It keeps a copy of the app, so the app opens and analyses games offline after the first visit.
-const VERSION = 'openshark-2.22.1';
+const VERSION = 'openshark-2.22.2';
 const APP = ['./', 'index.html', '404.html', 'signin.html', 'css/app.css', 'favicon.svg', 'manifest.webmanifest', 'sample/opera-game.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   ...['pwa', 'main', 'util', 'settings', 'store', 'chessx', 'book-data', 'book', 'pgn', 'classify', 'coach', 'move-intent', 'engine', 'analyzer', 'request-guard', 'sync-limits',
