@@ -105,7 +105,7 @@ function syncControls() {
       const latest = library.latestFrom(current.source, current.username);
       const time = latest && (latest.ended || (latest.date && library.timeOf(latest)));
       const known = latest ? latest.white + ' vs ' + latest.black + (time ? ' · ' + new Date(time).toLocaleDateString() : '') : 'None saved on this device';
-      const auto = watch.on() ? 'live sync on' : 'live sync off';
+      const auto = watch.on() ? 'live sync on' : 'live sync off · enable in Settings → New games';
       text = current.username + ' on ' + current.source + ' (' + auto + '). Latest saved game: ' + known + '. ' + text;
     }
     const added = r?.added || 0;
@@ -131,12 +131,7 @@ function syncControls() {
   form.onsubmit = async e => {
     e.preventDefault(); const username = $('#syncUsername').value.trim();
     if (!/^[\w-]{2,30}$/.test(username)) { $('#syncSetupError').textContent = 'Enter a valid username (2–30 letters, numbers, underscores or hyphens).'; return; }
-    const source = $('#syncSource').value;
-    dialog.close();
-    if (!S.watchDisabled && (!S.watchOn || S.watchSite !== source || (S.watchUser || '').toLowerCase() !== username.toLowerCase())) {
-      watch.follow(source, username);
-    }
-    await run({ source, username });
+    dialog.close(); await run({ source: $('#syncSource').value, username });
   };
   $('#syncSetupClose').onclick = $('#syncSetupCancel').onclick = () => dialog.close();
   $('#syncShowAll').onclick = () => library.clearAllFilters();
