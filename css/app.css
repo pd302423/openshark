@@ -1238,6 +1238,9 @@ button kbd { min-width: 0; padding: 1px 6px; font-size: 12px; background: var(--
 
 /* ---------- UI/UX Pro Max: 44x44px touch targets on mobile/tablet ---------- */
 @media (max-width: 860px) {
+  body { background-image: none; }
+  .card, .tile, .panel, .lib-list, .co-bc, .sync-panel { box-shadow: none; }
+  .crab .cr { animation: none; }
   .top .brand { min-width: 44px; min-height: 44px; justify-content: center; }
   .top .icon, .top #bImport, .top #bInstall, .top .tava { min-width: 44px; min-height: 44px; }
   .nav button { min-height: 44px; min-width: 44px; }

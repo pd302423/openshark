@@ -131,8 +131,8 @@ export class Board {
   // pre: the moves are premoves, made while the other side is to move; they go to onPremove and show as red squares
   setMovable(color, dests, pre = false) { this.movable = color; this.dests = dests || new Map(); this.pm = pre; if (this.sel && !this.dests.has(this.sel)) this.sel = null; this.drawHl(); }
   setPre(p) { this.pre = p || null; this.drawHl(); }
-  setAuto(a) { a = a || []; if (JSON.stringify(a) !== JSON.stringify(this.auto)) this.fresh = true; this.auto = a; this.drawOv(); }
-  setBadge(b) { if (JSON.stringify(b || null) !== JSON.stringify(this.badge || null)) this.bFresh = true; this.badge = b; this.drawOv(); this.bFresh = false; }
+  setAuto(a) { a = a || []; const j = JSON.stringify(a); if (j === this._autoJ) return; this._autoJ = j; this.fresh = true; this.auto = a; this.drawOv(); }
+  setBadge(b) { const j = JSON.stringify(b || null); if (j === this._badgeJ) return; this._badgeJ = j; this.bFresh = true; this.badge = b; this.drawOv(); this.bFresh = false; }
   clearMarks() { if (this.marks.arrows.length || this.marks.circles.length) { this.marks = { arrows: [], circles: [] }; this.drawOv(); this.drawHl(); } }
 
   drawCo() {

@@ -70,12 +70,17 @@ export class Engine {
   }
   configure() {
     const n = this.tw || threadsFor(this.spec);
-    // live lines share the computer with game analysis, so they get a third of the threads
-    this.threads = Math.max(1, this.role === 'live' && !S.threads ? Math.ceil(n / 3) : n);
+    const touch = globalThis.matchMedia?.('(pointer: coarse)').matches;
+    const lowMem = touch && navigator.deviceMemory && navigator.deviceMemory <= 4;
+    // Live lines share mobile CPUs with game analysis and UI frames: keep them light unless overridden.
+    this.threads = Math.max(1, this.role === 'live' && !S.threads
+      ? (touch && this.spec.kind === 'web' ? (lowMem ? 1 : Math.min(2, Math.ceil(n / 3))) : Math.ceil(n / 3))
+      : n);
     this.opt('Threads', this.threads);
     // in the browser every engine copy holds its own table, and phones run out of memory well before
-    // computers do, so browser engines keep to 256 MB each whatever Settings says
-    const hash = this.hw || S.hash || (this.spec.kind === 'native' ? 256 : 64);
+    // computers do, so browser engines keep to 256 MB each whatever Settings says (16–32 MB on phones)
+    const defHash = this.spec.kind === 'native' ? 256 : touch ? (lowMem ? 16 : 32) : 64;
+    const hash = this.hw || S.hash || defHash;
     this.opt('Hash', this.spec.kind === 'native' ? hash : Math.min(256, hash));
     this.opt('UCI_AnalyseMode', 'true');
     this.opt('Contempt', 0);
@@ -161,12 +166,14 @@ class Pool {
   constructor(spec) {
     // the full-size network is 99 MB in every copy, so it runs as 2 engines sharing the threads
     const full = spec.id === 'web-full', cap = full ? 2 : spec.kind === 'native' ? 64 : 8;
-    // Automatic analysis also runs on phones. Limit simultaneous WASM
-    // instances there unless the player explicitly chose a worker count.
+    // Automatic analysis also runs on phones. Limit simultaneous WASM instances (1 on <=4GB phones,
+    // max 2 on higher-memory phones/tablets) unless the player explicitly chose a worker count.
     const touch = globalThis.matchMedia?.('(pointer: coarse)').matches;
-    const auto = touch && spec.kind === 'web' ? Math.min(2, physical()) : physical();
+    const lowMem = touch && navigator.deviceMemory && navigator.deviceMemory <= 4;
+    const auto = touch && spec.kind === 'web' ? (lowMem ? 1 : Math.min(2, physical())) : physical();
     const w = Math.max(1, Math.min(cap, S.threads || auto));
-    const t = full ? Math.max(1, Math.floor(threadsFor(spec) / w)) : 1, hash = S.hash ? Math.max(16, Math.round(S.hash / w)) : spec.kind === 'native' ? 64 : 32; // (capped again in configure)
+    const defHash = spec.kind === 'native' ? 64 : touch ? 16 : 32;
+    const t = full ? Math.max(1, Math.floor(threadsFor(spec) / w)) : 1, hash = S.hash ? Math.max(16, Math.round(S.hash / w)) : defHash; // (capped again in configure)
     this.spec = spec; this.q = []; this.busy = new Set(); this.dead = false;
     this.engines = Array.from({ length: w }, () => Object.assign(new Engine(spec, 'analysis'), { tw: t, hw: hash }));
   }

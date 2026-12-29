@@ -85,6 +85,31 @@ async function open(t, first, games = [], options = {}) {
   return page;
 }
 
+test('mobile review keeps the current move across tabs and uses the low-memory engine defaults', async t => {
+  const page = await open(t, null, [], { mobile:true, hash:'review', settings:{ threads:0, hash:0, sound:'off' } });
+  const limits = await page.evaluate(async () => {
+    Object.defineProperty(navigator, 'deviceMemory', { value:4 });
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value:8 });
+    const { engineFor } = await import('./js/engine.js');
+    const pool = await engineFor('analysis'), live = await engineFor('live');
+    const options = {};
+    live.opt = (name, value) => { options[name] = value; };
+    live.configure();
+    return [pool.size, pool.engines[0].hw, options.Threads, options.Hash];
+  });
+  assert.deepEqual(limits, [1, 16, 1, 16]);
+  await page.locator('#nNext').click();
+  await page.locator('[data-t=analysis]').click();
+  assert.equal(await page.locator('#moves .mc.on').getAttribute('data-p'), '1');
+  await page.locator('#nNext').click();
+  assert.equal(await page.locator('#moves .mc.on').getAttribute('data-p'), '2');
+  await page.locator('[data-t=report]').click();
+  await page.locator('#nPrev').click();
+  await page.locator('[data-t=analysis]').click();
+  assert.equal(await page.locator('#moves .mc.on').getAttribute('data-p'), '1');
+  assert.ok(await page.locator('#coachSlot #coach').isVisible());
+});
+
 for (const first of ['games', 'prefs']) {
   test('phone imports and analyses without a desktop, ' + first + ' arrive first', async t => {
     const games = [game(1), game(2, '1.d4 d5 2.c4 c6 3.Nc3 Nf6 4.e3 e6 0-1')];

@@ -28,22 +28,24 @@ async function start() {
   catch (e) { err = e.message || 'The engine could not start.'; render(); }
 }
 function stop() { const e = engineNow('live'); if (e) e.liveStop(); }
+const TOUCH = globalThis.matchMedia?.('(pointer: coarse)').matches;
 const onInfo = (L, s, f) => { if (f !== fen) return; lines = L.filter(Boolean).map(x => ({ s: x.s, pv: x.pv, depth: x.depth })); st = s; lineFen = f; paint(); };
-const paint = throttle(() => { render(); cb.onArrows && cb.onArrows(); }, 160);
+const paint = throttle(() => { render(); cb.onArrows && cb.onArrows(); }, TOUCH ? 360 : 200);
 
 function render() {
   const box = $('#live'); if (!box) return;
+  const panel = $('#analysis'); if (panel && panel.hidden && !S.live) return;
   const e = engineNow('live');
   const head = '<div class="lv-hd"><label class="sw"><input type="checkbox" id="lvOn"' + (S.live ? ' checked' : '') + '><span></span>Engine lines</label><span class="lv-st">' +
     (S.live && st.depth ? 'Depth ' + st.depth + ' · ' + fmtN(st.nps) + ' nodes/s' : S.live ? 'Starting…' : 'Off') + (S.live && e ? ' · ' + esc(e.idName || e.name) : '') + '</span></div>';
   let body = '';
-  if (S.live) {
+  if (S.live && !(panel && panel.hidden)) {
     const t = fen && term(fen);
     if (err) body = '<p class="mu">' + esc(err) + '</p>';
     else if (t) body = '<p class="mu">' + (t === 'mate' ? 'Checkmate.' : t === 'stale' ? 'Stalemate.' : 'Draw.') + ' No moves to analyse.</p>';
     else if (!lines.length || lineFen !== fen) body = '<p class="mu">Thinking…</p>';
     else body = lines.map((l, i) => {
-      const mv = pvMoves(fen, l.pv, 14), side = stm(fen);
+      const mv = pvMoves(fen, l.pv, TOUCH ? 10 : 14), side = stm(fen);
       const toks = mv.map((x, j) => (stm(x.f) === 'w' ? '<span class="no">' + moveNo(x.f) + '.</span>' : j === 0 ? '<span class="no">' + moveNo(x.f) + '…</span>' : '') +
         '<button type="button" class="tk" data-i="' + i + '" data-j="' + j + '">' + esc(S.notation === 'figurine' ? figSan(x.san, x.m.color) : x.san) + '</button>').join('');
       const ev = scoreStr(l.s, side), pos = !/^−/.test(ev);

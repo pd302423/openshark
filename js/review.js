@@ -18,6 +18,9 @@ import { live, renderLive } from './live.js';
 let pri = 10; const front = () => ++pri;
 let pq = null;   // the puzzle series this retry belongs to (stats → practise), or null
 let G = null, ply = 0, vr = null, mode = 'review', rt = null, flip = false, board = null, hoverI = null;
+const TOUCH = globalThis.matchMedia?.('(pointer: coarse)').matches;
+let reportDirty = true, headKey = '', playersKey = '', coachKey = '', movesKey = '', graphKey = '';
+const resetRenderKeys = () => { reportDirty = true; headKey = playersKey = coachKey = movesKey = graphKey = ''; };
 const badge = (c, big) => c && CL[c] ? '<span class="bg' + (big ? ' l' : '') + '" style="--c:' + CL[c].c + ';--t:' + CL[c].t + '" title="' + CL[c].n + '">' + CL[c].s + '</span>' : '';
 const sanTxt = m => esc(S.notation === 'figurine' ? figSan(m.san, m.color) : m.san);
 const label = (f, m) => esc(moveNo(f) + (stm(f) === 'w' ? '. ' : '… ')) + sanTxt(m);
@@ -43,7 +46,10 @@ export const review = {
     });
     $('#coach').addEventListener('click', coachClick);
     // On phones the coach sits right under the board, where you look; on wider screens, in the Analysis tab.
-    const narrow = matchMedia('(max-width: 860px)'), place = () => (narrow.matches ? $('#coachSlot') : $('#analysis')).prepend($('#coach'));
+    const narrow = matchMedia('(max-width: 860px)'), place = () => {
+      (narrow.matches ? $('#coachSlot') : $('#analysis')).prepend($('#coach'));
+      if (narrow.matches && G) drawCoach();
+    };
     place(); narrow.addEventListener('change', place);
     $('#report').addEventListener('click', reportClick);
     $('#rvHead').addEventListener('click', headClick);
@@ -65,10 +71,16 @@ export const review = {
     for (const b of $$('.nav button')) if (!b.title && b.getAttribute('aria-label')) b.title = b.getAttribute('aria-label') + ' · ? for all shortcuts';
     live.init({ onPlay: playLine, onArrows: () => { drawArrows(); if (G) drawBar(); } });
     tab(S.tab);
-    bus.on('analysis', ev => { if (ev.g && ev.g === G) { if (ev.state === 'done' || ev.state === 'quick' || ev.state === 'error' || ev.state === 'stopped') renderAll(); else if (G.refining && ev.state === 'progress') refineNote(); else paint(); } });
+    bus.on('analysis', ev => {
+      if (!ev.g || ev.g !== G) return;
+      // Refinement replaces scores without changing the number of analysed positions.
+      if (['done', 'quick', 'error', 'stopped'].includes(ev.state)) { resetRenderKeys(); renderAll(); }
+      else if (G.refining && ev.state === 'progress') refineNote();
+      else paint();
+    });
     bus.on('settings', k => {
-      if (['theme', 'pieces', 'coords', 'anim', 'hlLast'].includes(k)) applyLook();
-      if (['me', 'notation', 'arrows', 'crab'].includes(k) && G) { setMe(meColor(G.H.White, G.H.Black)); renderAll(); }
+      if (['theme', 'pieces', 'coords', 'anim', 'hlLast'].includes(k)) { resetRenderKeys(); applyLook(); }
+      if (['me', 'notation', 'arrows', 'crab'].includes(k) && G) { setMe(meColor(G.H.White, G.H.Black)); resetRenderKeys(); renderAll(); }
       if (k === 'lines' || k === 'engine' || k === 'threads' || k === 'hash') live.restart();
     });
   },
@@ -125,12 +137,21 @@ function load(g) {
   const mc = meColor(g.H.White, g.H.Black); setMe(mc);
   reviewGame(g);
   G = g; ply = 0; vr = null; mode = 'review'; rt = null; barW = 0.5; barT = '';
+  resetRenderKeys();
   flip = mc === 'b'; board.flip(flip ? 'b' : 'w');
   board.setPos(g.fens[0], {});
   renderAll();
   $('#moves').scrollTop = 0;
 }
-const tab = t => { setS('tab', t); for (const b of $$('.ptabs button')) b.setAttribute('aria-selected', b.dataset.t === t); $('#report').hidden = t !== 'report'; $('#analysis').hidden = t !== 'analysis'; if (t === 'report') drawClock(); else showOn(); };
+const tab = t => {
+  setS('tab', t);
+  for (const b of $$('.ptabs button')) b.setAttribute('aria-selected', b.dataset.t === t);
+  $('#report').hidden = t !== 'report';
+  $('#analysis').hidden = t !== 'analysis';
+  if (!G) return;
+  if (t === 'report') { if (reportDirty) { drawReport(); reportDirty = false; } else drawClock(); }
+  else { drawCoach(); drawMoves(); renderLive(); showOn(); }
+};
 
 /* ---------- position on the board ---------- */
 function cur() {
@@ -267,15 +288,38 @@ async function tryRetry(m, fa, anim, snd) {
 
 /* ---------- drawing ---------- */
 function renderAll(anim) { if (!G) return; drawBoard(anim); refresh(); }
-function refresh() {
+function refresh(fromTick = false) {
   if (!G) return;
   const c = cur();
   board.setBadge(c.last && c.cls && CL[c.cls] ? Object.assign({ sq: c.last.to }, CL[c.cls]) : null);
   live.update(c.fen); drawArrows();
-  drawHead(); drawBar(); drawPlayers(); drawCoach(); drawMoves(); drawReport(); drawGraph(); renderLive();
+  const busy = analyzer.has(G.id), done = isDone(G);
+  const hk = G.id + '|' + busy + '|' + done + '|' + (G.depth || '') + '|' + (G.open || '');
+  if (hk !== headKey) { headKey = hk; drawHead(); }
+  drawBar();
+  // Variations and retries can change material at the same point in the game.
+  const pk = c.fen + '|' + flip + '|' + basePly() + '|' + (done && !G.refining ? '1' : '0') + '|' + S.pieces + '|' + (getMe() || '');
+  if (pk !== playersKey) { playersKey = pk; drawPlayers(); }
+  const anCount = busy ? G.an.filter(a => a !== undefined).length : done ? G.an.length : -1;
+  const onAnalysis = !$('#analysis').hidden;
+  const narrowCoach = $('#coach').closest('#coachSlot');
+  if (onAnalysis || narrowCoach) {
+    const ck = c.fen + '|' + ply + '|' + mode + '|' + (rt ? rt.k + ':' + rt.solved + ':' + rt.show + ':' + rt.msg : '') + '|' +
+      (vr ? vr.base + ':' + vr.cur + ':' + vr.list.length + ':' + (vr.list[vr.cur - 1]?.cls || '') + ':' + (vr.list[vr.cur - 1]?.msg || '') : '') +
+      '|' + (ply > 0 ? G.cls[ply - 1] || '' : '') + '|' + (G.an[ply] ? G.an[ply][0] : '') + '|' + (G.err || '') + '|' + busy + '|' + done + '|' + anCount + '|' + S.crab + '|' + S.notation + '|' + (G.refining ? '1' : '0') + '|' + (getMe() || '');
+    if (ck !== coachKey) { coachKey = ck; drawCoach(); }
+  }
+  if (onAnalysis) {
+    drawMoves();
+    if (!fromTick) renderLive();
+  }
+  reportDirty = true;
+  if (!$('#report').hidden) { drawReport(); reportDirty = false; }
+  const gk = G.id + '|' + basePly() + '|' + anCount + '|' + done + '|' + hoverI;
+  if (gk !== graphKey) { graphKey = gk; drawGraph(); }
   $('#nLive').setAttribute('aria-pressed', S.live);
 }
-const paint = throttle(() => { if (G) { refresh(); } }, 250);
+const paint = throttle(() => { if (G) { refresh(true); } }, TOUCH ? 500 : 320);
 function drawBoard(anim) {
   const c = cur(), f = c.fen, ch = C(f);
   board.setPos(f, { last: c.last, check: ch.in_check() ? kingSq(f, stm(f)) : null, anim: anim || null });
@@ -463,8 +507,18 @@ function coachClick(e) {
 
 /* ---------- move list ---------- */
 function drawMoves() {
+  const box = $('#moves');
   const n = G.moves.length, off = G.moves[0].color === 'b' ? 1 : 0, no0 = moveNo(G.fens[0]);
   const p = vr || mode === 'retry' ? -1 : ply, T = G.time;
+  const mk = G.id + '|' + mode + '|' + S.notation + '|' + (vr ? 'v' + vr.base + ':' + vr.cur + ':' + vr.list.map(x => x.m.uci + (x.cls || '')).join(',') : '') + '|' + (G.cls ? G.cls.join(',') : '');
+  if (mk === movesKey && box.firstElementChild) {
+    const prev = box.querySelector('.mc.on');
+    const next = p > 0 ? box.querySelector('.mc[data-p="' + p + '"]') : null;
+    if (prev !== next) { if (prev) prev.classList.remove('on'); if (next) next.classList.add('on'); }
+    showOn();
+    return;
+  }
+  movesKey = mk;
   let h = '';
   const cell = k => {
     if (k < 0 || k >= n) return '<span class="mc e"></span>';
@@ -484,7 +538,7 @@ function drawMoves() {
     if (r === vRow) h += varBlock();
   }
   if (vr && vRow * 2 >= n + off) h += varBlock();
-  const box = $('#moves'); box.innerHTML = h;
+  box.innerHTML = h;
   showOn();
 }
 // keep the current move in view (again when the tab is shown: a hidden list has no size to scroll by)
