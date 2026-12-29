@@ -1,5 +1,5 @@
 // Move ratings, accuracy, centipawn loss, game phases, time use and the per-game summary kept for stats.
-import { C, sc, Wof, Wstm, Ww, cpW, see, flipF, sqOf, VAL, mat, pvMoves, uo } from './chessx.js';
+import { C, sc, Wof, Wstm, Ww, cpW, term, see, flipF, sqOf, VAL, mat, pvMoves, uo } from './chessx.js';
 import { why } from './coach.js';
 import { openingOf } from './book.js';
 import { hdrOpening, tcOf } from './pgn.js';
@@ -159,8 +159,9 @@ export function rate(x) {
   if (top) {
     // Great needs a real, distinct alternative and a meaningful advantage
     // after the move. Do not double-reward obvious exchanges or mate in one.
+    // Non-forced escapes from check (e.g. only one winning king move) qualify.
     if (accurate && W2 != null && Math.min(Wb, Wa) - W2 >= 0.15 && Wa >= 0.3 &&
-        !c.in_check() && s1.mate !== 1 &&
+        s1.mate !== 1 &&
         !(m.captured && see(f, m.to) >= 2)) return 'great';
     // A later search can disagree with the earlier top line; do not hide
     // a substantial loss merely because the move was previously top-ranked.
@@ -200,18 +201,30 @@ export function rateK(g, k) {
   g.cls[k] = rate(x); g.loss[k] = x.loss; g.ctx[k] = x;
 }
 
-export function moveAccuracy(drop) {
-  if (drop <= 0) return 100;
-  return Math.max(0, Math.min(100, 103.1668100711649 * Math.exp(-0.04354415386753951 * drop) - 3.166924740191411));
+const ACC_CP_CAP = 1500;
+function cpClamped(a, f) {
+  if (a === null) return term(f) === 'mate' ? -ACC_CP_CAP : 0;
+  const s = sc(a[0]);
+  return s.mate != null ? (s.mate > 0 ? ACC_CP_CAP : -ACC_CP_CAP) : Math.max(-ACC_CP_CAP, Math.min(ACC_CP_CAP, s.cp));
+}
+export function cpDropOf(a0, f0, a1, f1) {
+  if (a0 === undefined || a1 === undefined || a0 === null) return 0;
+  return Math.max(0, cpClamped(a0, f0) - (-cpClamped(a1, f1)));
+}
+export function moveAccuracy(drop, cpDrop = 0) {
+  if (drop <= 0 && cpDrop <= 0) return 100;
+  const wAcc = drop <= 0 ? 100 : Math.max(0, Math.min(100, 103.1668100711649 * Math.exp(-0.04354415386753951 * drop) - 3.166924740191411));
+  const cAcc = cpDrop <= 0 ? 100 : 100 * Math.exp(-0.003 * cpDrop);
+  return Math.min(wAcc, cAcc);
 }
 const wmean = xs => {
   if (!xs.length) return null;
   const wsum = xs.reduce((s, [, w]) => s + w, 0);
   return wsum ? xs.reduce((s, [a, w]) => s + a * w, 0) / wsum : null;
 };
-// Per-move accuracy from the drop in win chance, averaged with volatility weights.
-// Book and forced moves are excluded when other moves exist, and unweighted harmonic-mean dilution
-// and the +1 offset are omitted so blunders and mistakes are not masked by quiet stretches.
+// Per-move accuracy from the drop in win chance (bounded by a centipawn-drop penalty so huge
+// errors in decided positions aren't scored 70-85%), averaged with volatility weights.
+// Book and forced moves are excluded when other moves exist.
 export function accuracy(g) {
   const n = g.moves.length, W = []; g.acc = null; g.mAcc = [];
   for (let i = 0; i <= n; i++) { const w = Ww(g, i); if (w == null) return; W.push(w * 100); }
@@ -222,7 +235,8 @@ export function accuracy(g) {
   const all = { w: [], b: [] }, rated = { w: [], b: [] };
   for (let k = 0; k < n; k++) {
     const col = g.moves[k].color, be = col === 'w' ? W[k] : 100 - W[k], af = col === 'w' ? W[k + 1] : 100 - W[k + 1];
-    const p = [moveAccuracy(be - af), Math.max(0.5, Math.min(12, sd(wins[k] || [50])))];
+    const cpDrop = cpDropOf(g.an[k], g.fens[k], g.an[k + 1], g.fens[k + 1]);
+    const p = [moveAccuracy(be - af, cpDrop), Math.max(0.5, Math.min(12, sd(wins[k] || [50])))];
     g.mAcc[k] = p; all[col].push(p);
     const c = g.cls && g.cls[k];
     if (c !== 'book' && c !== 'forced') rated[col].push(p);
@@ -239,7 +253,7 @@ export function acpl(g) {
   g.acpl = { w: s.w[1] ? Math.round(s.w[0] / s.w[1]) : null, b: s.b[1] ? Math.round(s.b[0] / s.b[1]) : null };
   g.grate = { w: gameRating(g.acc?.w, g.acpl.w, s.w[1]), b: gameRating(g.acc?.b, g.acpl.b, s.b[1]) };
 }
-export const GAME_RATING_VERSION = 3;
+export const GAME_RATING_VERSION = 4;
 const RATING_ANCHORS = [
   [0, 100], [45, 100], [50, 200], [55, 350], [60, 550], [65, 750],
   [70, 1000], [75, 1250], [80, 1500], [85, 1800], [90, 2100],
@@ -334,7 +348,7 @@ export function reviewGame(g) {
 export const isDone = g => g.an.every(a => a !== undefined);
 
 // Small summary stored with the game, used by the stats page.
-export const SUMMARY_VERSION = 5;
+export const SUMMARY_VERSION = 6;
 export function summary(g) {
   const cnt = { w: {}, b: {} };
   g.cls.forEach((c, k) => { if (c) { const s = g.moves[k].color; cnt[s][c] = (cnt[s][c] || 0) + 1; } });

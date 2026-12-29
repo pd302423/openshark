@@ -224,12 +224,12 @@ Engine searches before and after a move can disagree. For a top-ranked move with
 On top of that, some moves get a special rating:
 
 - **Brilliant** follows Chess.com's criteria: a sound piece sacrifice (knight, bishop, rook, or queen, including promoted pieces and discovered/en-prise offers like `17... Be6` in Byrne–Fischer, never pawns or kings) that is the engine's best or nearly best move, does not leave you in a bad position, and isn't played when you are already completely winning (unless it is the only forced mate). Book moves, forced moves, and simple recaptures are excluded. Thresholds are slightly more generous for lower-rated players when the PGN includes Elo headers.
-- **Great** requires the engine’s first choice and a distinct legal second choice at least 15 percentage points worse, checked against the evaluation before and after the move. Simple recaptures, escaping check, obvious material wins and mate in one are excluded.
+- **Great** requires the engine’s first choice and a distinct legal second choice at least 15 percentage points worse, checked against the evaluation before and after the move (including non-forced escapes from check). Simple recaptures, obvious material wins and mate in one are excluded.
 - **Miss**: a chance let go. Your opponent had just made a mistake and you gave the advantage back, or you had a forced mate and played something else.
 - **Book** recognises opening positions reached in different move orders at the same ply. It yields to a clear evaluation loss. For example, after `1.e4 e5 2.Nc3 Bc5 3.Nf3 Nc6 4.Nxe5`, the coach shows how `4...Nxe5 5.d4` forks the bishop and knight. Select a move under **If they take** to play the line on the board.
 - **Forced**: the only legal move.
 
-Each move's accuracy comes from the drop in winning chance using `103.1668 × e^(-0.04354 × drop) - 3.1669` (without the extra +1 offset). Game and phase accuracy use a volatility-weighted mean of those scores, excluding book and forced moves when other moves exist so quiet theory and forced recaptures do not dilute blunders and mistakes.
+Each move's accuracy comes from the drop in winning chance using `103.1668 × e^(-0.04354 × drop) - 3.1669` (without the extra +1 offset), bounded by a centipawn-drop curve `100 × e^(-0.003 × cpDrop)` (clamped at ±1500 cp) so huge errors in decided positions aren't scored 70–85%. Game and phase accuracy use a volatility-weighted mean of those scores, excluding book and forced moves when other moves exist so quiet theory and forced recaptures do not dilute blunders and mistakes.
 
 ## Keyboard shortcuts
 

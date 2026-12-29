@@ -102,10 +102,10 @@ async function flush() {
     while (out.put.size || out.del.size) {
       const b = FS.writeBatch(fs), done = [];
       for (const id of out.del) { if (done.length >= BATCH) break; b.set(ref(id), { del: true, u: FS.serverTimestamp() }); done.push(['del', id, versions.get(id)]); }
-      for (const id of out.put) {
-        if (done.length >= BATCH) break;
-        const version = versions.get(id);
-        const r = await db.get(id);
+      const ids = [];
+      for (const id of out.put) { if (done.length + ids.length >= BATCH) break; ids.push(id); }
+      const recs = await Promise.all(ids.map(async id => [id, versions.get(id), await db.get(id)]));
+      for (const [id, version, r] of recs) {
         if (r) b.set(ref(id), { j: JSON.stringify(r), u: FS.serverTimestamp() });
         done.push(['put', id, version]);
       }
@@ -267,7 +267,7 @@ export const sync = {
     let timeout;
     try {
       const snap = await Promise.race([FS.getDocsFromServer(q), new Promise((_, reject) => {
-        timeout = setTimeout(() => reject(new Error('Cloud sync timed out.')), 15000);
+        timeout = setTimeout(() => reject(new Error('Cloud sync timed out.')), 8000);
       })]);
       if (user?.uid !== uid) throw new Error('The signed in account changed.');
       const r = await take(snap.docs, { quiet: true });

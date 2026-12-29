@@ -8,8 +8,8 @@ import { parseGame, meta, splitGames, fastGameId } from './pgn.js';
 import { db, unpack } from './store.js';
 import { analyzer } from './analyzer.js';
 
-const EVERY = 60e3;              // check every minute while the app is visible
-const AGAIN = 10e3;              // and on return to the app, if the last check is older than this
+const EVERY = 30e3;              // check every 30 seconds while the app is visible
+const AGAIN = 5e3;               // and on return to the app, if the last check is older than this
 const LOOK_BACK = 2 * 864e5;     // the sites can be slow to list a finished game, so look 2 days back
 const SEEN_MAX = 400;
 let timer = null, running = null, lastTry = 0, generation = 0;
@@ -116,6 +116,7 @@ export const watch = {
     };
     document.addEventListener('visibilitychange', resume);
     addEventListener('pageshow', resume);
+    addEventListener('focus', resume);
     addEventListener('online', () => this.start(true));
     discover();
     this.start(true, 1000);

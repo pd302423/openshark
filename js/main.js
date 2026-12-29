@@ -105,7 +105,8 @@ function syncControls() {
       const latest = library.latestFrom(current.source, current.username);
       const time = latest && (latest.ended || (latest.date && library.timeOf(latest)));
       const known = latest ? latest.white + ' vs ' + latest.black + (time ? ' · ' + new Date(time).toLocaleDateString() : '') : 'None saved on this device';
-      text = current.username + ' on ' + current.source + '. Latest saved game: ' + known + '. ' + text;
+      const auto = watch.on() ? 'live sync on' : 'live sync off';
+      text = current.username + ' on ' + current.source + ' (' + auto + '). Latest saved game: ' + known + '. ' + text;
     }
     const added = r?.added || 0;
     const hiddenByFilters = !running && added > 0 && library.filtersActive;
@@ -130,7 +131,12 @@ function syncControls() {
   form.onsubmit = async e => {
     e.preventDefault(); const username = $('#syncUsername').value.trim();
     if (!/^[\w-]{2,30}$/.test(username)) { $('#syncSetupError').textContent = 'Enter a valid username (2–30 letters, numbers, underscores or hyphens).'; return; }
-    dialog.close(); await run({ source: $('#syncSource').value, username });
+    const source = $('#syncSource').value;
+    dialog.close();
+    if (!S.watchDisabled && (!S.watchOn || S.watchSite !== source || (S.watchUser || '').toLowerCase() !== username.toLowerCase())) {
+      watch.follow(source, username);
+    }
+    await run({ source, username });
   };
   $('#syncSetupClose').onclick = $('#syncSetupCancel').onclick = () => dialog.close();
   $('#syncShowAll').onclick = () => library.clearAllFilters();
@@ -148,7 +154,7 @@ async function openSettings(at) {
   $('#setBody').innerHTML =
     (sync.available ? '<section id="setAcct"><h3>Account and sync</h3><div id="setAcctB"></div></section>' : '') +
     '<section><h3>You</h3><label>Your usernames, separated by commas. Your side goes at the bottom of the board and stats count these games.<input type="text" id="setMe" value="' + esc(S.me.join(', ')) + '" autocomplete="off" spellcheck="false"></label></section>' +
-    '<section id="setNew"><h3>New games</h3><p class="mu sm">This device checks the selected site when you return and every minute while the app is visible. Automatic analysis uses this device’s processor and battery.</p>' +
+    '<section id="setNew"><h3>New games</h3><p class="mu sm">This device checks the selected site when you return or refocus the window and every 30 seconds while the app is visible. Automatic analysis uses this device’s processor and battery.</p>' +
     '<div class="fr">' + tog('setWatch', S.watchOn, 'Add new games automatically') + tog('setWatchA', S.watchAnalyse, 'Analyse them straight away') + '</div>' +
     '<div class="fr2"><label>Site' + sel('setWatchSite', [['chess.com', 'chess.com'], ['lichess', 'lichess']], S.watchSite) + '</label><label>Username<input type="text" id="setWatchUser" value="' + esc(S.watchUser || S.lastUser || S.me[0] || '') + '" autocomplete="off" spellcheck="false"></label></div>' +
     '<p class="mu sm"><span id="setWatchSt"></span> <button type="button" class="lnk sm" id="setWatchNow">Check now</button></p></section>' +

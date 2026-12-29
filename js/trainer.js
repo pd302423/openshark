@@ -15,7 +15,7 @@ import { openingAt } from './book.js';
 import { play, kindFor } from './sound.js';
 import { CRAB_SVG } from './crab.js';
 import { TAGS, ideaOf, tacticText } from './coach.js';
-import { CL, KEY, ORD, reviewGame, moveAccuracy, summary, PHASES, GAME_RATING_VERSION } from './classify.js';
+import { CL, KEY, ORD, reviewGame, moveAccuracy, cpDropOf, summary, PHASES, GAME_RATING_VERSION } from './classify.js';
 import { review } from './review.js';
 import { parseGame } from './pgn.js';
 import { gatherAll, profile } from './insights.js';
@@ -658,7 +658,7 @@ function evPaint() {
 const evalTxt = s => s.mate != null ? (s.mate > 0 ? 'M' : '−M') + Math.abs(s.mate) : (s.cp > 0 ? '+' : s.cp < 0 ? '−' : '') + Math.abs(s.cp / 100).toFixed(Math.abs(s.cp) >= 1000 ? 0 : 1);
 const flipS = s => s.mate != null ? { mate: -s.mate } : { cp: -s.cp };
 // one move's accuracy, shared with the game review
-const moveAcc = j => moveAccuracy((j.Wb - j.Wa) * 100);
+const moveAcc = (j, h) => moveAccuracy((j.Wb - j.Wa) * 100, h ? cpDropOf(j.a0, h.f, j.a1, h.fa) : 0);
 const lineStr = mv => mv.map((m, x) => !x || stm(m.fb) === 'w' ? numSan(m.fb, m.san) : m.san).join(' ');
 const dot = c => '<i class="dot ' + c + '" aria-hidden="true"></i>';
 const CHEV = d => '<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18"><path d="' + (d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7') + '" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -679,7 +679,7 @@ function moveCard(v) {
   const context = Q.rep?.g?.ctx[v.i];
   const tactic = context && tacticText(context, h.c);
   if (tactic) rows += '<p class="co-cost">' + esc(tactic) + '</p>';
-  const cost = best ? '<p class="co-cost">Winning chances for ' + (mine ? 'you' : charOf(Q.kind).name) + ' <b>' + Math.round(j.Wb * 100) + '%</b> → <b>' + Math.round(j.Wa * 100) + '%</b> · move accuracy <b>' + moveAcc(j).toFixed(0) + '</b></p>' : '';
+  const cost = best ? '<p class="co-cost">Winning chances for ' + (mine ? 'you' : charOf(Q.kind).name) + ' <b>' + Math.round(j.Wb * 100) + '%</b> → <b>' + Math.round(j.Wa * 100) + '%</b> · move accuracy <b>' + moveAcc(j, h).toFixed(0) + '</b></p>' : '';
   const seg = [['after', 'The move'], ['better', best ? 'Best move' : 'Arrows'], ['reply', 'Best answer']].map(([m, n]) => '<button type="button" data-co="mode" data-m="' + m + '" aria-pressed="' + (v.mode === m) + '">' + n + '</button>').join('');
   const leg = v.mode === 'reply' ? '<span>' + dot('o') + 'the best answer to it</span>' : v.mode === 'line' ? '<span>' + dot('g') + 'the side to move</span><span>' + dot('o') + 'the other side</span>'
     : v.mode === 'better' ? (best ? '<span>' + dot('g') + 'best move</span><span>' + dot('r') + 'move played</span>' : '<span>' + dot('g') + 'move played, the best one</span>') : '';

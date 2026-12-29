@@ -112,6 +112,13 @@ test('Great needs a legal, distinct second choice and a durable gap', () => {
   const uncertain = { ...x, a1: [200, x.a1[1]] };
   assert.equal(rate(uncertain), 'best');
   assert.match(note(uncertain, 'best'), /searches disagree/);
+
+  // Non-forced escape from check (e.g. 10...Kh8 in beyondsucks vs pd302423) earns Great.
+  const chkGame = parseGame('1. e4 e5 2. f4 d5 3. fxe5 dxe4 4. Bc4 Nc6 5. Qf3 Nh6 6. g4 Bd6 7. Nh3 O-O 8. g5 Bxe5 9. gxh6 gxh6 10. Qg2+ Kh8');
+  assert.equal(rate({
+    f: chkGame.fens[19], fa: chkGame.fens[20], m: chkGame.moves[19],
+    a0: [292, 'g8h8', -240, 'e5g7'], a1: [-360, ''], book: false, recap: false,
+  }), 'great');
 });
 
 test('search disagreement compares a legal alternative without assigning an error', () => {
@@ -155,13 +162,16 @@ test('keys keep side, castling and legal en passant rights, ignoring counters an
 });
 
 test('accuracy excludes book/forced moves, omits +1/harmonic inflation, and wp avoids ±1000 clamp', () => {
-  assert.equal(SUMMARY_VERSION, 5);
-  assert.equal(GAME_RATING_VERSION, 3);
+  assert.equal(SUMMARY_VERSION, 6);
+  assert.equal(GAME_RATING_VERSION, 4);
   assert.ok(ORD.includes('forced'));
   assert.ok(wp(1500) > wp(1000));
   assert.ok(wp(-1500) < wp(-1000));
   assert.equal(moveAccuracy(0), 100);
   assert.ok(Math.abs(moveAccuracy(20) - 40.0) < 0.2);
+  // Huge centipawn drops in decided positions are penalized even when win% barely moves.
+  assert.ok(moveAccuracy(4.6, 681) < 15);
+  assert.ok(moveAccuracy(10.5, 759) < 12);
 
   // Build a 30-move game (60 plies): 10 book moves (20 plies), then 3 blunders (0 -> -250),
   // 3 mistakes (0 -> -115), 3 inaccuracies (0 -> -60), and 11 quiet moves.
