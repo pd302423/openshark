@@ -737,7 +737,7 @@ function gameCard() {
 function repCard() {
   const R = Q.rep; if (!R) return '';
   if (R.err) return '<section class="co-card"><h3>Game review</h3><p class="mu">The engine couldn’t go through this game.</p></section>';
-  if (!R.sum) return '<section class="co-card' + enter('rep', 'p') + '" aria-label="Game review"><h3>Game review</h3><p class="mu sm">Going through the game: ' + R.done + ' of ' + R.n + ' positions</p><div class="co-prog" role="progressbar" aria-valuemin="0" aria-valuemax="' + R.n + '" aria-valuenow="' + R.done + '"><i style="width:' + Math.round(100 * R.done / R.n) + '%"></i></div>' + skel('report') + '</section>';
+  if (!R.sum) return '<section class="co-card' + enter('rep', 'p') + '" aria-label="Game review"><h3>Game review</h3><p class="mu sm">Going through the game: ' + R.done + ' of ' + R.n + ' positions</p><div class="co-prog" role="progressbar" aria-valuemin="0" aria-valuemax="' + R.n + '" aria-valuenow="' + R.done + '"><i style="transform:scaleX(' + (R.done / Math.max(1, R.n)).toFixed(4) + ')"></i></div>' + skel('report') + '</section>';
   const { g, sum } = R, me = Q.you, op = me === 'w' ? 'b' : 'w', acc = sum.acc || {}, gr = g.grate || {}, c = charOf(Q.kind);
   const pl = (who, col) => '<div class="co-pl"><span class="co-pav' + (who ? '" style="--bc:' + c.col + '">' + c.svg : ' you">' + esc(((S.me && S.me[0]) || 'You')[0].toUpperCase())) + '</span><b>' + (who ? esc(c.name) : 'You') + '</b>' +
     '<span class="co-big' + (who ? ' th' : '') + '">' + (acc[col] != null ? acc[col].toFixed(1) : '–') + '</span><span class="mu sm">Accuracy</span>' + bar(acc[col] || 0, who ? ' th' : '') +

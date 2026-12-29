@@ -25,16 +25,16 @@ function paint() {
   clearTimeout(hideT);
   if (!L.length) {
     // fill up, then fade out
-    el.classList.remove('ind'); el.firstChild.style.width = '100%';
-    hideT = setTimeout(() => { el.classList.remove('on'); el.firstChild.style.width = '0'; }, 350);
+    el.classList.remove('ind'); el.firstChild.style.transform = 'scaleX(1)';
+    hideT = setTimeout(() => { el.classList.remove('on'); el.firstChild.style.transform = 'scaleX(0)'; }, 350);
     el.removeAttribute('aria-valuenow'); el.setAttribute('aria-hidden', 'true');
     return;
   }
   const p = L.every(j => j.p != null) ? L.reduce((s, j) => s + j.p, 0) / L.length : null;
   el.classList.add('on'); el.classList.toggle('ind', p == null); el.removeAttribute('aria-hidden');
   el.setAttribute('aria-label', L.map(j => j.label).join(' · '));
-  if (p != null) { el.firstChild.style.width = Math.max(2, p * 100).toFixed(1) + '%'; el.setAttribute('aria-valuenow', Math.round(p * 100)); }
-  else { el.firstChild.style.width = ''; el.removeAttribute('aria-valuenow'); }
+  if (p != null) { el.firstChild.style.transform = 'scaleX(' + Math.max(0.02, Math.min(1, p)).toFixed(4) + ')'; el.setAttribute('aria-valuenow', Math.round(p * 100)); }
+  else { el.firstChild.style.transform = ''; el.removeAttribute('aria-valuenow'); }
 }
 
 // placeholders

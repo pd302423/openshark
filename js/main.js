@@ -79,18 +79,20 @@ function syncControls() {
   function status() {
     const r = manualSync.result, running = manualSync.busy;
     const current = selection();
+    const cloudPending = running && r?.cloud.state === 'checking';
+    const live = watch.on() && current?.source === S.watchSite && current.username.toLowerCase() === S.watchUser.toLowerCase();
     let text = 'Check for new games and cloud updates.';
-    if (running) text = 'Checking for new games and cloud updates…';
+    if (running && !cloudPending) text = 'Checking for new games and cloud updates…';
     else if (extraError) text = extraError;
     else if (r) {
       const parts = [];
       if (r.added) parts.push(plural(r.added, 'new game') + ' added to this device.');
       if (r.sources?.length) {
-        const sources = r.sources.map(source => source.username + ' on ' + source.site).join(', ');
-        parts.push('Checked ' + sources + '.');
-        if (!r.added) parts.push('No new games found; try again later.');
-        parts.push('Recently finished games may appear later.');
+        const source = r.sources[0];
+        parts.push('OpenShark checked ' + source.site + ' ' + ago(r.checkedAt) + '.');
+        if (!source.added && !r.added) parts.push(noNewGames(source.site));
       }
+      if (cloudPending) parts.push('Still checking your cloud library…');
       if (r.cloud?.state === 'synced') parts.push('Account checked.');
       if (r.needsSetup) parts.push('Choose a chess site and username to check for new games.');
       if (r.errors?.length) {
@@ -98,24 +100,28 @@ function syncControls() {
         const providerFailed = r.errors.some(e => e.source === current?.source);
         parts.push('Could not check ' + errors + '. ' + (providerFailed ? 'Try again or import a PGN.' : 'Try again.'));
       }
-      if (manualSync.last) parts.push('Last attempt: ' + new Date(manualSync.last).toLocaleString() + '.');
+      if (!running && manualSync.last) parts.push('Last attempt: ' + new Date(r.checkedAt || manualSync.last).toLocaleString() + '.');
       text = parts.join(' ') || 'No sources checked. Choose a chess site and username.';
+    } else if (live) {
+      if (watch.busy) text = 'Checking for new games…';
+      else if (S.watchErr) text = 'The last check failed: ' + S.watchErr + '.';
+      else if (S.watchLast) text = 'OpenShark checked ' + S.watchSite + ' ' + ago(S.watchLast) + '.';
     }
     if (current) {
       const latest = library.latestFrom(current.source, current.username);
       const time = latest && (latest.ended || (latest.date && library.timeOf(latest)));
       const known = latest ? latest.white + ' vs ' + latest.black + (time ? ' · ' + new Date(time).toLocaleDateString() : '') : 'None saved on this device';
-      const auto = watch.on() ? 'live sync on' : 'live sync off · enable in Settings → New games';
+      const auto = live ? 'live sync on' : 'live sync off · enable in Settings → New games';
       text = current.username + ' on ' + current.source + ' (' + auto + '). Latest saved game: ' + known + '. ' + text;
     }
     const added = r?.added || 0;
-    const hiddenByFilters = !running && added > 0 && library.filtersActive;
+    const hiddenByFilters = added > 0 && library.filtersActive;
     $('#syncShowAll').hidden = !hiddenByFilters;
     if (hiddenByFilters) text += ' Filters may hide new games.';
-    for (const b of $$('.sync-now')) { b.disabled = running; b.textContent = running ? 'Syncing…' : 'Sync now'; }
+    for (const b of $$('.sync-now')) { b.disabled = running; b.textContent = cloudPending ? 'Checking cloud…' : running ? 'Syncing…' : 'Sync now'; }
     for (const b of $$('.sync-change')) b.disabled = running;
     for (const b of $$('.sync-import')) b.hidden = running || !r?.errors?.some(e => e.source === current?.source);
-    for (const el of $$('.sync-now-status')) el.textContent = text;
+    for (const el of $$('.sync-now-status')) if (el.textContent !== text) el.textContent = text;
   }
   async function run(options) {
     if (manualSync.busy) return;
@@ -136,6 +142,8 @@ function syncControls() {
   $('#syncSetupClose').onclick = $('#syncSetupCancel').onclick = () => dialog.close();
   $('#syncShowAll').onclick = () => library.clearAllFilters();
   bus.on('manual-sync', status); bus.on('library-filter', status); bus.on('library-loaded', status);
+  bus.on('watch', status);
+  bus.on('settings', k => { if (k === 'watchOn') status(); });
   bus.on('sync-source', chooseSource); status();
 }
 
@@ -199,6 +207,9 @@ async function openSettings(at) {
 }
 
 /* ---------- new games ---------- */
+const noNewGames = site => site === 'chess.com'
+  ? 'No new games listed. Chess.com may take a while to list a game you just finished.'
+  : 'No new games listed. Recently finished games may appear later.';
 const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
 function watchStatus() {
   const el = $('#setWatchSt'); if (!el) return;
@@ -213,7 +224,7 @@ function watchControls() {
   $('#setWatchA').onchange = e => setS('watchAnalyse', e.target.checked);
   $('#setWatchNow').onclick = async () => {
     if (!S.watchOn) { $('#setWatch').checked = true; apply(); if (!S.watchOn) return; }
-    try { const n = await watch.check(true); if (!n) toast('No new games.'); } catch (e) { toast('Could not check: ' + e.message); }
+    try { const n = await watch.check(true); if (!n) toast(noNewGames(S.watchSite)); } catch (e) { toast('Could not check: ' + e.message); }
     watchStatus();
   };
   watchStatus();
@@ -332,14 +343,15 @@ async function boot() {
   bus.on('engine-error', e => toast(e.msg));
   window.addEventListener('hashchange', route);
   if (S.sound === 'custom') loadCustom();
+  // Start the listeners alongside local loading, before opening the last game.
+  watch.init(() => library.games);
+  sync.init();
   const all = await library.load();
   const last = S.lastId && all.find(r => r.id === S.lastId);
   try { if (last) await review.openRec(last, null); else await review.openSample(); }
   catch (e) { console.error(e); toast('The sample game could not be loaded.'); }
   route();
   $('#app').classList.add('ready'); boot.done();
-  watch.init();
-  sync.init();
   if (!(await db.ok())) toast('This browser is blocking storage, so games will not be kept after you close the tab.', 6000);
 }
 boot();

@@ -8,13 +8,30 @@ import { reviewGame, summary, SUMMARY_VERSION } from './classify.js';
 import { PRESETS, perPos } from './engine.js';
 import { pieceUrl, THEMES } from './board.js';
 import { sync } from './sync.js';
+import { watch, manualSync } from './watch.js';
 import { task } from './load.js';
 
 let all = [], shown = 200, onOpen = null, delta = new Map(), localLoaded = false, hydrationTimedOut = false, waitingForHydration = false;
 const libraryTime = r => Number.isFinite(r.ended) && r.ended > 0 ? r.ended : gameTime(r);
 const gone = new Map();   // id -> timer: games deleted a moment ago, which Undo can still bring back
 const fens = new Map();   // game id -> final position, worked out when its row first scrolls into view
-const seeThumbs = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { seeThumbs.unobserve(e.target); fillThumb(e.target); } }, { rootMargin: '300px' });
+const thumbQ = [];
+let thumbRaf = 0;
+function pumpThumbs() {
+  thumbRaf = 0;
+  let n = 0;
+  while (thumbQ.length && n < 4) {
+    const el = thumbQ.shift();
+    if (!el.isConnected) continue;
+    fillThumb(el);
+    n++;
+  }
+  if (thumbQ.length) thumbRaf = requestAnimationFrame(pumpThumbs);
+}
+const seeThumbs = new IntersectionObserver(es => {
+  for (const e of es) if (e.isIntersecting) { seeThumbs.unobserve(e.target); thumbQ.push(e.target); }
+  if (thumbQ.length && !thumbRaf) thumbRaf = requestAnimationFrame(pumpThumbs);
+}, { rootMargin: '300px' });
 const batch = new Set();
 const fields = { q: '#libQ', color: '#libColor', result: '#libResult', speed: '#libSpeed', an: '#libAn' };
 const F = {};
@@ -42,16 +59,24 @@ function refreshSummaries(records, force = false) {
   if (updating) return;
   updating = true;
   const bar = task('Updating move ratings');
-  let changed = 0;
   const emitProgress = () => {
     bar.set(refreshDone / Math.max(1, refreshTotal));
     bus.emit('summary-refresh', refreshStatus());
   };
   emitProgress();
-  async function step() {
+  // Give input, imports and their IndexedDB transactions a turn between slices.
+  // An individual game's review is synchronous, so check again after each write.
+  const busy = () => watch.busy || manualSync.busy;
+  function scheduleStep() {
+    if (busy()) return setTimeout(scheduleStep, 150);
+    if (globalThis.requestIdleCallback) requestIdleCallback(step, { timeout: 250 });
+    else setTimeout(step, 32);
+  }
+  async function step(deadline) {
+    if (busy()) return scheduleStep();
     const t0 = performance.now();
     const forceNow = refreshForce;
-    while (pending.size && performance.now() - t0 < 20) {
+    while (pending.size && !busy()) {
       const [id, r] = pending.entries().next().value;
       pending.delete(id);
       currentId = id;
@@ -60,27 +85,26 @@ function refreshSummaries(records, force = false) {
         g.an = unpack(r.an, g.fens.length);
         if (isDone(g)) {
           reviewGame(g);
-          if (await db.updateSummary(r, summary(g), g.open, g.eco, forceNow)) { changed++; refreshUpdated++; }
+          if (await db.updateSummary(r, summary(g), g.open, g.eco, forceNow)) refreshUpdated++;
         }
       } catch (e) { console.warn('Could not refresh summary for', id, e); }
       currentId = null;
       refreshDone++;
+      if (performance.now() - t0 >= 6 || deadline?.timeRemaining() < 2) break;
     }
     emitProgress();
-    if (!pending.size || changed >= 25) {
-      if (changed) bus.emit('library');
-      changed = 0;
-    }
-    if (pending.size) setTimeout(step, 0);
+    if (pending.size || busy()) scheduleStep();
     else {
       const updated = refreshUpdated, forced = refreshForce;
       updating = false; currentId = null; refreshTotal = 0; refreshDone = 0; refreshUpdated = 0; refreshForce = false;
       bar.done();
       bus.emit('summary-refresh', refreshStatus());
+      // Reload and redraw once, even for a large migration.
+      if (updated) bus.emit('library');
       if (updated || forced) toast('Updated move ratings for ' + plural(updated, 'game') + '.');
     }
   }
-  setTimeout(step, 0);
+  scheduleStep();
 }
 
 export const library = {
@@ -106,7 +130,8 @@ export const library = {
     $('#libClear').onclick = async () => { if (!all.length || !confirm('Delete all ' + all.length + ' saved games and their analysis from this browser? This cannot be undone. Export the library first if you want a backup.')) return; analyzer.clear(); await db.clear(); toast('Library cleared'); };
     bus.on('library', throttle(() => this.load(), 400));
     bus.on('sync-ready', h => { if (h.state !== 'waiting') hydrationTimedOut = false; if (!$('#vLibrary').hidden) draw(); });
-    bus.on('analysis', throttle(ev => { if (ev.state === 'done' || ev.state === 'idle') this.load(); else drawBatch(); }, 300));
+    // A completed save already emits 'library'. Progress only needs the queue UI.
+    bus.on('analysis', throttle(drawBatch, 300));
     bus.on('settings', k => { if (k === 'me' || k === 'theme' || k === 'pieces') { if (k === 'me') delta = ratingDeltas(all); if (!$('#vLibrary').hidden) draw(); } });
   },
   async load() {
@@ -228,6 +253,8 @@ function draw() {
   }
   if (list.length > shown) h += '<p class="more"><button type="button" data-act="more">Show ' + Math.min(200, list.length - shown) + ' more</button></p>';
   box.innerHTML = h;
+  thumbQ.length = 0;
+  seeThumbs.disconnect();
   for (const el of $$('[data-fen-of]', box)) seeThumbs.observe(el);
   drawBatch();
 }
@@ -263,7 +290,7 @@ function fillThumb(el) {
   let h = '';
   fen.split(' ')[0].split('/').forEach((row, ri) => { let fi = 0; for (const ch of row) { if (/\d/.test(ch)) { fi += +ch; continue; }
     const x = flip ? 7 - fi : fi, y = flip ? 7 - ri : ri, w = ch === ch.toUpperCase();
-    h += '<img alt="" src="' + pieceUrl(set, (w ? 'w' : 'b') + ch.toLowerCase()) + '" style="left:' + x * 12.5 + '%;top:' + y * 12.5 + '%">'; fi++; } });
+    h += '<img alt="" decoding="async" src="' + pieceUrl(set, (w ? 'w' : 'b') + ch.toLowerCase()) + '" style="left:' + x * 12.5 + '%;top:' + y * 12.5 + '%">'; fi++; } });
   el.innerHTML = h;
 }
 const ic = d => '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';

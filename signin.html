@@ -6,7 +6,7 @@
      can work. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com https://www.gstatic.com; connect-src 'self' https://*.googleapis.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1f1d1a">
+<meta name="theme-color" content="#0f1115">
 <title>OpenShark · Review your chess games</title>
 <meta name="description" content="Free chess game review with Stockfish: move ratings, accuracy, a coach crab, stats across all your games, and your library on your computer and phone.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -15,30 +15,30 @@
 <link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&text=%E2%99%9E&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <style>
-  body{min-height:100vh;background:radial-gradient(1200px 600px at 10% -10%,#2d3a22 0,transparent 60%),var(--bg)}
+  body{min-height:100vh;background:radial-gradient(1200px 600px at 12% -10%,rgba(126,200,80,.14) 0,transparent 62%),var(--bg)}
   .wl{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(320px,430px);gap:48px;align-items:center;max-width:1120px;margin:0 auto;padding:7vh 24px 40px}
   .wl .brand{font-size:22px;margin-bottom:28px}
-  .hero h1{font-size:clamp(30px,4.2vw,48px);line-height:1.08;margin:0 0 14px;letter-spacing:-.01em}
+  .hero h1{font-size:clamp(30px,4.2vw,48px);line-height:1.08;margin:0 0 14px;letter-spacing:-.03em}
   .hero h1 em{font-style:normal;color:var(--acc2)}
   .hero>p{color:var(--mu);font-size:18px;max-width:560px;margin:0 0 26px}
   .feats{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:620px}
-  .feat{display:flex;gap:12px;align-items:flex-start;background:rgba(255,255,255,.03);border:1px solid #33302b;border-radius:12px;padding:12px 14px}
-  .feat i{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#2f3b25;color:var(--acc2);font-style:normal;font-weight:900}
+  .feat{display:flex;gap:12px;align-items:flex-start;background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+  .feat i{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--acc-soft);border:1px solid rgba(126,200,80,.28);color:var(--acc2);font-style:normal;font-weight:900}
   .feat b{display:block;font-size:15px}.feat span{color:var(--mu);font-size:13px}
-  .auth{background:var(--p1);border:1px solid #37332e;border-radius:16px;padding:22px;display:grid;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  .auth{background:var(--p1);border:1px solid var(--line-hi);border-radius:18px;padding:24px;display:grid;gap:14px;box-shadow:var(--sh-lg)}
   #aBody{display:grid;gap:14px}
-  .auth h2{margin:0;font-size:22px}
-  .tabs2{display:grid;grid-template-columns:1fr 1fr;background:var(--p2);border-radius:10px;padding:3px}
-  .tabs2 button{background:none;min-height:36px}.tabs2 button[aria-selected=true]{background:var(--p3);box-shadow:inset 0 -2px 0 var(--acc)}
-  .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;background:#fff;color:#1f1f1f;font-weight:700;width:100%}
-  .gbtn:hover{background:#f1f1f1}.gbtn svg{width:20px;height:20px}
+  .auth h2{margin:0;font-size:22px;letter-spacing:-.02em}
+  .tabs2{display:grid;grid-template-columns:1fr 1fr;background:#12151b;border:1px solid var(--line);border-radius:10px;padding:3px}
+  .tabs2 button{background:none;border:0;min-height:36px}.tabs2 button[aria-selected=true]{background:var(--p2);box-shadow:inset 0 -2px 0 var(--acc)}
+  .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;background:#fff;color:#111419;border:0;font-weight:700;width:100%}
+  .gbtn:hover{background:#eef1f5}.gbtn svg{width:20px;height:20px}
   .or{display:flex;align-items:center;gap:10px;color:var(--mu);font-size:13px}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
   .auth form{display:grid;gap:10px}
   .auth label{display:grid;gap:5px;font-size:13px;color:var(--mu);font-weight:600}
-  .auth input{min-height:44px;background:var(--bg);border:1px solid #45413c;border-radius:9px;padding:0 12px;font-size:16px;color:var(--ink)}
+  .auth input{min-height:44px;background:#12151b;border:1px solid var(--line-hi);border-radius:10px;padding:0 12px;font-size:16px;color:var(--ink)}
   .auth input:focus{outline:2px solid var(--acc);outline-offset:0;border-color:transparent}
   .auth form button[type=submit]{min-height:44px}
-  .msg{font-size:14px;margin:0}.msg.err{color:#ff8f80}.msg.ok{color:#a5d97c}
+  .msg{font-size:14px;margin:0}.msg.err{color:var(--bad)}.msg.ok{color:var(--good)}
   .skip{text-align:center;font-size:14px}.skip a{color:var(--mu)}
   .who{display:flex;align-items:center;gap:12px}.who .ava{width:44px;height:44px;font-size:20px}
   .fine{color:var(--mu);font-size:12px;margin:0}

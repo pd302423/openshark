@@ -24,12 +24,12 @@ function hydrated(state, message = '') {
   hydration = { state, ...(message ? { message } : {}) };
   bus.emit('sync-ready', hydration);
 }
-function ready() {
+function ready(timeout = 12000) {
   if (hydration.state !== 'waiting') return Promise.resolve(hydration);
   return new Promise(resolve => {
     const done = value => { clearTimeout(timer); stop(); resolve(value); };
     const stop = bus.on('sync-ready', value => { if (value.state !== 'waiting') done(value); });
-    const timer = setTimeout(() => done({ state: 'timeout', message: 'Cloud startup is taking too long.' }), 12000);
+    const timer = setTimeout(() => done({ state: 'timeout', message: 'Cloud startup is taking too long.' }), timeout);
   });
 }
 const out = { put: new Set(), del: new Set() };
@@ -74,7 +74,10 @@ export function mergeGame(a, b) {
   return m;
 }
 const same = (a, b) => { const ks = new Set([...Object.keys(a), ...Object.keys(b)]); for (const k of ks) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false; return true; };
-function schedule() { clearTimeout(flushT); flushT = setTimeout(flush, 800); }
+// Coalesce a burst without pushing the first upload back on every new save.
+function schedule() {
+  if (flushT === null) flushT = setTimeout(() => { flushT = null; flush(); }, 800);
+}
 function retryFlush() {
   clearTimeout(retryT);
   retryT = setTimeout(() => { retryT = null; schedule(); }, boundedBackoff(++retryAttempt));
@@ -93,8 +96,8 @@ async function load() {
 }
 
 async function flush() {
-  if (!user || flushing) return;
   await outReady;
+  if (!user || flushing) return;
   if (!out.put.size && !out.del.size) { if (state !== 'error') setState('synced'); return; }
   if (!navigator.onLine) { setState('offline'); return; }
   flushing = true; setState('saving');
@@ -119,7 +122,7 @@ async function flush() {
     }
     err = ''; lastOk = Date.now(); retryAttempt = 0; clearTimeout(retryT); retryT = null; setState('synced');
   } catch (e) { err = e.message || String(e); setState('error'); retryFlush(); }
-  flushing = false;
+  finally { flushing = false; }
 }
 
 // Take in a set of cloud records: new games are added, copies are combined, and where this device's copy has
@@ -127,7 +130,8 @@ async function flush() {
 export async function take(docs, { full = false, first = false, quiet = false } = {}) {
   const local = new Map(), puts = [], dels = [], removed = [], seen = new Set();
   if (!full && !first && docs.length <= 20) {
-    for (const doc of docs) { const mine = await db.get(doc.id); if (mine) local.set(doc.id, mine); }
+    const recs = await Promise.all(docs.map(doc => db.get(doc.id)));
+    docs.forEach((doc, i) => { if (recs[i]) local.set(doc.id, recs[i]); });
   } else {
     for (const r of await db.all()) local.set(r.id, r);
   }
@@ -170,6 +174,18 @@ export async function take(docs, { full = false, first = false, quiet = false } 
   return { max, added: added.length, fixed, sent };
 }
 
+// Snapshot callbacks and explicit checks must not read the same old local copy
+// and race their writes. Keep network waits outside the queue and recover after errors.
+let incoming = Promise.resolve();
+function enqueue(uid, apply) {
+  const job = incoming.then(() => {
+    if (user?.uid !== uid) throw new Error('The signed in account changed.');
+    return apply();
+  });
+  incoming = job.catch(() => {});
+  return job;
+}
+
 // A whole check: every game in the cloud against every game here. Run once on each device after this update
 // (to mend games an earlier version left out of step), and from the Account page.
 const CHECK = 'merge-1';
@@ -178,8 +194,9 @@ function check(quiet) {
   return guardedCheck(async () => {
     if (!user) throw new Error('not signed in');
     await outReady;
-    const snap = await FS.getDocs(FS.collection(fs, 'users', user.uid, 'games'));
-    const r = await take(snap.docs, { full: true, quiet });
+    const uid = user.uid;
+    const snap = await FS.getDocs(FS.collection(fs, 'users', uid, 'games'));
+    const r = await enqueue(uid, () => take(snap.docs, { full: true, quiet }));
     await db.setBlob('sync:checked', CHECK);
     lastOk = Date.now(); schedule();
     return r;
@@ -191,22 +208,35 @@ async function listen(uid) {
   let gamesReady = false, prefsReady = false;
   const mark = () => { if (gamesReady && prefsReady && user?.uid === uid) hydrated('ready'); };
   const first = (await db.blob('sync:uid')) !== uid;   // the first time this account is used on this device
-  let since = first ? 0 : (await db.blob('sync:since')) || 0, initial = true, chain = Promise.resolve();
+  let since = first ? 0 : (await db.blob('sync:since')) || 0, initial = true;
+  if (user?.uid !== uid) return;
   const q = FS.query(FS.collection(fs, 'users', uid, 'games'), FS.where('u', '>', FS.Timestamp.fromMillis(Math.max(0, since - 1))));
-  // one batch of changes at a time, in order
-  stops.push(FS.onSnapshot(q, { includeMetadataChanges: true }, snap => { chain = chain.then(async () => {
+  const failed = e => {
+    if (user?.uid !== uid) return;
+    // After a failed local write, the next snapshot must replay the query.
+    // Its docChanges alone would omit the interrupted batch.
+    initial = true; gamesReady = false;
+    err = e.message || String(e); setState('error'); hydrated('error', err);
+  };
+  stops.push(FS.onSnapshot(q, { includeMetadataChanges: true }, snap => enqueue(uid, async () => {
     if (initial && snap.metadata?.fromCache) return;
     const changes = initial && snap.docs ? snap.docs : snap.docChanges().filter(ch => ch.type !== 'removed').map(ch => ch.doc);
+    if (!initial && !changes.length) return;
     const r = await take(changes, { first: first && initial, quiet: initial && first });
+    // Only the ordered listener advances the watermark. A slower manual read
+    // must neither roll it back nor skip changes the listener hasn't seen.
+    if (r.max > since || (first && initial)) {
+      await db.setBlob('sync:since', Math.max(since, r.max));
+      since = Math.max(since, r.max);
+    }
     if (first && initial) await db.setBlob('sync:uid', uid);
-    if (r.max > since) { since = r.max; db.setBlob('sync:since', since).catch(() => {}); }
     const wasInitial = initial; initial = false; lastOk = Date.now();
     if (!snap.metadata?.fromCache && !gamesReady) { gamesReady = true; mark(); }
     if (state !== 'saving') setState(out.put.size || out.del.size ? 'saving' : 'synced');
     schedule();
     if (wasInitial && !first && (await db.blob('sync:checked')) !== CHECK) check(true).catch(() => {});
     else if (wasInitial && first) db.setBlob('sync:checked', CHECK).catch(() => {});
-  }).catch(e => { err = e.message || String(e); setState('error'); hydrated('error', err); }); }, e => { err = e.message || String(e); setState('error'); hydrated('error', err); }));
+  }).catch(failed), failed));
   // your usernames, merged across devices
   const prefs = FS.doc(fs, 'users', uid, 'meta', 'prefs');
   stops.push(FS.onSnapshot(prefs, { includeMetadataChanges: true }, s => {
@@ -259,19 +289,29 @@ export const sync = {
   // Only read changes since the listener's watermark. The startup listener
   // handles the initial library and the outbox continues to handle uploads.
   async refreshRecent() {
-    const h = await ready();
+    // Share a single network budget across startup and the explicit server
+    // read. A timeout leaves the normal listener running and ignores late reads.
+    const budget = 4000, deadline = performance.now() + budget;
+    if (!navigator.onLine && S.syncOn) return { state: 'offline', added: 0, message: 'Cloud sync is offline.' };
+    const h = await ready(budget);
     if (h.state !== 'ready') return { state: h.state, added: 0, ...(h.message ? { message: h.message } : {}) };
     if (!user || !navigator.onLine) return { state: 'offline', added: 0, message: 'Cloud sync is offline.' };
     const uid = user.uid, since = (await db.blob('sync:since')) || 0;
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) throw new Error('Cloud sync timed out.');
     const q = FS.query(FS.collection(fs, 'users', uid, 'games'), FS.where('u', '>', FS.Timestamp.fromMillis(Math.max(0, since - 1))));
     let timeout;
     try {
       const snap = await Promise.race([FS.getDocsFromServer(q), new Promise((_, reject) => {
-        timeout = setTimeout(() => reject(new Error('Cloud sync timed out.')), 8000);
+        timeout = setTimeout(() => reject(new Error('Cloud sync timed out.')), remaining);
       })]);
-      if (user?.uid !== uid) throw new Error('The signed in account changed.');
-      const r = await take(snap.docs, { quiet: true });
-      if (r.max > since) await db.setBlob('sync:since', r.max);
+      const r = await enqueue(uid, async () => {
+        // The live listener may have applied a newer edit or deletion while
+        // this request was in flight. Do not replay the old copy over it.
+        const applied = await db.blob('sync:since');
+        const docs = applied > since ? snap.docs.filter(doc => doc.data().u?.toMillis() > applied) : snap.docs;
+        return take(docs, { quiet: true });
+      });
       lastOk = Date.now(); schedule();
       return { state: 'synced', added: r.added };
     } finally { clearTimeout(timeout); }

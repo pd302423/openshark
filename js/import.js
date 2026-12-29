@@ -10,7 +10,7 @@ let src = 'pgn', stopReq = false, running = false, onDone = null;
 const dlg = () => $('#dImport');
 const err = t => { $('#impErr').textContent = t || ''; };
 let ptask = null;
-const prog = (t, f) => { if (t && !ptask) ptask = task('Importing games'); if (ptask) { if (!t) { ptask.done(); ptask = null; } else if (f != null) ptask.set(f); } $('#impProg').textContent = t || ''; const p = $('#impPg'); p.hidden = f == null; if (f != null) p.firstElementChild.style.width = (f * 100).toFixed(1) + '%'; };
+const prog = (t, f) => { if (t && !ptask) ptask = task('Importing games'); if (ptask) { if (!t) { ptask.done(); ptask = null; } else if (f != null) ptask.set(f); } $('#impProg').textContent = t || ''; const p = $('#impPg'); p.hidden = f == null; if (f != null) p.firstElementChild.style.transform = 'scaleX(' + Math.max(0, Math.min(1, f)).toFixed(4) + ')'; };
 
 export const importer = {
   init(done) {

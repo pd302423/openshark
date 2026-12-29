@@ -10,6 +10,7 @@ export const serverTimestamp = () => 1;
 
 export function onSnapshot(key, options, receive) {
   if (typeof options === 'function') receive = options;
+  if (key === 'games') window.receiveGames = receive;
   const deliver = async () => {
     if (key === 'games') {
       const { meta, parseGame } = await import('https://openshark.test/js/pgn.js');
@@ -33,7 +34,7 @@ export async function getDocs() {
   const game = meta(parseGame(window.existing), 'chess.com');
   return { docs: [{ id: game.id, data: () => ({ u: { toMillis: () => 1 }, j: JSON.stringify(game) }) }] };
 }
-export const getDocsFromServer = getDocs;
+export const getDocsFromServer = () => window.readRecent ? window.readRecent() : getDocs();
 
 export function writeBatch() {
   const batch = [];

@@ -48,10 +48,17 @@ export const review = {
     $('#report').addEventListener('click', reportClick);
     $('#rvHead').addEventListener('click', headClick);
     const gr = $('#graph');
-    gr.addEventListener('pointermove', e => { const i = graphIdx(e); if (i !== hoverI) { hoverI = i; drawGraph(); } });
-    gr.addEventListener('pointerleave', () => { hoverI = null; drawGraph(); });
+    let grRaf = 0, grNext = undefined;
+    const queueGraph = i => {
+      if (i === hoverI && grNext === undefined) return;
+      grNext = i;
+      if (!grRaf) grRaf = requestAnimationFrame(() => { grRaf = 0; const next = grNext; grNext = undefined; if (next !== hoverI) { hoverI = next; drawGraph(); } });
+    };
+    gr.addEventListener('pointermove', e => queueGraph(graphIdx(e)));
+    gr.addEventListener('pointerleave', () => queueGraph(null));
     gr.addEventListener('click', e => { const i = graphIdx(e); if (i != null) go(i); });
-    new ResizeObserver(() => { drawGraph(); drawClock(); }).observe($('#graphBox'));
+    let szRaf = 0;
+    new ResizeObserver(() => { if (!szRaf) szRaf = requestAnimationFrame(() => { szRaf = 0; drawGraph(); drawClock(); }); }).observe($('#graphBox'));
     document.addEventListener('keydown', onKey);
     $('#keysX').onclick = () => $('#dKeys').close();
     // every icon button says what it does (and its key) when you point at it
@@ -169,7 +176,7 @@ function onKey(e) {
   if (k === 'ArrowLeft') back(); else if (k === 'ArrowRight') fwd();
   else if (k === 'Home') go(0); else if (k === 'End') go(G.moves.length);
   else if (k === 'ArrowUp' || k === 'ArrowDown') { const ks = keyList(), p = basePly(); const t = k === 'ArrowDown' ? ks.find(q => q > p) : [...ks].reverse().find(q => q < p); if (t != null) { go(t); tab('analysis'); } else return; }
-  else if (k === 'f') $('#nFlip').click(); else if (k === 'l') live.set(!S.live);
+  else if (k === 'f' || k === 'F') $('#nFlip').click(); else if (k === 'l' || k === 'L') live.set(!S.live);
   else if (k === '?') $('#dKeys').showModal();
   else return;
   e.preventDefault();
@@ -429,13 +436,13 @@ const pickWait = f => { let h = 0; for (let i = 0; i < f.length; i++) h = (h * 3
 // while a quick report is upgraded to the chosen depth: a slim bar and a line above the report
 function refining() {
   const r = analyzer.refined(G.id) || [0, 1], P = PRESETS[G.depth] || PRESETS.standard;
-  return '<div class="refine" id="refine"><div class="pg"><i style="width:' + (r[0] / Math.max(1, r[1]) * 100).toFixed(1) + '%"></i></div><p class="mu sm">' + (G.rec && G.rec.depth !== 'quick' ? 'Showing the earlier analysis while every move is checked again at ' : 'Quick report. Checking every move again at ') + esc(P.n) + ' depth: ' + r[0] + ' of ' + r[1] + '. The report updates when that finishes.</p></div>';
+  return '<div class="refine" id="refine"><div class="pg"><i style="transform:scaleX(' + (r[0] / Math.max(1, r[1])).toFixed(4) + ')"></i></div><p class="mu sm">' + (G.rec && G.rec.depth !== 'quick' ? 'Showing the earlier analysis while every move is checked again at ' : 'Quick report. Checking every move again at ') + esc(P.n) + ' depth: ' + r[0] + ' of ' + r[1] + '. The report updates when that finishes.</p></div>';
 }
 function refineNote() { const el = $('#refine'); if (el) el.outerHTML = refining(); }
 function progress() {
   const n = G.an.length, d = G.an.filter(a => a !== undefined).length, eng = analyzer.current(), first = eng && eng.g === G;
   const sec = perPos(S.engine, G.depth || S.preset) ?? (PRESETS[G.depth || S.preset] || PRESETS.standard).est, left = Math.round((n - d) * sec);
-  return '<div class="pg"><i style="width:' + (d / n * 100).toFixed(1) + '%"></i></div><p class="mu sm">' + (first ? 'Analysing position ' + Math.min(d + 1, n) + ' of ' + n + (left > 5 ? ' · about ' + fmtDur(left) + ' left' : '') : 'Waiting for the engine…') + '</p>';
+  return '<div class="pg"><i style="transform:scaleX(' + (d / Math.max(1, n)).toFixed(4) + ')"></i></div><p class="mu sm">' + (first ? 'Analysing position ' + Math.min(d + 1, n) + ' of ' + n + (left > 5 ? ' · about ' + fmtDur(left) + ' left' : '') : 'Waiting for the engine…') + '</p>';
 }
 function coachClick(e) {
   const tk = e.target.closest('button.tk');

@@ -5,6 +5,7 @@ import { S } from '../js/settings.js';
 import { db } from '../js/store.js';
 import { parseGame, meta, fastGameId } from '../js/pgn.js';
 import { syncNow, manualSync, watch } from '../js/watch.js';
+import { bus } from '../js/util.js';
 
 globalThis.Chess = chess.Chess;
 globalThis.matchMedia = () => ({ matches:false });
@@ -159,4 +160,81 @@ test('recentChessCom fetches multiple months in parallel and skips reparsing kno
     assert.equal(res.added, 1);
     assert.deepEqual(seenUrls.slice(0, 2).map(u => u.slice(-7)), ['2027/03', '2027/02']);
   } finally { Date.now = now; }
+});
+
+test('a click joins only a fresh poll of the same player and keeps the manual archive fallback', async () => {
+  const originalNow = Date.now;
+  let now = Date.parse('2027-01-15T12:00:00Z');
+  Date.now = () => now;
+  try {
+    for (const [age, username, expected] of [[100, 'ALICE', 1], [10000, 'Alice', 2], [100, 'Bob', 2]]) {
+      Object.assign(S, { watchOn:true, watchUser:'Alice', watchSite:'chess.com', watchSince:0, watchSeen:[] });
+      const months = [], archives = [];
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      globalThis.fetch = async url => {
+        if (url.endsWith('/games/archives')) { archives.push(url); return reply({ archives:[] }); }
+        months.push(url);
+        if (months.length === 1) await gate;
+        return reply({ games:[] });
+      };
+      const poll = watch.check();
+      now += age;
+      const manual = syncNow({ source:'chess.com', username });
+      assert.equal(syncNow(), manual);
+      assert.equal(manualSync.busy, true);
+      release();
+      const [, result] = await Promise.all([poll, manual]);
+      assert.deepEqual(result.errors, []);
+      assert.equal(months.length, expected);
+      assert.equal(archives.length, 1);
+      assert.ok(archives[0].includes('/' + username.toLowerCase() + '/games/'));
+      assert.equal(manualSync.busy, false);
+      assert.equal(watch.busy, false);
+    }
+  } finally { Date.now = originalNow; watch.disable(); }
+});
+
+test('provider results arrive before a slow cloud error and remain part of the final result', async () => {
+  const { sync } = await import('../js/sync.js');
+  const refresh = sync.refreshRecent;
+  let fail, off;
+  const cloud = new Promise((resolve, reject) => { fail = reject; });
+  sync.refreshRecent = () => cloud;
+  globalThis.fetch = async url => reply(url.endsWith('/archives') ? { archives:[] } : { games:[game(777)] });
+  const progress = new Promise(resolve => {
+    off = bus.on('manual-sync', e => { if (e.running && e.result?.sources.length) resolve(e.result); });
+  });
+  try {
+    const run = syncNow({ source:'chess.com', username:'Alice' });
+    const partial = await progress;
+    assert.equal(partial.cloud.state, 'checking');
+    assert.equal(partial.added, 1);
+    assert.equal(manualSync.busy, true);
+    assert.equal(syncNow(), run);
+    fail(new Error('Cloud sync timed out.'));
+    const final = await run;
+    assert.equal(final, manualSync.result);
+    assert.equal(final.added, 1);
+    assert.equal(final.cloud.state, 'error');
+    assert.deepEqual(final.errors, [{ source:'OpenShark cloud', message:'Cloud sync timed out.' }]);
+    assert.deepEqual(partial.errors, []);
+    assert.equal(manualSync.busy, false);
+    assert.equal(S.watchOn, false);
+  } finally { off(); sync.refreshRecent = refresh; }
+});
+
+test('the provider timeout covers a stalled response body and releases both busy flags', async () => {
+  const timeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...args) => timeout(fn, ms === 30000 ? 10 : ms, ...args);
+  globalThis.fetch = async (url, { signal }) => ({
+    ok:true, status:200,
+    text:() => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+  });
+  try {
+    const result = await syncNow({ source:'lichess', username:'Alice' });
+    assert.match(result.errors[0].message, /timed out/);
+    assert.equal(manualSync.busy, false);
+    assert.equal(watch.busy, false);
+  } finally { globalThis.setTimeout = timeout; }
 });

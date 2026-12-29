@@ -73,6 +73,7 @@ async function open(t, first, games = [], options = {}) {
   });
   await page.addInitScript({ content: read('node_modules/chess.js/chess.js') + '\n;globalThis.Chess = Chess;' });
   await page.addInitScript(({ first, existing, holdSnapshots, settings }) => {
+    Object.defineProperty(Navigator.prototype, 'onLine', { get: () => true, configurable: true });
     Object.assign(window, { first, existing, holdSnapshots, uploads: [] });
     localStorage.setItem('cgr.settings', JSON.stringify({
       watchAuto: true, watchOn: false, syncOn: !!first, me: first ? [] : ['Alice'],
@@ -96,7 +97,7 @@ for (const first of ['games', 'prefs']) {
     games.push(game(3, '1.c4 c5 1-0'));
     await page.evaluate(() => {
       const now = Date.now;
-      Date.now = () => now() + 11000;
+      Date.now = () => now() + 31000;
       window.dispatchEvent(new Event('pageshow'));
     });
     await page.waitForFunction(() => document.querySelector('#libCount').textContent === '3 games');
@@ -146,6 +147,29 @@ test('first cloud load waits for games and recovers the username and source', as
   });
   await waitForData(page, async () => !(await import('./js/watch.js')).watch.busy);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+test('manual results appear while cloud startup is stalled and the listener recovers after timeout', async t => {
+  const page = await open(t, 'games', [game(801)], { holdSnapshots:true,
+    settings:{ manualSource:'chess.com', manualUser:'Alice', watchAnalyse:false } });
+  await page.waitForFunction(() => window.releaseSnapshots?.games && window.releaseSnapshots?.prefs);
+  const button = page.locator('#vLibrary .sync-now'), status = page.locator('#vLibrary .sync-now-status');
+  await button.click();
+  await page.waitForFunction(() => /Still checking/.test(document.querySelector('#vLibrary .sync-now-status').textContent),
+    null, { timeout:2000 });
+  assert.match(await status.innerText(), /1 new game added/);
+  assert.match(await status.innerText(), /live sync off/i);
+  assert.equal(await button.innerText(), 'Checking cloud…');
+  assert.ok(await button.isDisabled());
+  await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.busy, 5500);
+  assert.match(await status.innerText(), /Cloud startup is taking too long/);
+  assert.ok(await button.isEnabled());
+  await page.evaluate(() => { window.releaseSnapshots.games(); window.releaseSnapshots.prefs(); });
+  await waitForData(page, async () => (await import('./js/sync.js')).sync.hydration.state === 'ready');
+  assert.equal(await page.evaluate(async () => (await import('./js/settings.js')).S.watchOn), false);
+  await button.click();
+  await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.busy);
+  assert.match(await status.innerText(), /OpenShark checked chess.com just now.*No new games listed.*Chess.com may take.*Account checked/);
 });
 
 for (const [mobile, width] of [[true, 320], [false, 1360]]) {
@@ -237,6 +261,69 @@ test('change manual source and import PGN after a failed check on a phone', asyn
   await page.locator('#syncSetupCancel').click();
 });
 
+test('a slow manual server read cannot undo a newer listener deletion or apply after timeout', async t => {
+  const page = await open(t, 'games', [], {
+    settings:{ manualSource:'chess.com', manualUser:'Alice', watchAnalyse:false } });
+  await waitForData(page, async () => (await import('./js/sync.js')).sync.hydration.state === 'ready');
+  await page.evaluate(async () => {
+    const { syncNow } = await import('./js/watch.js');
+    const { db } = await import('./js/store.js');
+    const [r] = await db.all();
+    window.old = r;
+    window.readRecent = () => new Promise(resolve => {
+      window.releaseRead = u => resolve({ docs:[{ id:r.id, data:() => ({ u:{ toMillis:() => u }, j:JSON.stringify(r) }) }] });
+    });
+    window.run = syncNow();
+  });
+  await page.waitForFunction(() => !!window.releaseRead);
+  await page.evaluate(() => {
+    const doc = { id:window.old.id, data:() => ({ u:{ toMillis:() => 3 }, del:true }) };
+    window.receiveGames({ metadata:{ fromCache:false }, docChanges:() => [{ type:'modified', doc }] });
+  });
+  await waitForData(page, async () => (await (await import('./js/store.js')).db.blob('sync:since')) === 3);
+  const result = await page.evaluate(() => { window.releaseRead(2); return window.run; });
+  assert.equal(result.cloud.state, 'synced');
+  assert.equal(await page.evaluate(async () => (await import('./js/store.js')).db.count()), 0);
+  await page.evaluate(async () => {
+    window.releaseRead = null;
+    window.run = (await import('./js/watch.js')).syncNow();
+  });
+  await page.waitForFunction(() => !!window.releaseRead);
+  await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.busy, 5500);
+  const timedOut = await page.evaluate(() => window.run);
+  assert.match(timedOut.errors[0].message, /timed out/);
+  await page.evaluate(() => window.releaseRead(4));
+  await page.evaluate(async () => {
+    const { db } = await import('./js/store.js');
+    await db.blob('sync:since');
+  });
+  assert.deepEqual(await page.evaluate(async () => {
+    const { db } = await import('./js/store.js');
+    return [await db.count(), await db.blob('sync:since')];
+  }), [0, 3]);
+});
+
+test('a failed local snapshot write is replayed before the listener advances', async t => {
+  const page = await open(t, 'games', [], { settings:{ watchDisabled:true, watchAnalyse:false } });
+  await waitForData(page, async () => (await import('./js/sync.js')).sync.hydration.state === 'ready');
+  const result = await page.evaluate(async pgn => {
+    const { db } = await import('./js/store.js');
+    const { sync } = await import('./js/sync.js');
+    const { meta, parseGame } = await import('./js/pgn.js');
+    const rec = meta(parseGame(pgn), 'chess.com'), [original] = await db.all();
+    const doc = (r, u) => ({ id:r.id, data:() => ({ u:{ toMillis:() => u }, j:JSON.stringify(r) }) });
+    const docs = [doc(original, 1), doc(rec, 2)];
+    const apply = db.applyRemote;
+    db.applyRemote = async () => { throw new Error('Local write interrupted'); };
+    await window.receiveGames({ docs, docChanges:() => [{ type:'added', doc:docs[1] }] });
+    db.applyRemote = apply;
+    const failed = [sync.hydration.state, await db.blob('sync:since')];
+    await window.receiveGames({ docs, docChanges:() => [] });
+    return [failed, sync.hydration.state, await db.blob('sync:since'), !!(await db.get(rec.id))];
+  }, game(803).pgn);
+  assert.deepEqual(result, [['error', 1], 'ready', 2, true]);
+});
+
 test('failed Firestore writes stay queued and drain after reconnect', async t => {
   const page = await open(t, 'games', []);
   await page.waitForFunction(async () => {
@@ -276,6 +363,46 @@ test('failed Firestore writes stay queued and drain after reconnect', async t =>
   assert.ok(!final.out.put.includes(id));
   assert.ok(final.local);
 
+});
+
+test('summary migration yields to both a provider poll and manual cloud sync, then reloads once', async t => {
+  const page = await open(t, null, [], { hash:'review', settings:{ watchAnalyse:false } });
+  await page.evaluate(async ({ pgn, an }) => {
+    const { db } = await import('./js/store.js');
+    const { meta, parseGame } = await import('./js/pgn.js');
+    const { bus } = await import('./js/util.js');
+    const { watch, syncNow } = await import('./js/watch.js');
+    const { sync } = await import('./js/sync.js');
+    const gate = new Promise(resolve => { window.finishPoll = resolve; });
+    const fetch = window.fetch;
+    window.fetch = async (...args) => { if (String(args[0]).includes('api.chess.com')) await gate; return fetch(...args); };
+    watch.follow('chess.com', 'Alice');
+    window.poll = watch.check();
+    const rec = { ...meta(parseGame(pgn)), an, sum:{ v:1 }, depth:'quick', analysedAt:5 };
+    await db.applyRemote(Array.from({ length:55 }, (_, i) => ({ ...rec, id:'migration-' + i })));
+    window.reloads = 0;
+    bus.on('library', () => window.reloads++);
+    sync.refreshRecent = () => new Promise(resolve => { window.finishCloud = () => resolve({ state:'synced', added:0 }); });
+    window.join = () => { window.manual = syncNow(); };
+  }, JSON.parse(read('test/fixtures/stockfish.json'))[0]);
+  await waitForData(page, async () => (await import('./js/library.js')).refreshStatus().total === 55);
+  const done = () => page.evaluate(async () => (await import('./js/library.js')).refreshStatus().done);
+  await page.waitForTimeout(350);
+  assert.equal(await done(), 0);
+  await page.evaluate(() => { window.join(); window.finishPoll(); return window.poll; });
+  await waitForData(page, async () => {
+    const { watch, manualSync } = await import('./js/watch.js');
+    return !watch.busy && manualSync.busy && !!window.finishCloud;
+  });
+  await page.waitForTimeout(350);
+  assert.equal(await done(), 0);
+  await page.evaluate(() => { window.finishCloud(); return window.manual; });
+  await waitForData(page, async () => {
+    const { library, refreshStatus } = await import('./js/library.js');
+    const { SUMMARY_VERSION } = await import('./js/classify.js');
+    return !refreshStatus().running && library.games.every(r => r.sum.v === SUMMARY_VERSION);
+  });
+  assert.equal(await page.evaluate(() => window.reloads), 1);
 });
 
 test('saved totals refresh and the coach replays the fork on the board', async t => {

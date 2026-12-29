@@ -62,7 +62,13 @@ export const db = {
   async applyRemote(puts, dels = []) {
     const d = await open();
     if (!d) { for (const g of puts) mem.games.set(g.id, g); for (const id of dels) mem.games.delete(id); changed(); return; }
-    await new Promise((res, rej) => { const t = d.transaction('games', 'readwrite'), s = t.objectStore('games'); for (const g of puts) s.put(g); for (const id of dels) s.delete(id); t.oncomplete = res; t.onerror = () => rej(t.error); });
+    await new Promise((res, rej) => {
+      const t = d.transaction('games', 'readwrite'), s = t.objectStore('games');
+      for (const g of puts) s.put(g);
+      for (const id of dels) s.delete(id);
+      t.oncomplete = res;
+      t.onerror = t.onabort = () => rej(t.error || new Error('The library update was interrupted.'));
+    });
     changed();
   },
   // Rebuild derived stats from already saved lines. Re-read in the same
@@ -70,7 +76,7 @@ export const db = {
   async updateSummary(before, sum, opening, eco, force = false) {
     const s = await store('games', 'readwrite');
     const r = s ? await req(s.get(before.id)) : mem.games.get(before.id);
-    if (!r?.sum || (!force && (r.sum.v || 0) >= sum.v) || r.pgn !== before.pgn ||
+    if (!r?.sum || r.sum.v > sum.v || (!force && r.sum.v === sum.v) || r.pgn !== before.pgn ||
         r.u !== before.u || r.analysedAt !== before.analysedAt || r.depth !== before.depth) return false;
     const next = { ...r, sum, opening, eco };
     if (s) await req(s.put(next)); else mem.games.set(r.id, next);
