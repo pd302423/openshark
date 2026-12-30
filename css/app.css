@@ -247,7 +247,7 @@ a { color: #7cc0ff; }
 .cb-co .od { color: var(--lt); }
 /* Promote GPU layers only during active drag or WAAPI slide, saving mobile VRAM */
 .pc { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; background-size: 100% 100%; background-repeat: no-repeat; z-index: 2; cursor: grab; }
-.pc.drag { z-index: 20 !important; cursor: grabbing; will-change: transform; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .45)); }
+.pc.drag { z-index: 20 !important; cursor: grabbing; will-change: transform; }
 .pc.sym { display: grid; place-items: center; font: 10cqi/1 var(--sym); }
 .pc.sym.w { color: #fff; -webkit-text-stroke: .35cqi #20242c; paint-order: stroke; }
 .pc.sym.b { color: #1b1f27; -webkit-text-stroke: .2cqi #f4f6f9; paint-order: stroke; }
@@ -307,7 +307,12 @@ a { color: #7cc0ff; }
 #coach { display: flex; flex-direction: column; flex: none; min-height: clamp(280px, 34dvh, 360px); }
 #coach .ch-hd { flex: none; }
 #coach .ch-body { flex: 1; }
-#coach .crab { flex-basis: 76px; width: 76px; height: 55px; }
+#coach .crab-tools { flex: 0 0 76px; display: grid; gap: 6px; }
+#coach .crab { width: 76px; height: 55px; padding: 0; border: none; background: none; opacity: 1; }
+#coach .crab:enabled:hover { background: var(--acc-soft); }
+#coach [data-a="crabVoice"] { padding: 0 4px; gap: 4px; min-height: 44px; font-size: 13px; }
+#coach [data-a="crabVoice"][aria-pressed="true"] { color: var(--acc); border-color: currentColor; background: var(--acc-soft); }
+#coach [aria-pressed="true"] .muted, #coach [aria-pressed="false"] .waves { display: none; }
 #coach .crabrow { padding-top: 10px; margin-top: 0; gap: 10px; }
 #coach .bt { flex: none; margin-top: auto; padding-top: 10px; }
 @media (max-width: 860px) { #coach { min-height: 240px; } }

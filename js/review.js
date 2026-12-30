@@ -5,6 +5,7 @@ import { C, uo, rec, stm, oth, term, Wstm, Ww, cpW, evStr, scoreStr, sc, Wof, ne
 import { CL, ORD, BAD, KEY, LISTED, FINE, art, rate, reviewGame, isDone, keyMoments, PHASES } from './classify.js';
 import { why, note, headline, TAGS } from './coach.js';
 import { talk, CRAB_SVG } from './crab.js';
+import { speakCrab, stopCrab } from './crab-voice.js';
 import { parseGame, annotatedPgn, tcLabel } from './pgn.js';
 import { openingAt } from './book.js';
 import { Board, pieceUrl } from './board.js';
@@ -49,8 +50,11 @@ export const review = {
     const narrow = matchMedia('(max-width: 860px)'), place = () => {
       (narrow.matches ? $('#coachSlot') : $('#analysis')).prepend($('#coach'));
       if (narrow.matches && G) drawCoach();
+      else if ($('#analysis').hidden) stopCrab();
     };
     place(); narrow.addEventListener('change', place);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopCrab(); });
+    addEventListener('pagehide', stopCrab);
     $('#report').addEventListener('click', reportClick);
     $('#rvHead').addEventListener('click', headClick);
     const gr = $('#graph');
@@ -79,6 +83,9 @@ export const review = {
       else paint();
     });
     bus.on('settings', k => {
+      if (k === 'crabVoice') updateVoiceControls();
+      if ((k === 'crabVoice' && !S.crabVoice) || (k === 'crab' && !S.crab) ||
+          (k === 'sound' && S.sound === 'off') || (k === 'volume' && !S.volume)) stopCrab();
       if (['theme', 'pieces', 'coords', 'anim', 'hlLast'].includes(k)) { resetRenderKeys(); applyLook(); }
       if (['me', 'notation', 'arrows', 'crab'].includes(k) && G) { setMe(meColor(G.H.White, G.H.Black)); resetRenderKeys(); renderAll(); }
       if (k === 'lines' || k === 'engine' || k === 'threads' || k === 'hash') live.restart();
@@ -126,6 +133,7 @@ export const review = {
   },
   practise(k, q) { pq = q || null; go(k + 1); tab('analysis'); startRetry(k); if (innerWidth < 1000) setTimeout(() => $('#coach').scrollIntoView({ block: 'start', behavior: 'smooth' }), 150); },
   show() { drawGraph(); drawClock(); },
+  hide() { stopCrab(); board.endDrag(); },
 };
 
 function applyLook() {
@@ -133,6 +141,7 @@ function applyLook() {
   if (G) renderAll();
 }
 function load(g) {
+  stopCrab();
   live.update(null);
   const mc = meColor(g.H.White, g.H.Black); setMe(mc);
   reviewGame(g);
@@ -148,6 +157,7 @@ const tab = t => {
   for (const b of $$('.ptabs button')) b.setAttribute('aria-selected', b.dataset.t === t);
   $('#report').hidden = t !== 'report';
   $('#analysis').hidden = t !== 'analysis';
+  if (t !== 'analysis' && !$('#coachSlot').contains($('#coach'))) stopCrab();
   if (!G) return;
   if (t === 'report') { if (reportDirty) { drawReport(); reportDirty = false; } else drawClock(); }
   else { drawCoach(); drawMoves(); renderLive(); showOn(); }
@@ -414,9 +424,20 @@ function lineHtml(f, pv, n = 8) {
   const mv = pvMoves(f, pv, n); if (!mv.length) return '';
   return '<span class="pvl" data-f="' + esc(f) + '">' + mv.map((x, j) => (stm(x.f) === 'w' ? '<span class="no">' + moveNo(x.f) + '.</span>' : j === 0 ? '<span class="no">' + moveNo(x.f) + '…</span>' : '') + '<button type="button" class="tk" data-u="' + mv.slice(0, j + 1).map(y => y.uci).join(' ') + '">' + sanTxt(x.m) + '</button>').join('') + '</span>';
 }
-let crabSaid = '';
+let crabSaid = '', crabLine = '', crabMood = '';
+function updateVoiceControls() {
+  const toggle = $('#coach [data-a="crabVoice"]');
+  if (!toggle) return;
+  toggle.setAttribute('aria-pressed', S.crabVoice);
+  toggle.title = S.crabVoice ? 'Turn off crab voice' : 'Read review notes aloud with a local English voice';
+  $('#coach [data-a="replay"]').disabled = !S.crabVoice || !crabLine;
+}
 function drawCoach() {
   let h = '', t = '', line = '', lineTitle = 'Best line', b = '', mood = 'happy', say = null;
+  const explain = (x, rating, next) => {
+    if (S.crab) say = talk(x, rating, { open: G.open, next });
+    else t = note(x, rating, G.open);
+  };
   const showExchange = x => {
     const { moves, recovered } = x.exchange;
     lineTitle = 'If they take';
@@ -435,8 +456,8 @@ function drawCoach() {
   } else if (vr) {
     const v = vr.list[vr.cur - 1];
     h = (v.cls ? badge(v.cls, 1) : '') + '<b>' + (v.cls ? esc(headline(numSan(v.f, v.m.san), v.cls)) : esc(numSan(v.f, v.m.san))) + '</b>' + (v.a1 !== undefined ? ev(evStr(v.a1, v.fa)) : '');
-    t = v.msg || (v.x ? note(v.x, v.cls) : 'Checking this move…');
-    say = v.msg ? { mood: 'hmm', text: v.msg } : v.x ? talk(v.x, v.cls, { open: G.open }) : { mood: 'think', text: pickWait(v.f) };
+    if (v.x && !v.msg) explain(v.x, v.cls);
+    else { t = v.msg || pickWait(v.f); mood = v.msg ? 'hmm' : 'think'; }
     if (v.x?.exchange && FINE[v.cls]) showExchange(v.x);
     else if (v.x && v.cls && !FINE[v.cls] && v.x.a0) line = lineHtml(v.f, (v.x.a0[1] || '').split(' '));
     b = '<button data-a="undo" type="button">Take back</button><button data-a="cont" type="button">Back to the game</button>';
@@ -454,8 +475,7 @@ function drawCoach() {
     if (!c) { h = '<b>' + label(G.fens[k], m) + '</b>'; t = busy ? 'Waiting for the engine to reach this move.' : 'Not analysed yet.'; mood = 'think'; if (busy) t = pickWait(G.fens[k + 1]); }
     else {
       h = badge(c, 1) + '<b>' + esc(headline(numSan(G.fens[k], m.san), c)) + '</b>' + ev(evStr(G.an[ply], G.fens[ply]));
-      t = note(G.ctx[k], c, G.open);
-      say = talk(G.ctx[k], c, { open: G.open });
+      explain(G.ctx[k], c, G.ctx[k + 1]);
       if (G.ctx[k].exchange && FINE[c]) showExchange(G.ctx[k]);
       else if (!FINE[c] && G.ctx[k].a0) line = lineHtml(G.fens[k], (G.ctx[k].a0[1] || '').split(' '));
       if (BAD[c]) b += '<button data-a="retry" type="button" class="pri">Retry</button>';
@@ -471,11 +491,20 @@ function drawCoach() {
   if (S.crab) {
     if (!say) say = { mood, text: t };
     const hop = say.text !== crabSaid; crabSaid = say.text;
-    body = '<div class="crabrow"><div class="crab m-' + say.mood + (hop ? ' hop' : '') + '" role="img" aria-label="Coach crab">' + CRAB_SVG + '</div><div class="bubble"><p class="ch-tx">' + esc(say.text) + '</p></div></div>';
+    body = '<div class="crabrow"><div class="crab-tools">' +
+      '<button type="button" data-a="crabVoice" aria-label="Crab voice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="muted" d="m16 10 5 5m0-5-5 5"/></svg>Voice</button>' +
+      '<button type="button" data-a="replay" class="crab m-' + say.mood + (hop ? ' hop' : '') + '" aria-label="Replay crab note" title="Replay crab note">' + CRAB_SVG + '</button></div>' +
+      '<div class="bubble"><p class="ch-tx">' + esc(say.text) + '</p></div></div>';
+    crabMood = say.mood;
+    crabLine = say.mood === 'think' || G.err || vr?.list[vr.cur - 1]?.msg || rt?.msg?.startsWith('Checking ') ? '' : say.text;
+    if (!ply && !vr && !rt) crabLine = 'Let’s look at this game together. Pick a move and I’ll explain it.';
   }
   $('#coach').innerHTML = '<div class="ch-hd">' + h + '</div><div class="ch-body">' + body + (line ? '<div class="ch-ln"><span class="mu">' + lineTitle + '</span>' + line + '</div>' : '') + prog + '</div>' + (b ? '<div class="bt">' + b + '</div>' : '');
+  if (S.crab) updateVoiceControls();
+  if (S.crab && S.crabVoice && !$('#vReview').hidden && (ply || vr || rt)) speakCrab(crabLine, crabMood);
+  else stopCrab();
 }
-const WAIT = ['Hmm, let me think about this one…', 'Counting the attackers and defenders…', 'Thinking… beep boop.', 'Give me a second to look deeper…', 'Checking every capture and check…'];
+const WAIT = ['Let me check the replies…', 'I’m looking for a stronger continuation…', 'I’m checking this position…'];
 const pickWait = f => { let h = 0; for (let i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) | 0; return WAIT[Math.abs(h) % WAIT.length]; };
 // while a quick report is upgraded to the chosen depth: a slim bar and a line above the report
 function refining() {
@@ -493,7 +522,14 @@ function coachClick(e) {
   if (tk) { const f = tk.closest('.pvl').dataset.f; playLine(f, tk.dataset.u.split(' ')); return; }
   const b = e.target.closest('button[data-a]'); if (!b || !G) return;
   const a = b.dataset.a, ks = keyList();
-  if (a === 'retry') startRetry(ply - 1);
+  if (a === 'crabVoice' || a === 'replay') {
+    if (a === 'crabVoice') setS('crabVoice', !S.crabVoice);
+    if (S.crabVoice) {
+      if (a === 'crabVoice') toast('Crab voice on. Tap the crab to replay a note.');
+      speakCrab(crabLine || 'I’ll read each move when the analysis is ready.', crabMood, true);
+    }
+  }
+  else if (a === 'retry') startRetry(ply - 1);
   else if (a === 'pnext') { if (pq && pq.next) pq.next(); }
   else if (a === 'next') { const p = ks.find(q => q > ply); if (p) go(p); }
   else if (a === 'prev') { const p = [...ks].reverse().find(q => q < ply); if (p) go(p); }

@@ -56,3 +56,13 @@ test('crab preserves tactical explanations and mistake alternatives', () => {
   const evergreen = review(examples[1]);
   assert.match(talk(evergreen.ctx[32], evergreen.cls[32]).text, /knight on f6.*gxf6.*Best was 17\. Ng3/);
 });
+
+test('crab connects threats to their defense and explains accepted sacrifices without repeating the rating', () => {
+  const opera = review(JSON.parse(readFileSync(new URL('../sample/opera-game.json', import.meta.url))));
+  const line = k => talk(opera.ctx[k], opera.cls[k], { next:opera.ctx[k + 1] }).text;
+  assert.match(line(2), /attacks the pawn on e5\. Black can defend it with 2\.\.\. Nc6/);
+  assert.match(line(18), /knight on b5\? After 10\.\.\. cxb5, 11\. Bxb5\+ checks the king/);
+  assert.match(line(30), /queen on b8\?.*forces mate/);
+  assert.equal(line(31).match(/only legal move/gi).length, 1);
+  assert.doesNotMatch(talk({ ...opera.ctx[2], uncertain:true }, 'best').text, /spot on|exactly right|best move/i);
+});

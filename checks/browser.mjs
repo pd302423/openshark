@@ -513,3 +513,180 @@ test('filtered export includes games beyond page one, retaining comments', async
   await page.locator('#libActive [data-filter=q]').click();
   assert.equal(await page.evaluate(() => document.activeElement.id), 'libQ');
 });
+
+test('touch pickup owns the first frame, keeps highlights and releases cleanly', async t => {
+  const page = await open(t, null, [], { mobile:true, hash:'review', settings:{ anim:'slow', sound:'off' } });
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, point) => session.send('Input.dispatchTouchEvent', { type, touchPoints:point ? [point] : [] });
+  const board = page.locator('#board'), held = board.locator('.pc.drag');
+  const rect = await board.boundingBox(), size = rect.width / 8;
+  const at = (file, rank) => ({ x:rect.x + (file + 0.5) * size, y:rect.y + (8.5 - rank) * size });
+  const e2 = at(4, 2), e4 = at(4, 4);
+  const follows = async point => {
+    const box = await held.boundingBox({ timeout:1000 });
+    assert.ok(Math.abs(box.x + box.width / 2 - point.x) < 1);
+    assert.ok(Math.abs(box.y + box.height / 2 - point.y) < 1);
+  };
+  await page.evaluate(async () => {
+    const { review } = await import('./js/review.js');
+    review.goto(1); review.goto(0);
+  });
+  await touch('touchStart', e2);
+  await follows(e2);
+  assert.equal(await held.evaluate(el => el.getAnimations().length), 0);
+  const dot = await board.locator('.dt').first().elementHandle();
+  await touch('touchMove', e4);
+  await follows(e4);
+  assert.ok(await dot.evaluate(el => el.isConnected));
+  await touch('touchCancel');
+  assert.equal(await board.locator('.drag,.hv').count(), 0);
+  await touch('touchStart', e2);
+  await touch('touchMove', e4);
+  await touch('touchEnd');
+  assert.equal(await held.count(), 0);
+  assert.match(await page.locator('#coach .ch-hd').innerText(), /1\. e4/);
+  // Tap-to-select and tap-to-move still work after dropping.
+  const e7 = at(4, 7), e5 = at(4, 5);
+  await page.touchscreen.tap(e7.x, e7.y);
+  assert.equal(await board.locator('.dt').count(), 2);
+  await page.touchscreen.tap(e5.x, e5.y);
+  assert.match(await page.locator('#coach .ch-hd').innerText(), /1\.\.\. e5/);
+});
+
+test('mouse drags follow tiny movements and a lost capture does not strand the piece', async t => {
+  const page = await open(t, null, [], { hash:'review', settings:{ sound:'off' } });
+  const board = page.locator('#board'), rect = await board.boundingBox();
+  const x = rect.x + rect.width * 4.5 / 8, y = rect.y + rect.height * 6.5 / 8;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 2);
+  const held = board.locator('.drag');
+  const box = await held.boundingBox({ timeout:1000 });
+  assert.ok(Math.abs(box.y + box.height / 2 - (y - 2)) < 1);
+  await board.evaluate(el => el.releasePointerCapture(1));
+  await page.mouse.move(x, y - rect.height / 4);
+  assert.equal(await board.locator('.drag,.hv').count(), 0);
+  await page.mouse.up();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - rect.height / 4);
+  await page.mouse.up();
+  await page.locator('[data-t=analysis]').click();
+  assert.match(await page.locator('#coach .ch-hd').innerText(), /1\. e4/);
+});
+
+async function fakeSpeech(page, ready = true) {
+  await page.evaluate(ready => {
+    const synth = new EventTarget();
+    window.lines = []; window.cancels = 0;
+    window.localVoice = { name:'English', lang:'en-US', localService:true };
+    window.voices = [{ name:'Remote', lang:'en-US', default:true, localService:false },
+      { name:'French', lang:'fr-FR', localService:true }];
+    if (ready) voices.push(localVoice);
+    synth.getVoices = () => voices;
+    synth.speak = u => lines.push(u);
+    synth.cancel = () => { window.cancels++; lines.at(-1)?.onerror?.({ error:'canceled' }); };
+    Object.defineProperty(window, 'speechSynthesis', { value:synth });
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  }, ready);
+}
+
+test('crab voice is opt-in and reads only the latest note with a local voice', async t => {
+  const page = await open(t, null, [], { mobile:true, width:320, hash:'review', settings:{ volume:0.45 } });
+  await fakeSpeech(page);
+  const voice = page.getByRole('button', { name:'Crab voice' });
+  await page.locator('#nNext').click();
+  assert.equal(await voice.getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.evaluate(() => lines.length), 0);
+  await voice.click();
+  assert.deepEqual(await page.evaluate(() => [lines[0].voice === localVoice, lines[0].volume]), [true, 0.45]);
+  assert.match(await page.evaluate(() => lines[0].text), /E four/);
+  await page.evaluate(async () => {
+    const { review } = await import('./js/review.js');
+    review.goto(2); review.goto(3); review.goto(31);
+  });
+  await page.waitForFunction(() => lines.length >= 2);
+  assert.match(await page.evaluate(() => lines[1].text), /knight takes B eight.*rook to D eight, checkmate/i);
+  await page.evaluate(async () => (await import('./js/review.js')).review.goto(31));
+  await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => [lines.length, cancels]), [2, 1]);
+  await page.getByRole('button', { name:'Replay crab note' }).click();
+  assert.deepEqual(await page.evaluate(() => [lines.length, cancels]), [3, 2]);
+  await voice.click();
+  assert.equal(await page.evaluate(() => cancels), 3);
+  await voice.click();
+  await page.evaluate(async () => (await import('./js/settings.js')).setS('volume', 0));
+  assert.equal(await page.evaluate(() => cancels), 4);
+  await page.evaluate(async () => {
+    (await import('./js/settings.js')).setS('volume', 0.4);
+    (await import('./js/review.js')).review.goto(32);
+    location.hash = 'library';
+  });
+  await page.locator('#vLibrary').waitFor({state:'visible'});
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => lines.length), 4);
+});
+
+test('crab waits for installed voices and falls back to readable text on errors', async t => {
+  const page = await open(t, null, [], { hash:'review', settings:{ tab:'analysis' } });
+  await fakeSpeech(page, false);
+  const voice = page.getByRole('button', { name:'Crab voice' });
+  await voice.click();
+  assert.equal(await page.evaluate(() => lines.length), 0);
+  await page.evaluate(() => {
+    voices.push(localVoice);
+    speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+    speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+  });
+  assert.equal(await page.evaluate(() => lines.length), 1);
+  await page.evaluate(() => lines[0].onerror({ error:'synthesis-failed' }));
+  assert.equal(await voice.getAttribute('aria-pressed'), 'false');
+  assert.match(await page.locator('#toast').innerText(), /couldn’t start/);
+  assert.ok(await page.locator('#coach .bubble').isVisible());
+  await page.evaluate(() => voices.pop());
+  await voice.click();
+  await page.locator('#toast').filter({ hasText:'No local English voice found' }).waitFor();
+  assert.equal(await page.evaluate(() => lines.length), 1);
+  assert.equal(await voice.getAttribute('aria-pressed'), 'false');
+});
+
+test('a held premove survives a bot reply unless the piece is taken', async t => {
+  const page = await open(t, null, [], { hash:'review', settings:{sound:'off'} });
+  const el = page.locator('#board');
+  const rect = await el.boundingBox();
+  // Use a separate Board with the same geometry and controllable bot timing.
+  await page.evaluate(async () => {
+    const { Board } = await import('./js/board.js');
+    const old = document.querySelector('#board'), el = old.cloneNode(false);
+    old.replaceWith(el);
+    const origin = '4k3/8/8/8/8/8/r3P3/4K3';
+    const b = new Board(el, { onMove:(from,to) => { window.move = from + to; } });
+    const legal = new Map([['e2', ['e3', 'e4']]]);
+    window.resetBoard = () => {
+      b.setPos(origin + ' b - - 0 1');
+      b.setMovable('w', legal, true);
+    };
+    window.botReply = captured => {
+      const fen = captured ? '4k3/8/8/8/8/8/4r3/4K3' : '4k3/8/8/8/8/r7/4P3/4K3';
+      b.setPos(fen + ' w - - 1 2', { anim:{ move:{ from:'a2', to:captured ? 'e2' : 'a3' } } });
+      b.setMovable('w', captured ? new Map() : legal);
+    };
+    resetBoard();
+  });
+  const mouse = page.mouse, x = rect.x + rect.width * 4.5 / 8;
+  const hold = async () => {
+    await mouse.move(x, rect.y + rect.height * 6.5 / 8);
+    await mouse.down();
+    await mouse.move(x, rect.y + rect.height * 4.5 / 8);
+  };
+  await hold();
+  await page.evaluate(() => botReply(false));
+  assert.equal(await el.locator('.drag').count(), 1);
+  await mouse.up();
+  assert.equal(await page.evaluate(() => window.move), 'e2e4');
+  await page.evaluate(() => resetBoard());
+  await hold();
+  await page.evaluate(() => botReply(true));
+  assert.equal(await el.locator('.drag,.hv').count(), 0);
+  await mouse.up();
+});

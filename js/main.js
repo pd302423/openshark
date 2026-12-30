@@ -17,12 +17,15 @@ import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './en
 import { GL } from './chessx.js';
 import { task } from './load.js';
 import { CRAB_SVG } from './crab.js';
+import { hush } from './voice.js';
 
 const VIEWS = ['review', 'library', 'stats', 'tactics', 'coach', 'account', 'notfound'];
 const NAMES = { review: 'Review', library: 'Library', stats: 'Stats', tactics: 'Tactics', coach: 'Coach', account: 'Account' };
 let failed = null;   // the page that could not be shown, and why
 function route() {
   const [v0, sub] = (location.hash.slice(1) || 'review').split('/'), v = v0 || 'review', view = VIEWS.includes(v) ? v : 'notfound';
+  if (view !== 'review') review.hide();
+  if (view !== 'coach') hush();
   for (const n of VIEWS) $('#v' + n[0].toUpperCase() + n.slice(1)).hidden = n !== view;
   for (const a of $$('.tnav a, .snav a, .bnav a, #sAcct')) a.toggleAttribute('aria-current', a.dataset.v === view);
   if (view === 'notfound') { notFound(v === 'notfound' ? failed : { page: v }); failed = null; return; }
@@ -338,7 +341,8 @@ async function boot() {
   bus.on('sync', () => { if ($('#dSettings').open) acctControls(); });
   $('#setX').onclick = () => $('#dSettings').close();
   for (const dlg of $$('dialog')) dlg.addEventListener('click', e => { if (e.target === dlg && !(dlg.id === 'dImport' && $('#impGo').disabled)) dlg.close(); });
-  document.addEventListener('pointerdown', unlock, { once: true });
+  // Avoid building the Web Audio graph on the first frame of a piece pickup.
+  addEventListener('pointerup', unlock, { once: true });
   document.addEventListener('keydown', unlock, { once: true });
   bus.on('engine-error', e => toast(e.msg));
   window.addEventListener('hashchange', route);

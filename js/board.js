@@ -34,6 +34,7 @@ export class Board {
     el.classList.add('cb');
     el.innerHTML = '<div class="cb-hl"></div><div class="cb-co" aria-hidden="true"></div><div class="cb-pc"></div><svg class="cb-ov" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="cb-pr" hidden></div>';
     [this.hl, this.co, this.pc, this.ov, this.pr] = el.children;
+    this.hoverMark = document.createElement('i'); this.hoverMark.className = 'hv';
     this.bind(); this.drawCo(); this.theme('green');
     // Keep the board a whole number of device pixels per square, so squares, pieces and highlights line up at any zoom.
     if (el.parentElement && window.ResizeObserver) {
@@ -70,7 +71,7 @@ export class Board {
   theme(t) { const T = THEMES[t] || THEMES.green; this.el.style.setProperty('--lt', T.lt); this.el.style.setProperty('--dk', T.dk); this.el.style.setProperty('--hl', T.hl); this.el.dataset.theme = t; const bg = squaresBg(T.lt, T.dk); this.el.style.backgroundImage = bg; document.documentElement.style.setProperty('--sqbg', bg); }
   pieceSet(s) { this.set = SETS[s] ? s : 'cburnett'; for (const { el, code } of this.pcs.values()) this.skin(el, code); }
   showCoords(v) { this.coords = v; this.drawCo(); }
-  flip(o) { this.orient = o; for (const [sq, { el }] of this.pcs) el.style.transform = this.tr(sq); this.drawCo(); this.drawHl(); this.drawOv(); }
+  flip(o) { this.endDrag(); this.orient = o; for (const [sq, { el }] of this.pcs) el.style.transform = this.tr(sq); this.drawCo(); this.drawHl(); this.drawOv(); }
 
   skin(el, code) {
     el.dataset.p = code;
@@ -82,8 +83,13 @@ export class Board {
   // Show a position. anim = { move: {from,to,promotion}, dropped } slides that move; any other change is matched by piece.
   setPos(fen, { last = null, check = null, anim = null } = {}) {
     const next = parse(fen), dur = anim && this.fen ? this.dur() * (anim.slow ? 2 : 1) : 0;
+    // A background redraw, or the bot replying while a premove is held,
+    // must not pull the piece away. A capture or navigation ends the drag.
+    if (this.drag && fen !== this.fen &&
+        !(this.pm && anim?.move && next.get(this.drag.sq) === this.pcs.get(this.drag.sq)?.code)) this.endDrag();
     const keep = new Map(), gone = [], come = [];
     for (const [sq, o] of this.pcs) {
+      if (this.drag?.el === o.el) { keep.set(sq, o); continue; }
       for (const a of o.el.getAnimations()) a.cancel();
       if (next.get(sq) === o.code) { o.el.classList.remove('drag'); o.el.style.transform = this.tr(sq); keep.set(sq, o); } else gone.push({ sq, el: o.el, code: o.code });
     }
@@ -122,14 +128,19 @@ export class Board {
       if (dur) { const t = this.tr(c.sq); el.animate([{ opacity: 0, transform: t + ' scale(.7)' }, { opacity: 1, transform: t + ' scale(1)' }], { duration: dur, easing: 'ease-out' }); }
       map.set(c.sq, { el, code: c.code });
     }
-    this.pcs = map; this.fen = fen; this.last = last; this.check = check; this.sel = null; this.hover = null;
+    this.pcs = map; this.fen = fen; this.last = last; this.check = check; this.sel = this.drag?.sq || null;
     this.drawHl(); this.drawOv();
   }
   pop(el, code, to, dur) { this.skin(el, code); if (dur) el.animate([{ transform: to + ' scale(.55)' }, { transform: to + ' scale(1.12)' }, { transform: to + ' scale(1)' }], { duration: Math.max(160, dur), easing: 'ease-out' }); }
 
   // Which side may move and where: dests = Map(from -> [to, ...])
   // pre: the moves are premoves, made while the other side is to move; they go to onPremove and show as red squares
-  setMovable(color, dests, pre = false) { this.movable = color; this.dests = dests || new Map(); this.pm = pre; if (this.sel && !this.dests.has(this.sel)) this.sel = null; this.drawHl(); }
+  setMovable(color, dests, pre = false) {
+    if (this.drag && color !== this.movable) { this.endDrag(); this.sel = null; }
+    this.movable = color; this.dests = dests || new Map(); this.pm = pre;
+    if (this.sel && !this.dests.has(this.sel)) { this.endDrag(); this.sel = null; }
+    this.drawHl();
+  }
   setPre(p) { this.pre = p || null; this.drawHl(); }
   setAuto(a) { a = a || []; const j = JSON.stringify(a); if (j === this._autoJ) return; this._autoJ = j; this.fresh = true; this.auto = a; this.drawOv(); }
   setBadge(b) { const j = JSON.stringify(b || null); if (j === this._badgeJ) return; this._badgeJ = j; this.bFresh = true; this.badge = b; this.drawOv(); this.bFresh = false; }
@@ -153,8 +164,8 @@ export class Board {
     if (this.pre) h += q(this.pre.from, 'pm') + q(this.pre.to, 'pm');
     if (this.check) h += q(this.check, 'ck');
     if (this.sel) { h += q(this.sel, 'sl'); for (const d of this.dests.get(this.sel) || []) h += q(d, this.pcs.has(d) ? 'dt cap' : 'dt'); }
-    if (this.hover && this.drag && this.drag.on) h += q(this.hover, 'hv');
     this.hl.innerHTML = h;
+    if (this.hover) this.hl.appendChild(this.hoverMark);
   }
   drawOv() {
     const ctr = sq => { const [x, y] = this.xy(sq); return [x * 100 + 50, y * 100 + 50]; };
@@ -175,41 +186,66 @@ export class Board {
     el.addEventListener('pointerdown', e => this.down(e));
     addEventListener('pointermove', e => this.moveP(e));
     addEventListener('pointerup', e => this.up(e));
-    addEventListener('pointercancel', () => { if (this.drag) { const d = this.drag; this.drag = null; this._dragRect = null; d.el.classList.remove('drag'); d.el.style.transform = this.tr(d.sq); this.drawHl(); } });
+    const cancel = e => { if (this.drag?.id === e.pointerId) this.endDrag(); };
+    addEventListener('pointercancel', cancel);
+    el.addEventListener('lostpointercapture', cancel);
+    addEventListener('blur', () => this.endDrag());
     addEventListener('scroll', () => { this._dragRect = null; }, { passive: true, capture: true });
   }
   down(e) {
-    const sq = this.sqAt(e.clientX, e.clientY); if (!sq || !this.pr.hidden) return;
+    if (this.drag || !this.pr.hidden || !e.isPrimary) return;
+    const rect = this.el.getBoundingClientRect(), sq = this.sqAt(e.clientX, e.clientY, rect);
+    if (!sq) return;
     if (e.button === 2) { if (this.pre) { this.pre = null; this.drawHl(); this.o.onPremove && this.o.onPremove(null); return; } this.rs = sq; return; }
     if (e.button !== 0) return;
     this.clearMarks();
     const p = this.pcs.get(sq);
     if (this.sel && this.sel !== sq && (this.dests.get(this.sel) || []).includes(sq)) { this.tryMove(this.sel, sq, false); return; }
     if (p && this.movable && p.code[0] === this.movable) {
-      const was = this.sel === sq; this.sel = sq; this.drawHl();
-      if (this.dests.has(sq)) { this._dragRect = this.el.getBoundingClientRect(); this.drag = { sq, el: p.el, x: e.clientX, y: e.clientY, on: false, was }; e.preventDefault(); }
+      const was = this.sel === sq; this.sel = sq;
+      if (this.dests.has(sq)) {
+        // Take over even if the piece is still sliding back after Undo.
+        for (const a of p.el.getAnimations()) a.cancel();
+        this._dragRect = rect;
+        this.drag = { sq, el: p.el, id: e.pointerId, x: e.clientX, y: e.clientY, was };
+        if (e.isTrusted) this.el.setPointerCapture(e.pointerId);
+        p.el.classList.add('drag');
+        this.moveP(e); e.preventDefault();
+      }
+      this.drawHl();
     } else if (this.sel) { this.sel = null; this.drawHl(); }
     else if (this.pre && this.pm) { this.pre = null; this.drawHl(); this.o.onPremove && this.o.onPremove(null); }
   }
   moveP(e) {
-    const d = this.drag; if (!d) return;
-    if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;
-    if (!d.on) { d.on = true; d.el.classList.add('drag'); }
+    const d = this.drag; if (!d || e.pointerId !== d.id) return;
     const b = this._dragRect || (this._dragRect = this.el.getBoundingClientRect()), s = b.width / 8;
-    d.el.style.transform = 'translate(' + (e.clientX - b.left - s / 2) + 'px,' + (e.clientY - b.top - s / 2) + 'px)';
-    const h = this.sqAt(e.clientX, e.clientY, b); if (h !== this.hover) { this.hover = h; this.drawHl(); }
+    d.el.style.transform = 'translate3d(' + (e.clientX - b.left - s / 2) + 'px,' + (e.clientY - b.top - s / 2) + 'px,0) scale(1.1)';
+    const h = this.sqAt(e.clientX, e.clientY, b);
+    if (h === this.hover) return;
+    this.hover = h;
+    if (!h) this.hoverMark.remove();
+    else {
+      this.hoverMark.style.transform = this.tr(h);
+      if (!this.hoverMark.parentNode) this.hl.appendChild(this.hoverMark);
+    }
+  }
+  endDrag() {
+    const d = this.drag; if (!d) return;
+    this.drag = null; this.hover = null; this._dragRect = null;
+    this.hoverMark.remove();
+    d.el.classList.remove('drag'); d.el.style.transform = this.tr(d.sq);
+    if (this.el.hasPointerCapture(d.id)) this.el.releasePointerCapture(d.id);
   }
   up(e) {
     if (e.button === 2 && this.rs) { const sq = this.sqAt(e.clientX, e.clientY); this.toggleMark(this.rs, sq); this.rs = null; return; }
-    const d = this.drag; if (!d) return; this.drag = null; this.hover = null;
-    const b = this._dragRect; this._dragRect = null;
-    if (d.on) {
-      d.el.classList.remove('drag');
+    const d = this.drag; if (!d || e.pointerId !== d.id) return;
+    const b = this._dragRect;
+    this.endDrag();
+    // The tap tolerance only affects release. Even a tiny movement follows the finger.
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 5) {
       const sq = this.sqAt(e.clientX, e.clientY, b || undefined);
       if (sq && sq !== d.sq && (this.dests.get(d.sq) || []).includes(sq)) { this.tryMove(d.sq, sq, true); return; }
-      d.el.style.transform = this.tr(d.sq);
       if (sq && sq !== d.sq) this.o.onIllegal && this.o.onIllegal();
-      this.drawHl();
     } else if (d.was) { this.sel = null; this.drawHl(); }
   }
   toggleMark(a, b) {

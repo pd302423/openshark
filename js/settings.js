@@ -10,7 +10,7 @@ export const DEF = {
   preset: 'standard',   // analysis depth preset
   lines: 3,             // live engine lines (MultiPV)
   theme: 'green', pieces: 'cburnett', coords: true, anim: 'normal', arrows: true, hlLast: true, crab: true,
-  sound: 'wood', volume: 0.7,
+  sound: 'wood', volume: 0.7, crabVoice: false,  // Review commentary, using a local English voice
   notation: 'san',      // 'san' or 'figurine'
   live: false,          // live engine lines on
   watchOn: false, watchSite: 'chess.com', watchUser: '', watchAnalyse: true,   // add new games automatically (watch.js)

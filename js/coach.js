@@ -123,7 +123,7 @@ export function note(x, c, bookName) {
   const tf = term(x.fa);
   if (tf === 'mate') return numSan(x.f, x.m.san) + ' is checkmate.';
   if (tf === 'stale') return 'Stalemate: the side to move has no legal move and isn’t in check, so the game is drawn.' + (x.Wb > 0.8 ? ' ' + cap1(subj(S)) + ' was winning. Best was ' + bst + '.' : '');
-  if (x.uncertain) return 'The engine searches disagree about this move. A deeper analysis may clarify its quality.';
+  if (x.uncertain) return 'The engine searches disagree about this move. Let’s check it at a greater depth before judging it.';
   const tactic = tacticText(x, c);
   if (tactic) return tactic;
   const played = moveDescription(x.f, x.m.uci);
@@ -131,7 +131,7 @@ export function note(x, c, bookName) {
   const join = (...parts) => parts.filter(Boolean).join(' ');
   switch (c) {
     case 'book': return join(played, reply) || 'A standard opening move' + (x.bn || bookName ? ' in the ' + (x.bn || bookName) : '') + '.';
-    case 'forced': return join('The only legal move.', played, reply);
+    case 'forced': return join(numSan(x.f, x.m.san) + ' is the only legal move.', reply);
     case 'brilliant': { const sA = x.a1 ? sc(x.a1[0]) : null; return 'A brilliant sacrifice. ' + cap1(own(S)) + ' ' + NM[x.sacP || x.m.piece] + ' can be taken, but taking it ' + (sA && sA.mate != null && sA.mate < 0 ? 'leads to mate.' : 'doesn’t pay off.'); }
     case 'great': {
       const next = predictedReply(x.f, [x.a0[2], x.a0[3]]);
@@ -143,11 +143,11 @@ export function note(x, c, bookName) {
       if (s0.mate > 0) return sA.mate < 0 ? 'This still mates, but ' + bst + ' is faster.' : 'Still winning, but ' + subj(S) + ' had mate in ' + s0.mate + ' with ' + bst + '.';
       const alt = predictedReply(x.f, x.a0);
       const altEffect = alt && alt.uci !== x.m.uci ? moveEffect(x.f, alt.uci) : '';
-      return join(played, altEffect ? 'The engine preferred ' + numSan(x.f, alt.san) + ', which ' + altEffect + '.' : reply);
+      return join(played, altEffect ? 'Another idea is ' + numSan(x.f, alt.san) + ', which ' + altEffect + '.' : reply);
     }
   }
   let w = why(x).text;
   if (!w && c === 'miss') w = 'This lets ' + obj(T) + ' off the hook after ' + own(T) + ' mistake.';
   const id = best ? ideaOf(x.f, best) : '';
-  return join(w || played, bst && !w.includes(bst) ? 'Best was ' + bst + (id ? ', which ' + id : '') + '.' : '', !w ? reply : '');
+  return join(w || played, !w ? reply : '', bst && !w.includes(bst) ? 'Best was ' + bst + (id ? ', which ' + id : '') + '.' : '');
 }

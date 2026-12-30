@@ -35,16 +35,17 @@ function supports(fen, from, to, side) {
   return c.moves({ square:from, verbose:true }).some(m => m.to === to && m.captured);
 }
 
-// Return a verb phrase for a legal move, without claiming that a target can be
-// won. Legal captures exclude pinned attackers and moves that expose the king.
-export function moveEffect(fen, uci) {
+// Keep the target with its explanation so a reply can refer back to it.
+// Legal captures exclude pinned attackers and moves that expose the king.
+function describe(fen, uci) {
   const key = fen + '|' + uci;
   if (cache.has(key)) return cache.get(key);
   const before = C(fen), after = C(fen), m = after && uci && after.move(uo(uci));
-  if (!before || !m) return '';
-  const finish = phrase => {
+  if (!before || !m) return null;
+  const finish = (phrase, detail = {}) => {
     if (cache.size >= 2000) cache.clear();
-    cache.set(key, phrase); return phrase;
+    const result = { phrase, ...detail };
+    cache.set(key, result); return result;
   };
   if (after.in_checkmate()) return finish('delivers checkmate');
   if (m.flags.includes('k')) return finish('castles kingside and brings the rook toward the center');
@@ -69,10 +70,10 @@ export function moveEffect(fen, uci) {
   const target = captures(moverBoard).filter(q => q.from === m.to && !oldTargets.has(q.to))
     .sort((a, b) => VAL[b.captured] - VAL[a.captured])[0];
   const attack = target ? 'attacks the ' + pieceOn(target.captured, target.to) : '';
-  if (start && attack) return finish(start + ' and ' + attack);
+  if (start && attack) return finish(start + ' and ' + attack, { attacks:target.to });
   if (saved) return finish((m.captured ? 'takes the ' + NM[m.captured] + ' and ' : start ? start + ' and ' : '') +
     'removes the immediate attack on the ' + pieceOn(saved.p.type, saved.sq));
-  if (attack) return finish((m.captured ? 'takes the ' + NM[m.captured] + ' and ' : '') + attack);
+  if (attack) return finish((m.captured ? 'takes the ' + NM[m.captured] + ' and ' : '') + attack, { attacks:target.to });
   if (m.captured) return finish('takes the ' + NM[m.captured] + ' on ' + m.to);
 
   // A stationary slider gains a legal route through the square just vacated.
@@ -94,11 +95,13 @@ export function moveEffect(fen, uci) {
       supports(flipF(fa), m.to, o.sq, side) && !supports(fen, m.from, o.sq, side))
     .sort((a, b) => Number(newAttacks.some(q => q.to === b.sq)) - Number(newAttacks.some(q => q.to === a.sq)) ||
       VAL[b.p.type] - VAL[a.p.type])[0];
-  if (defended) return finish((start ? start + ' and ' : '') + 'defends the ' + pieceOn(defended.p.type, defended.sq));
+  if (defended) return finish((start ? start + ' and ' : '') + 'defends the ' + pieceOn(defended.p.type, defended.sq), { defends:defended.sq });
   if (start) return finish(start + (center(m.to) ? ' toward the center' : ''));
   if (m.piece === 'p' && center(m.to)) return finish('takes space in the center with the pawn');
-  return finish('moves the ' + NM[m.piece] + ' from ' + m.from + ' to ' + m.to);
+  return finish('moves the ' + NM[m.piece] + ' from ' + m.from + ' to ' + m.to, { quiet:true });
 }
+
+export const moveEffect = (fen, uci) => describe(fen, uci)?.phrase || '';
 
 export function moveDescription(fen, uci) {
   const step = predictedReply(fen, [null, uci]);
@@ -107,16 +110,26 @@ export function moveDescription(fen, uci) {
 }
 
 export function replyDescription(fen, analysis, played = null) {
-  const step = predictedReply(fen, analysis);
+  const [step, next] = analysis?.[1] ? pvMoves(fen, analysis[1], played ? 2 : 1) : [];
   if (!step) return '';
-  const effect = moveEffect(fen, step.uci);
-  let text = 'The engine suggests ' + numSan(fen, step.san) + (effect ? ', which ' + effect : '') + '.';
+  const side = step.m.color === 'w' ? 'White' : 'Black', move = numSan(fen, step.san);
+  if (step.san.endsWith('#')) return move + ' ends the game in checkmate.';
   // Mention a concrete follow-up only when the legal PV uses the route
   // through the square that the played move just vacated.
-  const next = played && pvMoves(fen, analysis[1], 2)[1];
   if (next && played.m && next.m.from !== played.m.to && ['b', 'r', 'q'].includes(next.m.piece) && through(next.m.from, next.m.to, played.m.from)) {
     const kind = next.m.piece === 'b' ? 'diagonal' : 'line';
-    text += ' In that line, ' + numSan(next.f, next.san) + ' uses the opened ' + kind + '.';
+    return 'If ' + side + ' plays ' + move + ', ' + numSan(next.f, next.san) + ' uses the opened ' + kind + '.';
   }
-  return text;
+  if (played?.m?.flags?.includes('b') && step.m.flags.includes('b') &&
+      center(step.m.to) && step.m.to[0] === played.m.to[0]) {
+    return side + ' can meet it with ' + move + ', blocking the pawn’s advance.';
+  }
+  if (played?.m?.to === step.m.to && step.m.captured && !step.m.promotion) {
+    return side + ' can ' + (played.m.captured ? 'recapture' : 'take it') + ' with ' + move + '.';
+  }
+  const effect = describe(fen, step.uci);
+  if (effect?.defends && played?.f && describe(played.f, played.m.uci)?.attacks === effect.defends)
+    return side + ' can defend it with ' + move + '.';
+  if (!effect || effect.quiet) return side + ' can play ' + move + '.';
+  return side + ' can reply with ' + move + ', which ' + effect.phrase + '.';
 }
