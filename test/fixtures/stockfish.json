@@ -77,7 +77,7 @@
 {
   "name": "Immortal Game",
   "pgn": "1.e4 e5 2.f4 exf4 3.Bc4 Qh4+ 4.Kf1 b5 5.Bxb5 Nf6 6.Nf3 Qh6 7.d3 Nh5 8.Nh4 Qg5 9.Nf5 c6 10.g4 Nf6 11.Rg1 cxb5 12.h4 Qg6 13.h5 Qg5 14.Qf3 Ng8 15.Bxf4 Qf6 16.Nc3 Bc5 17.Nd5 Qxb2 18.Bd6 Bxg1 19.e5 Qxa1+ 20.Ke2 Na6 21.Nxg7+ Kd8 22.Qf6+ Nxf6 23.Be7# 1-0",
-  "ratings": "book book inaccuracy book book excellent best inaccuracy best best best best inaccuracy inaccuracy inaccuracy good best good mistake inaccuracy best mistake best great great inaccuracy great excellent best best best mistake miss best blunder miss blunder good best blunder best forced best best best",
+  "ratings": "book book inaccuracy book book excellent best inaccuracy best best best best inaccuracy inaccuracy inaccuracy tricky best good mistake inaccuracy best mistake best great great inaccuracy great excellent best best best mistake miss best blunder miss blunder good best blunder best forced best best best",
   "an": [
     [34,"d2d4 d7d5 c2c4 e7e6 g1f3 f8e7 b1c3 g8f6 c1f4 e8g8",32,"e2e4 c7c5 b1c3 b8c6 g1f3 e7e5 f1c4 f8e7 a2a4 d7d6"],
     [-23,"e7e5 g1f3 b8c6 f1b5 d8f6 e1g1 g8e7",-42,"e7e6 d2d4 d7d5 b1c3 g8f6 e4e5 f6d7 c3e2 c7c5 c2c3"],

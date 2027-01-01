@@ -7,7 +7,7 @@ import { stats } from './stats.js';
 import { tactics } from './tactics.js';
 import { trainer } from './trainer.js';
 import { importer } from './import.js';
-import { watch, syncNow, manualSync } from './watch.js';
+import { watch, syncNow, manualSync, recoverMissing } from './watch.js';
 import { db } from './store.js';
 import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
@@ -66,6 +66,16 @@ async function open(o) {
 function syncControls() {
   const dialog = $('#dSync'), form = $('#syncSetupForm');
   let extraError = '';
+  for (const panel of $$('.sync-panel')) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sync-recover'; b.textContent = 'Recover missing games'; b.hidden = true;
+    b.onclick = async () => {
+      if (!confirm('Recover recent games missing from this device? Some previously deleted games may return.')) return;
+      try { const n = await recoverMissing(); toast(n ? plural(n, 'game') + ' recovered on this device.' : 'No missing games were recovered.'); }
+      catch (e) { toast(e.message || 'Could not recover games.'); }
+      status();
+    };
+    panel.append(b);
+  }
   function selection() {
     return manualSync.result?.selection
       || (S.manualSource && S.manualUser ? { source:S.manualSource, username:S.manualUser } : null)
@@ -92,7 +102,7 @@ function syncControls() {
       if (r.added) parts.push(plural(r.added, 'new game') + ' added to this device.');
       if (r.sources?.length) {
         const source = r.sources[0];
-        parts.push('OpenShark checked ' + source.site + ' ' + ago(r.checkedAt) + '.');
+        parts.push('OpenShark ' + (source.partial ? 'partly checked ' : 'checked ') + source.site + ' ' + ago(r.checkedAt) + '.');
         if (!source.added && !r.added) parts.push(noNewGames(source.site));
       }
       if (cloudPending) parts.push('Still checking your cloud library…');
@@ -113,7 +123,7 @@ function syncControls() {
     if (current) {
       const latest = library.latestFrom(current.source, current.username);
       const time = latest && (latest.ended || (latest.date && library.timeOf(latest)));
-      const known = latest ? latest.white + ' vs ' + latest.black + (time ? ' · ' + new Date(time).toLocaleDateString() : '') : 'None saved on this device';
+      const known = latest ? latest.white + ' vs ' + latest.black + (time ? ' · ' + (latest.ended ? new Date(time).toLocaleString() : new Date(time).toLocaleDateString() + ' (date only)') : '') : 'None saved on this device';
       const auto = live ? 'live sync on' : 'live sync off · enable in Settings → New games';
       text = current.username + ' on ' + current.source + ' (' + auto + '). Latest saved game: ' + known + '. ' + text;
     }
@@ -123,6 +133,7 @@ function syncControls() {
     if (hiddenByFilters) text += ' Filters may hide new games.';
     for (const b of $$('.sync-now')) { b.disabled = running; b.textContent = cloudPending ? 'Checking cloud…' : running ? 'Syncing…' : 'Sync now'; }
     for (const b of $$('.sync-change')) b.disabled = running;
+    for (const b of $$('.sync-recover')) b.hidden = running || !manualSync.recoverable;
     for (const b of $$('.sync-import')) b.hidden = running || !r?.errors?.some(e => e.source === current?.source);
     for (const el of $$('.sync-now-status')) if (el.textContent !== text) el.textContent = text;
   }

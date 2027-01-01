@@ -3,7 +3,7 @@ import { NM, numSan, term } from './chessx.js';
 import { note } from './coach.js';
 import { moveDescription } from './move-intent.js';
 
-export const MOOD = { brilliant: 'wow', great: 'wow', best: 'happy', excellent: 'happy', good: 'happy', book: 'happy', forced: 'happy', inaccuracy: 'hmm', mistake: 'worried', miss: 'worried', blunder: 'shock' };
+export const MOOD = { tricky: 'wow', brilliant: 'wow', great: 'wow', best: 'happy', excellent: 'happy', good: 'happy', book: 'happy', forced: 'happy', inaccuracy: 'hmm', mistake: 'worried', miss: 'worried', blunder: 'shock' };
 
 export function talk(x, rating, options = {}) {
   const text = note(x, rating, options.open);

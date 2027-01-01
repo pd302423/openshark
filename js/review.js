@@ -66,7 +66,11 @@ export const review = {
     };
     gr.addEventListener('pointermove', e => queueGraph(graphIdx(e)));
     gr.addEventListener('pointerleave', () => queueGraph(null));
-    gr.addEventListener('click', e => { const i = graphIdx(e); if (i != null) go(i); });
+    gr.addEventListener('click', e => {
+      const i = graphIdx(e); if (i == null) return;
+      go(i);
+      if (innerWidth <= 860) { tab('analysis'); showBoard(); }
+    });
     let szRaf = 0;
     new ResizeObserver(() => { if (!szRaf) szRaf = requestAnimationFrame(() => { szRaf = 0; drawGraph(); drawClock(); }); }).observe($('#graphBox'));
     document.addEventListener('keydown', onKey);
@@ -157,6 +161,7 @@ const tab = t => {
   for (const b of $$('.ptabs button')) b.setAttribute('aria-selected', b.dataset.t === t);
   $('#report').hidden = t !== 'report';
   $('#analysis').hidden = t !== 'analysis';
+  $('#coachSlot').hidden = t !== 'analysis';
   if (t !== 'analysis' && !$('#coachSlot').contains($('#coach'))) stopCrab();
   if (!G) return;
   if (t === 'report') { if (reportDirty) { drawReport(); reportDirty = false; } else drawClock(); }
@@ -360,6 +365,7 @@ function drawHead() {
 const RDEF = [
   ['brilliant', 'A sound piece sacrifice that leaves you equal or better when the position isn’t already completely winning (scaled like Chess.com by player rating when known).'],
   ['great', 'The one strong move in a position where the others are clearly worse, often one that turns the game.'],
+  ['tricky', 'A fork, mate threat or lasting sacrifice with a narrow engine identified defence. This is a limited tactical estimate.'],
   ['best', 'The engine’s first choice.'],
   ['excellent', 'Almost as good as the best move.'],
   ['good', 'A sound move that gives away only a little.'],
@@ -586,25 +592,48 @@ function showOn() {
 /* ---------- report ---------- */
 function drawReport() {
   const box = $('#report'), a = G.acc, me = getMe(), cnt = { w: {}, b: {} };
+  const expanded = ['rp-more', 'rgdef', 'rp-advanced'].map(c => box.querySelector('.' + c)?.open || false);
   G.cls.forEach((c, k) => { if (c) { const s = G.moves[k].color; cnt[s][c] = (cnt[s][c] || 0) + 1; } });
   const done = isDone(G), busy = analyzer.has(G.id);
   const res = G.H.Result || '*', won = c => (res === '1-0' && c === 'w') || (res === '0-1' && c === 'b');
-  const pl = c => '<div class="rp-pl' + (me === c ? ' me' : '') + '"><div class="rp-who"><span class="nm"><span class="av ' + c + '"></span><b>' + esc(name(c)) + '</b></span>' + (me === c ? '<span class="chip">You</span>' : '') + (won(c) ? '<span class="chip win">Won</span>' : '') + '</div>' +
-    '<div class="rp-acc">' + fx(a && a[c]) + '</div><div class="rp-sub">Accuracy' + (G.acpl && G.acpl[c] != null ? ' · ' + (G.acpl[c] / 100).toFixed(2) + ' pawns lost per move' : '') + '</div>' +
-    (done && G.grate && G.grate[c] != null ? '<div class="rp-gr"><span class="mu" title="A rough guide based mainly on accuracy, with average pawn loss also considered; not an official rating.">Game estimate</span> <b>' + G.grate[c] + '</b>' + (eloOf(c) ? ' <span class="mu">· rated ' + eloOf(c) + '</span>' : '') + '</div>' : '') + '</div>';
+  const avatar = c => '<span class="rp-avatar ' + c + '" aria-hidden="true">' + (S.pieces === 'symbols' ? (c === 'w' ? '♔' : '♚') : '<img alt="" src="' + esc(pieceUrl(S.pieces, c + 'k')) + '">') + '</span>';
+  const pl = c => '<div class="rp-pl' + (me === c ? ' me' : '') + '"><div class="rp-who"><span class="nm">' + avatar(c) + '<b>' + esc(name(c)) + '</b></span>' + (me === c ? '<span class="chip">You</span>' : '') + (won(c) ? '<span class="chip win">Won</span>' : '') + '</div>' +
+    '<div class="rp-acc">' + fx(a && a[c]) + (a && a[c] != null ? '%' : '') + '</div><div class="rp-sub">Accuracy' + (G.acpl && G.acpl[c] != null ? ' · ' + (G.acpl[c] / 100).toFixed(2) + ' pawns lost per move' : '') + '</div>' +
+    (done && G.grate && G.grate[c] != null ? '<div class="rp-gr"><span class="mu" title="A relative estimate based mainly on accuracy, with pawn loss and available player rating considered. It is not an official rating.">Game estimate</span> <b>' + G.grate[c] + '</b>' + (eloOf(c) ? ' <span class="mu">· rated ' + eloOf(c) + '</span>' : '') + '</div>' : '') + '</div>';
   let s = (G.refining ? refining() : busy ? progress() : !done ? '<p class="mu">' + (G.an.some(x => x !== undefined) ? 'Part of this game is analysed. Finish the analysis for the full report.' : 'Analyse this game to get the report.') + '</p>' : '');
+  if (done) {
+    const priority = { blunder:3, miss:2, mistake:1 };
+    const target = G.cls.map((c, k) => ({ c, k, side:G.moves[k].color }))
+      .filter(x => priority[x.c] && (!me || x.side === me))
+      .sort((x, y) => priority[y.c] - priority[x.c] || x.k - y.k)[0];
+    let advice = '';
+    if (target) {
+      const { k, c, side } = target, f = G.fens[k], m = G.moves[k];
+      const phase = G.ph ? PHASES[k < G.ph.mg ? 0 : k < G.ph.eg ? 1 : 2].toLowerCase() : 'game';
+      advice = esc(me ? 'Your ' + CL[c].n.toLowerCase() : (side === 'w' ? 'White’s ' : 'Black’s ') + CL[c].n.toLowerCase()) + ' in the ' + phase + ' at <button type="button" class="rp-note-link" data-k="' + k + '">' + esc(numSan(f, m.san)) + '</button>. Compare the alternatives and look for the opponent’s strongest reply.';
+    } else {
+      const best = PHASES.flatMap((p, i) => ['w', 'b'].filter(c => G.ph && G.phAcc?.[c]?.[i] != null && (!me || c === me) &&
+        G.moves.filter((m, k) => m.color === c && G.mAcc?.[k] != null && (k < G.ph.mg ? 0 : k < G.ph.eg ? 1 : 2) === i).length >= 4)
+        .map(c => ({ p, c, v:G.phAcc[c][i] }))).sort((x, y) => y.v - x.v)[0];
+      advice = best ? esc(name(best.c)) + ' scored ' + best.v.toFixed(1) + '% in the ' + best.p.toLowerCase() + '. Review a few moves to see which ideas worked.' : 'Step through the game and compare each move with the engine’s alternatives.';
+    }
+    s += '<div class="rp-insight"><span class="crab m-happy" aria-hidden="true">' + CRAB_SVG + '</span><p><b>Coach’s note</b><br>' + advice + '</p></div>';
+  }
   s += '<div class="rp-top">' + pl('w') + pl('b') + '</div>';
   // classification table: icon | name | White | Black
   // column heads in words: You / Them when one side is yours, else White / Black
   const mine = getMe(), hd = col => mine ? (col === mine ? 'You' : 'Them') : (col === 'w' ? 'White' : 'Black');
   s += '<div class="rg"><span></span><span class="rg-h">Move ratings</span>' + ['w', 'b'].map(col => '<span class="rg-c" title="' + esc(name(col)) + '"><span class="av ' + col + '"></span>' + hd(col) + '</span>').join('');
-  for (const c of ORD) {
+  const row = c => {
     const w = cnt.w[c] || 0, b = cnt.b[c] || 0;
-    s += '<span class="rg-i">' + badge(c) + '</span><span class="rg-n">' + CL[c].n + '</span>' +
+    return '<span class="rg-i">' + badge(c) + '</span><span class="rg-n">' + CL[c].n + '</span>' +
       ['w', 'b'].map(col => { const v = col === 'w' ? w : b; return '<button type="button" class="rg-v' + (v ? '' : ' z') + '" data-c="' + c + '" data-s="' + col + '"' + (v ? '' : ' disabled') + ' aria-label="' + v + ' ' + CL[c].n + ' by ' + esc(name(col)) + '">' + v + '</button>'; }).join('');
-  }
-  s += '</div>';
-  s += '<details class="rgdef"><summary>What the ratings mean</summary><dl>' + RDEF.map(([c, d]) => '<dt>' + badge(c) + CL[c].n + '</dt><dd>' + d + '</dd>').join('') + '</dl></details>';
+  };
+  const primary = ['book', 'best', 'excellent', 'mistake', 'miss', 'blunder'];
+  s += primary.filter(c => CL[c]).map(row).join('') + '</div>';
+  s += '<details class="rp-more"' + (expanded[0] ? ' open' : '') + '><summary>More move ratings</summary><div class="rg">' + ORD.filter(c => !primary.includes(c)).map(row).join('') + '</div></details>';
+  s += '<details class="rgdef"' + (expanded[1] ? ' open' : '') + '><summary>What the ratings mean</summary><dl>' + RDEF.filter(([c]) => CL[c]).map(([c, d]) => '<dt>' + badge(c) + CL[c].n + '</dt><dd>' + d + '</dd>').join('') + '</dl></details>';
+  s += '<details class="rp-advanced"' + (expanded[2] ? ' open' : '') + '><summary>Advanced stats</summary>';
   // phases
   if (G.phAcc) {
     s += '<div class="rg"><span></span><span class="rg-h">Accuracy by phase</span><span class="rg-c">White</span><span class="rg-c">Black</span>';
@@ -644,20 +673,26 @@ function drawReport() {
   const outK = G.cls.lastIndexOf('book') + 1;
   s += '<h3 class="rp-h">Opening</h3><p class="op">' + esc(G.open || 'Unknown opening') + (G.eco ? ' <span class="chip">' + esc(G.eco) + '</span>' : '') + (outK < G.moves.length && outK > 0 ? '<br><span class="mu">Left the book with ' + label(G.fens[outK], G.moves[outK]) + '</span>' : '') + '</p>';
   if (T) s += '<h3 class="rp-h">Clock</h3><div class="clk-leg"><span><i style="background:var(--s1)"></i>White</span><span><i style="background:var(--s2)"></i>Black</span></div><div id="clockBox" class="chart"><svg id="clockSvg" role="img" aria-label="Clock time left after each move"></svg><div class="tip" hidden></div></div>';
+  s += '</details><button class="pri rp-start" type="button" data-report-start>Start review</button>';
   box.innerHTML = s;
   if (S.tab === 'report') drawClock();
 }
 const advStr = v => v == null ? '–' : v >= 1000 ? 'Mate' : v <= 0 ? '–' : '+' + (v / 100).toFixed(1);
 const thinkBtn = o => o.maxK >= 0 ? '<button type="button" class="lnk" data-k="' + o.maxK + '" title="' + esc(numSan(G.fens[o.maxK], G.moves[o.maxK].san)) + '">' + fmtDur(o.max) + '</button>' : '–';
+function showBoard() { $('#board').scrollIntoView({ block:'start' }); }
+function reportJump(p) { go(p); tab('analysis'); if (innerWidth <= 860) showBoard(); }
 function reportClick(e) {
+  if (e.target.closest('[data-report-start]')) {
+    go(0); tab('analysis'); showBoard(); $('#nNext').focus({ preventScroll:true }); return;
+  }
   const v = e.target.closest('.rg-v[data-c]');
   if (v) {
     const c = v.dataset.c, s = v.dataset.s, list = [];
     G.cls.forEach((x, k) => { if (x === c && G.moves[k].color === s) list.push(k + 1); });
-    const t = list.find(p => p > ply) || list[0]; if (t) { go(t); tab('analysis'); }
+    const t = list.find(p => p > ply) || list[0]; if (t) reportJump(t);
     return;
   }
-  const k = e.target.closest('[data-k]'); if (k) { go(+k.dataset.k + 1); tab('analysis'); }
+  const k = e.target.closest('[data-k]'); if (k) reportJump(+k.dataset.k + 1);
 }
 function drawClock() {
   const sv = $('#clockSvg'); if (!sv || !G || !G.time) return;
@@ -692,7 +727,7 @@ function drawGraph() {
   let s = '<rect width="' + w + '" height="' + h + '" class="gbg"/><path d="' + d + '" class="gw"/><line x1="0" y1="' + h / 2 + '" x2="' + w + '" y2="' + h / 2 + '" class="gm"/>';
   if (G.ph && isDone(G)) for (const [i, lb] of [[G.ph.mg, 'Middlegame'], [G.ph.eg, 'Endgame']]) if (i > 0 && i < n - 1) { const yv = pts[i] && pts[i][1], top = yv == null || yv > h / 2; const left = X(i) + 4 + lb.length * 6.2 > w; // no room after the line: put the label before it
     s += '<line x1="' + X(i).toFixed(1) + '" x2="' + X(i).toFixed(1) + '" y1="0" y2="' + h + '" class="gp"/><text x="' + (left ? X(i) - 4 : X(i) + 4).toFixed(1) + '" y="' + (top ? 11 : h - 4) + '"' + (left ? ' text-anchor="end"' : '') + ' class="gpl">' + lb + '</text>'; }
-  G.cls.forEach((c, k) => { if (c && (KEY[c] || c === 'brilliant' || c === 'great')) { const [x, y] = pts[k + 1]; if (y != null) s += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5" fill="' + CL[c].c + '" class="gk"/>'; } });
+  G.cls.forEach((c, k) => { if (c && (KEY[c] || c === 'brilliant' || c === 'great' || c === 'tricky')) { const [x, y] = pts[k + 1]; if (y != null) s += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5" fill="' + CL[c].c + '" class="gk"/>'; } });
   const p = basePly(); s += '<line x1="' + X(p).toFixed(1) + '" y1="0" x2="' + X(p).toFixed(1) + '" y2="' + h + '" class="gc"/>';
   const tip = $('#graphTip');
   if (hoverI != null) {

@@ -23,9 +23,9 @@ const validSource = s => s === 'chess.com' || s === 'lichess';
 const rateLimit = site => Object.assign(new Error(site + ' asked us to slow down'), { status:429 });
 
 // Keep the abort deadline active until the response body has been consumed.
-async function request(url, read, options = {}) {
+async function request(url, read, options = {}, timeoutMs = 30000) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const r = await fetch(url, { ...options, cache: 'no-store', signal: controller.signal });
     return await read(r);
@@ -41,7 +41,7 @@ function readJson(r) {
   if (!r.ok) throw new Error('chess.com answered ' + r.status);
   return r.json();
 }
-const fetchJson = url => request(url, readJson);
+const fetchJson = (url, timeoutMs) => request(url, readJson, {}, timeoutMs);
 // The player's games that ended after `since`: [{ pgn, url }]
 async function recentChessCom(user, since, check) {
   const u = encodeURIComponent(user.toLowerCase()), months = [], now = Date.now();
@@ -54,35 +54,44 @@ async function recentChessCom(user, since, check) {
   }
   const out = [], older = []; let found = false;
   const unpackGames = (j, includeOlder = false) => {
-    for (const g of j?.games || []) if (g.pgn && (g.rules || 'chess') === 'chess') {
+    if (!j || !Array.isArray(j.games)) throw new Error('Chess.com returned an invalid game archive');
+    for (const g of j.games) {
+      if ((g.rules || 'chess') !== 'chess') continue;
+      if (!g.pgn) { check.partialError ||= new Error('A standard game is missing its PGN'); continue; }
       const item = { pgn:g.pgn, url:g.url, ended:g.end_time ? g.end_time * 1000 : 0 };
       if (!item.ended || item.ended >= since || includeOlder) (includeOlder ? older : out).push(item);
       else older.push(item);
     }
   };
-  // Fetch all needed monthly archives in parallel (current month first).
-  const results = await Promise.all(months.map(m => fetchJson('https://api.chess.com/pub/player/' + u + '/games/' + m)));
-  for (const j of results) {
-    if (!j) continue;
-    found = true; unpackGames(j);
+  // Read current month first and stop immediately on a provider rate limit.
+  for (const month of months) {
+    try {
+      const value = await fetchJson('https://api.chess.com/pub/player/' + u + '/games/' + month, month === months[0] ? 30000 : 5000);
+      if (value) { unpackGames(value); found = true; }
+    } catch (e) { check.partialError ||= e; if (e.status === 429) { check.partialError = e; break; } }
   }
+  if (!found && check.partialError?.status === 429) throw check.partialError;
   if (check.manual) {
     // Include recent older games even when this month already has duplicates.
     // Bound archive reads so an inactive account never downloads its history.
-    if (out.length + older.length < 20) {
-      const index = await fetchJson('https://api.chess.com/pub/player/' + u + '/games/archives');
+    if (out.length + older.length < 20 && check.partialError?.status !== 429) {
+      try {
+      const index = await fetchJson('https://api.chess.com/pub/player/' + u + '/games/archives', 5000);
+      if (!index || !Array.isArray(index.archives)) throw new Error('Chess.com returned an invalid archive list');
       const prefix = 'https://api.chess.com/pub/player/' + u + '/games/';
       const archives = (index?.archives || []).filter(url => typeof url === 'string' &&
         url.toLowerCase().startsWith(prefix) && /^\d{4}\/\d{2}$/.test(url.slice(prefix.length)) &&
         !months.includes(url.slice(prefix.length))).reverse().slice(0, 3);
-      const olderMonths = await Promise.all(archives.map(url => fetchJson(prefix + url.slice(prefix.length))));
-      for (const j of olderMonths) {
-        unpackGames(j, true);
+      for (const url of archives) {
+        const j = await fetchJson(prefix + url.slice(prefix.length), 5000);
+        if (j) unpackGames(j, true);
         if (out.length + older.length >= 20) break;
       }
+      } catch (e) { if (e.status === 429) check.partialError = e; else check.partialError ||= e; }
     }
     out.push(...older.sort((a, b) => b.ended - a.ended).slice(0, Math.max(0, 20 - out.length)));
   }
+  if (!found && check.partialError && !out.length) throw check.partialError;
   if (!found && !(await fetchJson('https://api.chess.com/pub/player/' + u))) throw new Error('Chess.com username was not found.');
   return out;
 }
@@ -104,6 +113,7 @@ const matches = (a, b) => a.source === b.source && a.username.toLowerCase() === 
 const watched = () => ({ source:site(), username:S.watchUser || '' });
 function startCheck(selection, manual) {
   const check = { ...selection, started:Date.now(), generation, manual };
+  if (manual) recovery = null;
   if (matches(check, watched())) lastTry = check.started;
   running = check;
   check.promise = watch.fetchNew(check).finally(() => {
@@ -209,6 +219,8 @@ export const watch = {
     const followed = matches(check, watched());
     const stale = () => !check.manual && check.generation !== generation;
     let added = [], parsed = new Map();
+    const { sync: recoverySync } = await import('./sync.js');
+    const recoveryUid = recoverySync.user?.uid || null, recoverySyncOn = !!S.syncOn;
     try {
       const since = Math.max(started - 60 * 864e5, Math.min(followed && S.watchSince || started - LOOK_BACK, started - LOOK_BACK));
       const list = src === 'lichess' ? await recentLichess(user, since, check) : await recentChessCom(user, since, check);
@@ -223,13 +235,19 @@ export const watch = {
       list.sort((a, b) => (b.ended || 0) - (a.ended || 0));
       for (const { pgn, url, ended } of list) {
         const fid = fastGameId(pgn);
-        if (fid && known(fid)) continue;
+        if (fid && known(fid)) {
+          if (check.manual && seen.has(fid) && !have.has(fid) && !removed.has(fid) && !(check.ambiguous || []).some(r => r.id === fid)) {
+            try { const r = meta(parseGame(pgn), src); if (url) r.url = url; if (ended) r.ended = ended; (check.ambiguous ||= []).push(r); } catch { /* not recoverable */ }
+          }
+          continue;
+        }
         let g, r;
         try { g = parseGame(pgn); r = meta(g, src); }
         catch {
           // A partial PGN can have a valid Link before its moves are available.
           // Let a later check import the corrected game.
           if (fid) encountered.delete(fid);
+          check.partialError ||= new Error('A game could not be read');
           continue;
         }
         if (url) r.url = url;
@@ -241,16 +259,18 @@ export const watch = {
       if (fresh.length) added = await db.putNew(fresh, id => !stale() && !(S.watchRemoved || []).includes(id));
       if (stale()) return 0;
       if (followed && check.generation === generation) {
-        failures = 0; retryAfter = 0;
+        if (!check.partialError) { failures = 0; retryAfter = 0; }
+        else { failures++; lastTry = Date.now(); if (check.partialError.status === 429) retryAfter = lastTry + EVERY; }
         // The provider list is newest first. Keep the newest IDs when a catch-up exceeds the cap.
         const older = [...seen].filter(id => !encountered.has(id));
-        Object.assign(S, { watchSeen: [...older, ...[...encountered].reverse()].slice(-SEEN_MAX),
-          watchSince: started - LOOK_BACK, watchLast: Date.now(), watchErr: '' });
+        S.watchSeen = [...older, ...[...encountered].reverse()].slice(-SEEN_MAX);
+        if (!check.partialError) Object.assign(S, { watchSince: started - LOOK_BACK, watchLast: Date.now(), watchErr: '' });
+        else S.watchErr = (check.partialError.message || 'Some games could not be checked') + '. Try again.';
         saveS();
       }
     } catch (e) {
       if (stale()) return 0;
-      if (e instanceof TypeError) e = new Error('Could not reach ' + src + '. Check your connection');
+      if (e instanceof TypeError) e = new Error('Could not reach ' + src + '. The site may be unavailable or blocking the request; try again or import a PGN');
       if (followed && check.generation === generation) {
         lastTry = Date.now(); failures++;
         if (e.status === 429) retryAfter = lastTry + EVERY;
@@ -267,6 +287,14 @@ export const watch = {
       const one = added[added.length - 1];
       if (!check.manual) toast(added.length === 1 ? 'New game from ' + src + ': ' + one.white + ' vs ' + one.black + (S.watchAnalyse ? '. Analysing it now.' : '. It’s in your library.')
         : plural(added.length, 'new game') + ' from ' + src + (S.watchAnalyse ? '. Analysing them now.' : '. They’re in your library.'), 6000);
+    }
+    if (check.manual && check.ambiguous?.length) {
+      if ((recoverySync.user?.uid || null) === recoveryUid && !!S.syncOn === recoverySyncOn)
+        recovery = { selection:{ source:src, username:user }, games:check.ambiguous, uid:recoveryUid, syncOn:recoverySyncOn, generation:check.generation };
+    }
+    if (check.partialError) {
+      const e = new Error('Some games could not be checked: ' + (check.partialError.message || 'archive unavailable') + '. Try again or import a PGN.');
+      e.added = added.length; e.status = check.partialError.status; throw e;
     }
     return added.length;
   },
@@ -297,11 +325,12 @@ async function manualSource() {
 
 // Shared by both manual buttons. Explicit choices remain available for the
 // next manual check without enabling background watching.
-let manualRunning = null, manualLast = 0, manualResult = null;
+let manualRunning = null, manualLast = 0, manualResult = null, recovery = null;
 export const manualSync = {
   get busy() { return !!manualRunning; },
   get last() { return manualLast; },
   get result() { return manualResult; },
+  get recoverable() { return recovery?.games.length || 0; },
 };
 const manualEvent = () => bus.emit('manual-sync', { running:!!manualRunning, last:manualLast, result:manualResult });
 function joinRecent(selection, clicked) {
@@ -321,6 +350,7 @@ async function manualProvider(selection, clicked) {
 }
 export function syncNow(options = {}) {
   if (manualRunning) return manualRunning;
+  recovery = null;
   const explicit = options.source !== undefined || options.username !== undefined;
   const clicked = Date.now();
   manualResult = null;
@@ -364,7 +394,10 @@ export function syncNow(options = {}) {
         if (!navigator.onLine) throw new Error('You are offline.');
         const added = await (joined || manualProvider(selection, clicked));
         result.sources.push({ site:selection.source, username:selection.username, added });
-      } catch (e) { result.errors.push({ source:selection.source, message:e.message || 'The check failed.' }); }
+      } catch (e) {
+        if (e.added) result.sources.push({ site:selection.source, username:selection.username, added:e.added, partial:true });
+        result.errors.push({ source:selection.source, message:e.message || 'The check failed.' });
+      }
       result.checkedAt = Date.now();
       // Both buttons show the provider outcome immediately, while callers still
       // share one promise and receive the final, deduplicated cloud + local count.
@@ -381,4 +414,22 @@ export function syncNow(options = {}) {
     .finally(() => { manualRunning = null; manualEvent(); });
   manualEvent();
   return manualRunning;
+}
+
+// Only after explicit user confirmation. Never bypass known tombstones or cloud hydration.
+export async function recoverMissing() {
+  const pending = recovery;
+  if (!pending) return 0;
+  const { sync } = await import('./sync.js');
+  if (!!S.syncOn !== pending.syncOn) throw new Error('Your account changed. Check again.');
+  if (S.syncOn) {
+    const ready = await sync.ready();
+    if (ready.state !== 'ready' || !pending.uid || sync.user?.uid !== pending.uid) throw new Error('Wait for your cloud account to finish syncing, then check again.');
+  } else if (pending.uid || sync.user) throw new Error('Your account changed. Check again.');
+  const selected = configuredSource() || await manualSource();
+  const meAtCheck = JSON.stringify(S.me);
+  if (!selected || !matches(selected, pending.selection) || generation !== pending.generation) throw new Error('The selected account changed. Check again.');
+  const added = await db.putNew(pending.games, id => !(S.watchRemoved || []).includes(id) && recovery === pending && generation === pending.generation && (!S.syncOn || sync.user?.uid === pending.uid) && (configuredSource() ? matches(configuredSource(), pending.selection) : JSON.stringify(S.me) === meAtCheck));
+  recovery = null; manualEvent();
+  return added.length;
 }

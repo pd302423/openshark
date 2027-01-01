@@ -15,7 +15,7 @@ import { openingAt } from './book.js';
 import { play, kindFor } from './sound.js';
 import { CRAB_SVG } from './crab.js';
 import { TAGS, ideaOf, tacticText } from './coach.js';
-import { CL, KEY, ORD, reviewGame, moveAccuracy, cpDropOf, summary, PHASES, GAME_RATING_VERSION } from './classify.js';
+import { CL, KEY, ORD, reviewGame, moveAccuracy, cpDropOf, summary, PHASES, GAME_RATING_VERSION, completeAnalysis } from './classify.js';
 import { review } from './review.js';
 import { parseGame } from './pgn.js';
 import { gatherAll, profile } from './insights.js';
@@ -86,6 +86,7 @@ function oppStyle() {
     const me = x.st.me, op = me === 'w' ? 'b' : 'w';
     n += s.moves[op] || 0;
     for (const [k, v] of Object.entries(s.cnt[op] || {})) c[k] = (c[k] || 0) + v;
+    c.inaccuracy = (c.inaccuracy || 0) + (s.trickyInaccuracy?.[op] || 0);
     mine += ((s.cnt[me] || {}).mistake || 0) + ((s.cnt[me] || {}).blunder || 0);
     const e = +(op === 'w' ? x.r.welo : x.r.belo); if (e) elo.push(e);
   }
@@ -173,16 +174,19 @@ const pickCls = res => res === 'w' ? ['brilliant', 'great', 'best'] : res === 'l
 // Recalculate old bot estimates from saved engine positions instead of displaying the old scale.
 const estimates = new WeakMap();
 function savedEstimate(r) {
-  if (estimates.has(r)) return estimates.get(r);
+  const cached = estimates.get(r);
+  if (cached && cached.version === GAME_RATING_VERSION && cached.an === r.an && cached.pgn === r.pgn && cached.you === r.you && cached.grV === r.grV && cached.gr === r.gr?.me) return cached.value;
   let value = null;
-  if (r.grV === GAME_RATING_VERSION) value = r.gr?.me ?? null;
-  else if (r.pgn && Array.isArray(r.an) && (r.you === 'w' || r.you === 'b')) {
+  if (r.pgn && Array.isArray(r.an) && (r.you === 'w' || r.you === 'b')) {
     try {
       const g = parseGame(r.pgn); g.an = r.an;
-      reviewGame(g); value = g.grate[r.you];
+      if (completeAnalysis(g)) {
+        if (r.grV === GAME_RATING_VERSION && Number.isFinite(r.gr?.me)) value = r.gr.me;
+        else { reviewGame(g); value = g.grate[r.you]; }
+      }
     } catch { /* Incomplete older records have no estimate. */ }
   }
-  estimates.set(r, value);
+  estimates.set(r, { version: GAME_RATING_VERSION, an: r.an, pgn: r.pgn, you: r.you, grV: r.grV, gr: r.gr?.me, value });
   return value;
 }
 function historySection() {

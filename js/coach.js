@@ -87,7 +87,7 @@ export const TAGS = {
   'fork-missed': 'Missed a fork', 'material-missed': 'Missed a tactic', 'positional': 'Positional or slow',
 };
 
-const HL = { brilliant: 'is brilliant', great: 'is a great move', best: 'is best', excellent: 'is excellent', good: 'is good', book: 'is a book move', inaccuracy: 'is an inaccuracy', mistake: 'is a mistake', miss: 'is a miss', blunder: 'is a blunder', forced: 'is forced' };
+const HL = { tricky: 'is tricky', brilliant: 'is brilliant', great: 'is a great move', best: 'is best', excellent: 'is excellent', good: 'is good', book: 'is a book move', inaccuracy: 'is an inaccuracy', mistake: 'is a mistake', miss: 'is a miss', blunder: 'is a blunder', forced: 'is forced' };
 export const headline = (san, c) => san + ' ' + (HL[c] || '');
 
 // Derive the explanation from the same legal continuation that was used
@@ -124,6 +124,7 @@ export function note(x, c, bookName) {
   if (tf === 'mate') return numSan(x.f, x.m.san) + ' is checkmate.';
   if (tf === 'stale') return 'Stalemate: the side to move has no legal move and isn’t in check, so the game is drawn.' + (x.Wb > 0.8 ? ' ' + cap1(subj(S)) + ' was winning. Best was ' + bst + '.' : '');
   if (x.uncertain) return 'The engine searches disagree about this move. Let’s check it at a greater depth before judging it.';
+  if (c === 'tricky') return 'This creates a ' + (x.trickyKind || 'tactical threat') + '. The engine sees a narrow defence; the best move was ' + bst + '.';
   const tactic = tacticText(x, c);
   if (tactic) return tactic;
   const played = moveDescription(x.f, x.m.uci);

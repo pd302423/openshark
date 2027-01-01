@@ -1,11 +1,12 @@
 // Move ratings, accuracy, centipawn loss, game phases, time use and the per-game summary kept for stats.
-import { C, sc, Wof, Wstm, Ww, cpW, term, see, flipF, sqOf, VAL, mat, pvMoves, uo } from './chessx.js';
+import { C, sc, Wof, Wstm, Ww, cpW, term, see, flipF, sqOf, VAL, mat, pvMoves, uo, fork } from './chessx.js';
 import { why } from './coach.js';
 import { openingOf } from './book.js';
 import { hdrOpening, tcOf } from './pgn.js';
 
 export const CL = {
   brilliant: { n: 'Brilliant', s: '!!', c: '#1fb5a8', t: '#0e1f1d' },
+  tricky: { n: 'Tricky', s: '⁉', c: '#c484ce', t: '#24142a' },
   great: { n: 'Great', s: '!', c: '#5b8fe0', t: '#0d1730' },
   best: { n: 'Best', s: '★', c: '#76b947', t: '#14210a' },
   excellent: { n: 'Excellent', s: '✓✓', c: '#9acb63', t: '#14210a' },
@@ -17,10 +18,10 @@ export const CL = {
   blunder: { n: 'Blunder', s: '??', c: '#d9433b', t: '#fff' },
   forced: { n: 'Forced', s: '→', c: '#8d8a84', t: '#1a1917' },
 };
-export const ORD = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder', 'forced'];
+export const ORD = ['brilliant', 'great', 'tricky', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder', 'forced'];
 export const BAD = { inaccuracy: 1, mistake: 1, miss: 1, blunder: 1 };
 export const KEY = { mistake: 1, miss: 1, blunder: 1 };
-export const LISTED = { brilliant: 1, great: 1, book: 1, inaccuracy: 1, mistake: 1, miss: 1, blunder: 1 };
+export const LISTED = { brilliant: 1, great: 1, tricky: 1, book: 1, inaccuracy: 1, mistake: 1, miss: 1, blunder: 1 };
 export const FINE = { best: 1, brilliant: 1, great: 1, book: 1, forced: 1 };
 export const art = c => /^[aeiou]/i.test(CL[c].n) ? 'an' : 'a';
 
@@ -130,10 +131,38 @@ function secondChoice(f, a0, best, played) {
   return Wof(sc(a0[2]));
 }
 
+// Conservative proxy based on a concrete threat and two legal defence lines.
+function mateThreat(f) {
+  const flipped = flipF(f), c = flipped && C(flipped);
+  if (!c) return false;
+  return c.moves({ verbose: true }).some(m => { c.move(m); const mate = c.in_checkmate(); c.undo(); return mate; });
+}
+function trickyThreat(x, best) {
+  if (x.book || x.recap || !x.a1 || !best || best === x.m.uci) return '';
+  const from = Number(x.m.from[1]), to = Number(x.m.to[1]);
+  if (x.m.color === 'w' ? to < from : to > from) return '';
+  if (x.m.captured && see(x.f, x.m.to) >= 2) return '';
+  const top = C(x.f), bm = top.move(uo(best)); if (!bm) return '';
+  const first = x.a1[1]?.split(' ')[0], second = x.a1[3]?.split(' ')[0];
+  if (!validScore(x.a1[0]) || !validScore(x.a1[2]) || !first || !second || first === second || !C(x.fa).move(uo(first)) || !C(x.fa).move(uo(second))) return '';
+  if (Wof(sc(x.a1[0])) - Wof(sc(x.a1[2])) < 0.15) return '';
+  if (fork(x.f, x.m.uci) && !fork(x.f, best)) return 'fork';
+  if (mateThreat(x.fa) && !mateThreat(top.fen())) return 'mate threat';
+  const topMove = { ...bm, uci: best };
+  const alt = { f: x.f, fa: top.fen(), m: topMove };
+  const probe = { ...x };
+  if (!sac(alt) && sac(probe)) {
+    attachExchange(probe);
+    const ex = probe.exchange, initial = mat(x.f, x.m.color);
+    if (ex && ex.recovered < 0 && ex.moves.length >= 6 && mat(ex.moves.at(-1).fa, x.m.color) - initial <= -2) return 'sacrifice';
+  }
+  return '';
+}
+
 // x = { f, fa, m, a0 (engine before), a1 (engine after), book, bn, prev, recap }
 export function rate(x) {
   const { f, fa, m, a0, a1 } = x;
-  delete x.uncertain; delete x.exchange; delete x.sacP; delete x.sacSq;
+  delete x.uncertain; delete x.exchange; delete x.sacP; delete x.sacSq; delete x.trickyKind; delete x.base;
   const s1 = sc(a0[0]), Wb = Wof(s1), Wa = 1 - Wstm(a1, fa); x.Wb = Wb; x.Wa = Wa; x.loss = Math.max(0, Wb - Wa);
   // A named gambit or trap should not hide a clear error.
   if (x.book && x.loss < 0.05) {
@@ -181,6 +210,10 @@ export function rate(x) {
   }
   if (loss <= 0.002) return 'best';
   if (loss >= 0.10 && x.prev && x.prev.loss >= 0.10 && Wa >= x.prev.before - 0.02) return 'miss';
+  if (loss >= 0.02 && loss < 0.10) {
+    x.trickyKind = trickyThreat(x, best);
+    if (x.trickyKind) { x.base = loss < 0.05 ? 'good' : 'inaccuracy'; return 'tricky'; }
+  }
   return loss < 0.02 ? 'excellent' : loss < 0.05 ? 'good' : loss < 0.10 ? 'inaccuracy' : loss < 0.20 ? 'mistake' : 'blunder';
 }
 
@@ -252,9 +285,14 @@ export function acpl(g) {
     g.cpl[k] = l; s[col][0] += l; s[col][1]++;
   }
   g.acpl = { w: s.w[1] ? Math.round(s.w[0] / s.w[1]) : null, b: s.b[1] ? Math.round(s.b[0] / s.b[1]) : null };
-  g.grate = { w: gameRating(g.acc?.w, g.acpl.w, s.w[1]), b: gameRating(g.acc?.b, g.acpl.b, s.b[1]) };
+  const complete = completeAnalysis(g);
+  g.grate = !complete ? { w: null, b: null } : { w: gameRating(g.acc?.w, g.acpl.w, s.w[1], Number(g.H?.WhiteElo)), b: gameRating(g.acc?.b, g.acpl.b, s.b[1], Number(g.H?.BlackElo)) };
 }
-export const GAME_RATING_VERSION = 4;
+function validScore(score) { return Number.isFinite(score) || (typeof score === 'string' && /^#-?[1-9]\d*$/.test(score)); }
+export function completeAnalysis(g) {
+  return Array.isArray(g.an) && g.fens.every((f, i) => g.an[i] === null ? !!term(f) : Array.isArray(g.an[i]) && validScore(g.an[i][0]));
+}
+export const GAME_RATING_VERSION = 5;
 const RATING_ANCHORS = [
   [0, 100], [45, 100], [50, 200], [55, 350], [60, 550], [65, 750],
   [70, 1000], [75, 1250], [80, 1500], [85, 1800], [90, 2100],
@@ -269,12 +307,14 @@ function accuracyRating(a) {
 }
 // A relative game estimate, not calibrated player Elo.
 // Anchored to accuracy across the full range (no artificial 350+ floor),
-// penalises high average centipawn loss up to 300 points, and dampens
+// uses a modest loss and optional player-rating adjustment, and dampens
 // high estimates on short games (10–39 evaluated moves).
-export function gameRating(accuracy, cpl, n) {
+export function gameRating(accuracy, cpl, n, rating = null) {
   if (!Number.isFinite(accuracy) || !Number.isFinite(cpl) || !Number.isFinite(n) || n < 10) return null;
   const a = Math.max(0, Math.min(100, accuracy));
-  const base = accuracyRating(a) - Math.min(300, Math.max(0, cpl - 40));
+  const ramp = Math.max(0, Math.min(1, (a - 54) / 19));
+  const context = Number.isFinite(rating) && rating >= 100 && rating <= 3500 ? Math.max(-100, Math.min(100, (rating - 800) * 0.1)) * ramp : 0;
+  const base = accuracyRating(a) - Math.min(50, Math.max(0, cpl - 40) * 0.5) * ramp + context;
   const confidence = 0.7 + 0.3 * Math.min(1, (n - 10) / 30);
   const estimate = base > 1200 ? 1200 + (base - 1200) * confidence : base;
   return Math.max(100, Math.min(3200, Math.round(estimate / 50) * 50));
@@ -326,7 +366,7 @@ export function keyMoments(g, n = 5) {
   const out = [];
   g.cls.forEach((c, k) => {
     if (!c) return;
-    if (c === 'brilliant' || c === 'great') out.push({ k, c, w: c === 'brilliant' ? 0.6 : 0.35 });
+    if (c === 'brilliant' || c === 'great' || c === 'tricky') out.push({ k, c, w: c === 'brilliant' ? 0.6 : c === 'great' ? 0.35 : 0.25 });
     else if (KEY[c]) out.push({ k, c, w: g.loss[k] || 0 });
   });
   return out.sort((a, b) => b.w - a.w).slice(0, n).sort((a, b) => a.k - b.k);
@@ -341,7 +381,7 @@ export function reviewGame(g) {
   g.bookN = g.cls.filter(c => c === 'book').length;
   accuracy(g); acpl(g); phases(g); timeUse(g);
   g.tags = { w: {}, b: {} }; g.code = [];
-  g.cls.forEach((c, k) => { if (c && BAD[c] && g.ctx[k]) { const code = why(g.ctx[k]).code, s = g.moves[k].color; g.code[k] = code; g.tags[s][code] = (g.tags[s][code] || 0) + 1; } });
+  g.cls.forEach((c, k) => { if (c && (BAD[c] || (c === 'tricky' && g.ctx[k]?.base === 'inaccuracy')) && g.ctx[k]) { const code = why(g.ctx[k]).code, s = g.moves[k].color; g.code[k] = code; g.tags[s][code] = (g.tags[s][code] || 0) + 1; } });
   const adv = { w: -1000, b: -1000 };
   for (let i = 0; i <= n; i++) { const v = cpW(g, i); if (v == null) continue; adv.w = Math.max(adv.w, v); adv.b = Math.max(adv.b, -v); }
   g.adv = adv;
@@ -349,17 +389,17 @@ export function reviewGame(g) {
 export const isDone = g => g.an.every(a => a !== undefined);
 
 // Small summary stored with the game, used by the stats page.
-export const SUMMARY_VERSION = 7;
+export const SUMMARY_VERSION = 8;
 export function summary(g) {
-  const cnt = { w: {}, b: {} };
-  g.cls.forEach((c, k) => { if (c) { const s = g.moves[k].color; cnt[s][c] = (cnt[s][c] || 0) + 1; } });
+  const cnt = { w: {}, b: {} }, trickyInaccuracy = { w: 0, b: 0 };
+  g.cls.forEach((c, k) => { if (c) { const side = g.moves[k].color; cnt[side][c] = (cnt[side][c] || 0) + 1; if (c === 'tricky' && g.ctx[k]?.base === 'inaccuracy') trickyInaccuracy[side]++; } });
   const r1 = v => v == null ? null : Math.round(v * 10) / 10;
   const bad = [];
   g.cls.forEach((c, k) => { if (KEY[c] && g.ctx[k]) bad.push({ k, c, f: g.fens[k], u: g.moves[k].uci, b: (g.an[k][1] || '').split(' ')[0], code: g.code[k] || '', loss: Math.round((g.loss[k] || 0) * 100) }); });
   bad.sort((a, b) => b.loss - a.loss);
   const tm = g.time ? { thr: g.time.thr, w: { used: Math.round(g.time.w.used), n: g.time.w.n, low: g.time.w.low, lowBad: g.time.w.lowBad }, b: { used: Math.round(g.time.b.used), n: g.time.b.n, low: g.time.b.low, lowBad: g.time.b.lowBad } } : null;
   return {
-    v: SUMMARY_VERSION, acc: g.acc ? { w: r1(g.acc.w), b: r1(g.acc.b) } : null, acpl: g.acpl, cnt,
+    v: SUMMARY_VERSION, trickyInaccuracy, acc: g.acc ? { w: r1(g.acc.w), b: r1(g.acc.b) } : null, acpl: g.acpl, cnt,
     ph: g.phAcc ? { w: g.phAcc.w.map(r1), b: g.phAcc.b.map(r1) } : null,
     tags: g.tags, time: tm, adv: g.adv, book: g.bookN || 0, bad: bad.slice(0, 30),
     moves: { w: g.moves.filter(m => m.color === 'w').length, b: g.moves.filter(m => m.color === 'b').length },

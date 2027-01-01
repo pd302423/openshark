@@ -5,6 +5,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { fastGameId } from '../js/pgn.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = name => readFileSync(resolve(root, name), 'utf8');
@@ -35,6 +36,41 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
+for (const [mobile, width] of [[true, 320], [true, 390], [false, 1360]]) {
+  test(`sample report is readable and navigable at ${width}px`, async t => {
+    const page = await open(t, null, [], { mobile, width, cloud:false, hash:'review' });
+    await page.evaluate(async () => { const { review } = await import('./js/review.js'); await review.openSample(); });
+    await page.locator('.ptabs [data-t=report]').click();
+    const report = page.locator('#report');
+    assert.equal(await report.locator('.rp-pl').count(), 2);
+    assert.match(await report.locator('.rp-acc').first().innerText(), /\d+\.\d%/);
+    assert.ok(await report.locator('.rp-insight').isVisible());
+    assert.equal(await page.locator('#graph').count(), 1);
+    assert.equal(await page.locator('#coach').count(), 1);
+    assert.equal(await page.locator('#coach').isVisible(), false);
+    assert.ok(await page.locator('#rvHead').isVisible());
+    assert.ok(await page.locator('#graph path.gw').count());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await report.locator('.rp-more summary').click();
+    assert.ok(await report.locator('.rp-more .rg').isVisible());
+    await report.locator('.rp-advanced summary').click();
+    assert.ok(await report.getByText('Accuracy by phase').isVisible());
+    await report.locator('button[data-c]:enabled').first().click();
+    assert.equal(await page.locator('.ptabs [data-t=analysis]').getAttribute('aria-selected'), 'true');
+    await page.locator('.ptabs [data-t=report]').click();
+    await report.locator('[data-report-start]').click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'nNext');
+    assert.ok(await page.locator('#coach').isVisible());
+    if (mobile) {
+      const board = await page.locator('#board').boundingBox();
+      assert.ok(board.y >= 0 && board.y < 120, 'board returns below the header');
+      await page.locator('.ptabs [data-t=report]').click();
+      await page.locator('#graph').click({ position: { x:50, y:30 } });
+      assert.equal(await page.locator('.ptabs [data-t=analysis]').getAttribute('aria-selected'), 'true');
+    }
+  });
+}
+
 async function open(t, first, games = [], options = {}) {
   const { mobile = !!first, width = mobile ? 375 : 1360, cloud = !!first, holdSnapshots = false,
     settings = {}, hash = 'library', source = { games } } = options;
@@ -52,7 +88,9 @@ async function open(t, first, games = [], options = {}) {
     if (u.hostname === 'api.chess.com' && u.pathname.startsWith('/pub/player/')) {
       source.requests = (source.requests || 0) + 1;
       (source.urls ||= []).push(u.href);
-      return source.fail ? route.abort('failed') : route.fulfill({ headers, json: { games: source.games || [] } });
+      if (source.fail) return route.abort('failed');
+      if (u.pathname.endsWith('/games/archives')) return route.fulfill({ headers, json: { archives: [] } });
+      return route.fulfill({ headers, json: { games: source.games || [] } });
     }
     if (u.hostname === 'lichess.org' && u.pathname.startsWith('/api/games/user/')) {
       (source.urls ||= []).push(u.href);
@@ -594,6 +632,7 @@ async function fakeSpeech(page, ready = true) {
 test('crab voice is opt-in and reads only the latest note with a local voice', async t => {
   const page = await open(t, null, [], { mobile:true, width:320, hash:'review', settings:{ volume:0.45 } });
   await fakeSpeech(page);
+  await page.locator('.ptabs [data-t=analysis]').click();
   const voice = page.getByRole('button', { name:'Crab voice' });
   await page.locator('#nNext').click();
   assert.equal(await voice.getAttribute('aria-pressed'), 'false');
@@ -689,4 +728,28 @@ test('a held premove survives a bot reply unless the piece is taken', async t =>
   await page.evaluate(() => botReply(true));
   assert.equal(await el.locator('.drag,.hv').count(), 0);
   await mouse.up();
+});
+
+
+test('phone offers confirmed recovery after local game storage is lost', async t => {
+  const old = game(9501), deleted = game(9502), fresh = game(9503);
+  const oldId = fastGameId(old.pgn), deletedId = fastGameId(deleted.pgn), freshId = fastGameId(fresh.pgn);
+  const source = { games:[old, deleted, fresh] };
+  const page = await open(t, null, [], { mobile:true, width:320, cloud:false, source, settings:{
+    syncOn:false, watchOn:false, watchSite:'chess.com', watchUser:'Alice', manualSource:'chess.com', manualUser:'Alice',
+    watchSeen:[oldId, deletedId], watchRemoved:[deletedId], watchAnalyse:false
+  }});
+  // Emulate an IndexedDB eviction while localStorage settings survive a reload.
+  await page.evaluate(async () => { const { db } = await import('./js/store.js'); await db.applyRemote([], [...await db.ids()]); });
+  await page.reload(); await page.locator('#app.ready').waitFor({ state:'attached' });
+  await page.locator('#vLibrary .sync-now').click();
+  await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.busy);
+  const recover = page.locator('#vLibrary .sync-recover'); await recover.waitFor({ state:'visible' });
+  assert.ok(await page.evaluate(async id => !!await (await import('./js/store.js')).db.get(id), freshId));
+  page.once('dialog', dialog => dialog.dismiss()); await recover.click();
+  assert.equal(await page.evaluate(async id => !!await (await import('./js/store.js')).db.get(id), oldId), false);
+  page.once('dialog', dialog => dialog.accept()); await recover.click();
+  await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.recoverable);
+  assert.ok(await page.evaluate(async id => !!await (await import('./js/store.js')).db.get(id), oldId));
+  assert.equal(await page.evaluate(async id => !!await (await import('./js/store.js')).db.get(id), deletedId), false);
 });

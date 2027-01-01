@@ -4,7 +4,7 @@ import chess from 'chess.js';
 import { S } from '../js/settings.js';
 import { db } from '../js/store.js';
 import { parseGame, meta, fastGameId } from '../js/pgn.js';
-import { syncNow, manualSync, watch } from '../js/watch.js';
+import { syncNow, manualSync, watch, recoverMissing } from '../js/watch.js';
 import { bus } from '../js/util.js';
 
 globalThis.Chess = chess.Chess;
@@ -93,7 +93,7 @@ test('a cloud copy arriving during a provider check keeps its analysis', async (
   };
   const originalNow = Date.now;
   Date.now = () => Date.parse('2027-01-01T00:01:00Z');
-  globalThis.fetch = async url => reply({ games:url.endsWith('/2026/12') ? [game(4)] : [] });
+  globalThis.fetch = async url => url.endsWith('/games/archives') ? reply({ archives:[] }) : reply({ games:url.endsWith('/2026/12') ? [game(4)] : [] });
   try {
     const result = await syncNow({ source:'chess.com', username:'Alice' });
     assert.equal(result.sources[0].added, 0);
@@ -139,27 +139,24 @@ test('fastGameId matches parseGame IDs for Chess.com and Lichess and skips missi
   assert.equal(fastGameId('[White "Alice"]\n[Black "Bob"]\n\n1.e4 e5 1-0'), '');
 });
 
-test('recentChessCom fetches multiple months in parallel and skips reparsing known games', async () => {
+test('Chess.com fetches current month before older months', async () => {
   const now = Date.now; Date.now = () => Date.parse('2027-03-01T00:01:00Z');
-  const seenUrls = [];
-  let releaseSecond;
-  const secondGate = new Promise(resolve => { releaseSecond = resolve; });
-  const bothStarted = new Promise(resolve => {
-    globalThis.fetch = async url => {
-      seenUrls.push(url);
-      if (url.endsWith('/2027/02')) { resolve(); await secondGate; return reply({ games:[] }); }
-      if (url.endsWith('/2027/03')) return reply({ games:[game(1), game(300)] });
-      return reply({ archives:[] });
-    };
-  });
+  const seenUrls = []; let releaseCurrent, firstStarted;
+  const first = new Promise(resolve => { firstStarted = resolve; });
+  const gate = new Promise(resolve => { releaseCurrent = resolve; });
+  globalThis.fetch = async url => {
+    seenUrls.push(url);
+    if (url.endsWith('/2027/03')) { firstStarted(); await gate; return reply({ games:[game(1), game(300)] }); }
+    if (url.endsWith('/2027/02')) return reply({ games:[] });
+    return reply({ archives:[] });
+  };
   try {
     const run = syncNow({ source:'chess.com', username:'Alice' });
-    await Promise.race([bothStarted, new Promise((_, rej) => setTimeout(() => rej(new Error('Months did not fetch in parallel')), 1000))]);
-    releaseSecond();
+    await first; assert.equal(seenUrls.length, 1); releaseCurrent();
     const res = await run;
     assert.equal(res.added, 1);
     assert.deepEqual(seenUrls.slice(0, 2).map(u => u.slice(-7)), ['2027/03', '2027/02']);
-  } finally { Date.now = now; }
+  } finally { releaseCurrent(); Date.now = now; }
 });
 
 test('a click joins only a fresh poll of the same player and keeps the manual archive fallback', async () => {
@@ -237,4 +234,105 @@ test('the provider timeout covers a stalled response body and releases both busy
     assert.equal(manualSync.busy, false);
     assert.equal(watch.busy, false);
   } finally { globalThis.setTimeout = timeout; }
+});
+
+
+test('a failed archive index preserves current games and reports a partial check', async () => {
+  const originalNow = Date.now; Date.now = () => Date.parse('2027-02-15T12:00:00Z');
+  const current = game(81); current.end_time = Date.now() / 1000;
+  globalThis.fetch = async url => url.endsWith('/games/archives') ? { ok:false, status:503 } : reply({ games:[current] });
+  try {
+    const result = await syncNow({ source:'chess.com', username:'Alice' });
+    assert.equal(result.added, 1);
+    assert.match(result.errors[0].message, /games could not be checked/);
+    assert.ok(await db.get(meta(parseGame(current.pgn), 'chess.com').id));
+  } finally { Date.now = originalNow; }
+});
+
+test('malformed successful archive is reported as a failure', async () => {
+  globalThis.fetch = async url => url.endsWith('/games/archives') ? reply({ archives:[] }) : reply({ unexpected:true });
+  const result = await syncNow({ source:'chess.com', username:'Alice' });
+  assert.ok(result.errors.length);
+  assert.match(result.errors[0].message, /invalid game archive/);
+});
+
+
+test('a standard game without PGN is reported, while variants are excluded', async () => {
+  globalThis.fetch = async url => url.endsWith('/games/archives') ? reply({ archives:[] }) : reply({ games:[{ rules:'chess', url:'https://www.chess.com/game/live/999' }, { rules:'chess960' }] });
+  const result = await syncNow({ source:'chess.com', username:'Alice' });
+  assert.match(result.errors[0].message, /missing its PGN/);
+});
+
+
+test('explicit recovery restores ambiguous seen games but respects known deletions', async () => {
+  const old = game(301), removed = game(302), oldId = meta(parseGame(old.pgn), 'chess.com').id, removedId = meta(parseGame(removed.pgn), 'chess.com').id;
+  Object.assign(S, { syncOn:false, watchSite:'chess.com', watchUser:'Alice', watchSeen:[oldId, removedId], watchRemoved:[removedId], watchAnalyse:false });
+  globalThis.fetch = async url => url.endsWith('/games/archives') ? reply({ archives:[] }) : reply({ games:[old, removed] });
+  const result = await syncNow({ source:'chess.com', username:'Alice' });
+  assert.equal(result.added, 0); assert.equal(manualSync.recoverable, 1);
+  assert.equal(await db.get(oldId), undefined); // cancel leaves data untouched
+  assert.equal(await recoverMissing(), 1);
+  assert.ok(await db.get(oldId)); assert.equal(await db.get(removedId), undefined);
+  assert.equal(await recoverMissing(), 0);
+});
+
+test('recovery cannot use a snapshot after the selected player changes', async () => {
+  const entry = game(303), id = meta(parseGame(entry.pgn), 'chess.com').id;
+  Object.assign(S, { syncOn:false, watchSite:'chess.com', watchUser:'Alice', watchSeen:[id], watchRemoved:[], watchAnalyse:false });
+  globalThis.fetch = async url => url.endsWith('/games/archives') ? reply({ archives:[] }) : reply({ games:[entry] });
+  await syncNow({ source:'chess.com', username:'Alice' });
+  assert.equal(manualSync.recoverable, 1);
+  S.manualUser = 'SomeoneElse';
+  await assert.rejects(recoverMissing(), /selected account changed/);
+  assert.equal(await db.get(id), undefined);
+});
+
+
+test('Chess.com rate limit and access denial remain visible and never report success', async () => {
+  for (const status of [429, 403]) {
+    globalThis.fetch = async () => ({ ok:false, status });
+    const result = await syncNow({ source:'chess.com', username:'Alice' });
+    assert.equal(result.sources.length, 0);
+    assert.match(result.errors[0].message, status === 429 ? /slow down/ : /403/);
+  }
+});
+
+test('partial provider failure still offers explicit recovery of ambiguous games', async () => {
+  const item = game(304), id = meta(parseGame(item.pgn), 'chess.com').id;
+  Object.assign(S, { syncOn:false, watchSite:'chess.com', watchUser:'Alice', watchSeen:[id], watchRemoved:[], watchAnalyse:false });
+  globalThis.fetch = async url => url.endsWith('/games/archives') ? { ok:false, status:503 } : reply({ games:[item] });
+  const result = await syncNow({ source:'chess.com', username:'Alice' });
+  assert.ok(result.errors.length); assert.equal(manualSync.recoverable, 1);
+  assert.equal(await recoverMissing(), 1); assert.ok(await db.get(id));
+});
+
+test('rate limiting stops further Chess.com requests', async () => {
+  let calls = 0; globalThis.fetch = async () => { calls++; return { ok:false, status:429 }; };
+  const result = await syncNow({ source:'chess.com', username:'Alice' });
+  assert.equal(calls, 1); assert.match(result.errors[0].message, /slow down/);
+});
+
+
+test('later rate limit retains current-month games and stops further requests', async () => {
+  const now = Date.now; Date.now = () => Date.parse('2027-03-01T00:01:00Z');
+  const current = game(305); current.end_time = Date.now() / 1000; const calls = [];
+  globalThis.fetch = async url => { calls.push(url); return url.endsWith('/2027/03') ? reply({ games:[current] }) : { ok:false, status:429 }; };
+  try { const r = await syncNow({ source:'chess.com', username:'Alice' });
+    assert.equal(r.added, 1); assert.match(r.errors[0].message, /slow down/); assert.equal(calls.length, 2);
+  } finally { Date.now = now; }
+});
+
+test('slow older archive times out promptly but retains the current-month game', async () => {
+  const now = Date.now, timeout = globalThis.setTimeout; Date.now = () => Date.parse('2027-03-01T00:01:00Z');
+  globalThis.setTimeout = (fn, ms, ...args) => timeout(fn, ms === 5000 ? 10 : ms, ...args);
+  const current = game(306); current.end_time = Date.now() / 1000;
+  globalThis.fetch = async (url, { signal }) => {
+    if (url.endsWith('/2027/03')) return reply({ games:[current] });
+    if (url.endsWith('/games/archives')) return reply({ archives:[] });
+    return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  };
+  try {
+    const result = await syncNow({ source:'chess.com', username:'Alice' });
+    assert.equal(result.added, 1); assert.match(result.errors[0].message, /timed out/);
+  } finally { Date.now = now; globalThis.setTimeout = timeout; }
 });

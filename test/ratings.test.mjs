@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import chess from 'chess.js';
 import { parseGame, meta } from '../js/pgn.js';
 import { openingAt, openingOf } from '../js/book.js';
-import { positionKey, pvMoves } from '../js/chessx.js';
+import { positionKey, pvMoves, rec } from '../js/chessx.js';
 import { rate, reviewGame, summary, moveAccuracy, accuracy, ORD, SUMMARY_VERSION, GAME_RATING_VERSION } from '../js/classify.js';
 import { wp } from '../js/chessx.js';
 import { note } from '../js/coach.js';
@@ -172,8 +172,8 @@ test('keys keep side, castling and legal en passant rights, ignoring counters an
 });
 
 test('accuracy excludes book/forced moves, omits +1/harmonic inflation, and wp avoids ±1000 clamp', () => {
-  assert.equal(SUMMARY_VERSION, 7);
-  assert.equal(GAME_RATING_VERSION, 4);
+  assert.equal(SUMMARY_VERSION, 8);
+  assert.equal(GAME_RATING_VERSION, 5);
   assert.ok(ORD.includes('forced'));
   assert.ok(wp(1500) > wp(1000));
   assert.ok(wp(-1500) < wp(-1000));
@@ -205,4 +205,39 @@ test('accuracy excludes book/forced moves, omits +1/harmonic inflation, and wp a
   g.cls = g.moves.map(() => 'book');
   accuracy(g);
   assert.ok(Number.isFinite(g.acc.w));
+});
+test('Tricky requires a fork and a distinct, much worse legal defence', () => {
+  const f = '4k3/8/3q3r/8/3N4/8/8/4K3 w - - 0 1';
+  const c = new Chess(f), m = rec(c.move({ from: 'd4', to: 'f5' }));
+  const x = { f, fa: c.fen(), m, a0: [100, 'e1f2'], a1: [0, 'e8f7', -300, 'e8d8'] };
+  assert.equal(rate(x), 'tricky');
+  for (const change of [{book:true}, {recap:true}, {a1:[0,'e8f7']}, {a1:[0,'e8f7',-300,'a1a8']}, {a1:[0,'e8f7',-10,'e8d8']}, {a0:[100,'d4f5']}, {a0:[500,'e1f2']}])
+    assert.notEqual(rate({ ...x, ...change }), 'tricky');
+});
+
+
+test('Tricky recognises a real mate threat or supported material investment', () => {
+  const f = '7k/p7/5K2/8/6Q1/8/8/8 w - - 0 1', c = new Chess(f), m = rec(c.move({ from: 'g4', to: 'g5' }));
+  const mate = { f, fa: c.fen(), m, a0: [100, 'f6e5'], a1: [0, 'h8h7', -300, 'a7a6'] };
+  assert.equal(rate(mate), 'tricky');
+  assert.equal(mate.trickyKind, 'mate threat');
+  assert.equal(mate.base, 'inaccuracy');
+  const x = { ...fork(), a0: [100, 'c3a4'], a1: [-66, 'c6e5 f1e2 g8f6 e1g1 e8g8 d2d3 d7d6 c1e3', -400, 'c5f2 e1f2 c6e5'] };
+  assert.equal(rate(x), 'tricky');
+  assert.equal(x.trickyKind, 'sacrifice');
+  assert.equal(rate({ ...x, recap: true }), 'good');
+});
+
+
+test('Tricky keeps its underlying inaccuracy without doubling category totals', () => {
+  const g = parseGame('[FEN "7k/p7/5K2/8/6Q1/8/8/8 w - - 0 1"]\n1. Qg5 *');
+  g.an = [[100, 'f6e5'], [0, 'h8h7', -300, 'a7a6']];
+  reviewGame(g);
+  const sum = summary(g);
+  assert.equal(g.cls[0], 'tricky');
+  assert.equal(g.ctx[0].base, 'inaccuracy');
+  assert.equal(sum.trickyInaccuracy.w, 1);
+  assert.equal(sum.cnt.w.tricky, 1);
+  assert.equal(sum.cnt.w.inaccuracy || 0, 0);
+  assert.equal(Object.values(sum.cnt.w).reduce((a, b) => a + b, 0), 1);
 });

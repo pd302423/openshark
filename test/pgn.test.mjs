@@ -98,3 +98,11 @@ test('export separates an attached asterisk from a replacement result', () => {
   assert.equal(parseGame('[Result "?"]\n1.e4 e5 0-1').H.Result, '0-1');
   assert.match(annotatedPgn({ ...parseGame('1.e4'), an: [] }), /\[Result "\*"\]/);
 });
+
+
+test('annotated PGN preserves Tricky as a comment without inventing a NAG', () => {
+  const g = parseGame('1. e4 *'); g.an = []; g.cls = ['tricky'];
+  const out = annotatedPgn(g, ['d4']);
+  assert.match(out, /Tricky\. Best was d4/);
+  assert.doesNotMatch(out, /\$\d/);
+});
