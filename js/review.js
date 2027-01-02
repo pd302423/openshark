@@ -39,7 +39,11 @@ export const review = {
     $('#nLast').onclick = () => go(G ? G.moves.length : 0);
     $('#nFlip').onclick = () => { flip = !flip; board.flip(flip ? 'b' : 'w'); renderAll(); };
     $('#nLive').onclick = () => live.set(!S.live);
-    for (const b of $$('.ptabs button')) b.onclick = () => tab(b.dataset.t);
+    for (const b of $$('.ptabs button')) b.onclick = () => {
+      tab(b.dataset.t);
+      if (innerWidth < 1000 && b.dataset.t === 'analysis') showBoard();
+    };
+    $('[data-review-back]').onclick = () => { tab('report'); $('.panel[aria-label="Review panel"]').scrollIntoView({ block:'start' }); $('.ptabs [data-t="report"]').focus({ preventScroll:true }); };
     $('#moves').addEventListener('click', e => {
       const b = e.target.closest('[data-p]'); if (b) { go(+b.dataset.p); return; }
       const v = e.target.closest('[data-v]'); if (v && vr) { const to = +v.dataset.v; vr.cur = to; renderAll({}); return; }
@@ -69,7 +73,7 @@ export const review = {
     gr.addEventListener('click', e => {
       const i = graphIdx(e); if (i == null) return;
       go(i);
-      if (innerWidth <= 860) { tab('analysis'); showBoard(); }
+      if (innerWidth < 1000) { tab('analysis'); showBoard(); }
     });
     let szRaf = 0;
     new ResizeObserver(() => { if (!szRaf) szRaf = requestAnimationFrame(() => { szRaf = 0; drawGraph(); drawClock(); }); }).observe($('#graphBox'));
@@ -127,7 +131,7 @@ export const review = {
     analyzer.add(G, preset, front()); renderAll();
   },
   render: () => renderAll(),
-  goto(p) { go(p); tab('analysis'); },
+  goto(p) { go(p); tab('analysis'); if (innerWidth < 1000) showBoard(); },
   // play move k again as a puzzle; q = { i, n, next } when it is one of a series from the stats page
   // An analysed game opens on your first mistake, with the coach, rather than on the report card.
   firstMistake() {
@@ -154,10 +158,12 @@ function load(g) {
   flip = mc === 'b'; board.flip(flip ? 'b' : 'w');
   board.setPos(g.fens[0], {});
   renderAll();
+  tab('report');
   $('#moves').scrollTop = 0;
 }
 const tab = t => {
   setS('tab', t);
+  $('#vReview').dataset.reviewMode = t;
   for (const b of $$('.ptabs button')) b.setAttribute('aria-selected', b.dataset.t === t);
   $('#report').hidden = t !== 'report';
   $('#analysis').hidden = t !== 'analysis';
@@ -305,6 +311,7 @@ async function tryRetry(m, fa, anim, snd) {
 function renderAll(anim) { if (!G) return; drawBoard(anim); refresh(); }
 function refresh(fromTick = false) {
   if (!G) return;
+  $('#vReview').dataset.reviewReady = String(isDone(G));
   const c = cur();
   board.setBadge(c.last && c.cls && CL[c.cls] ? Object.assign({ sq: c.last.to }, CL[c.cls]) : null);
   live.update(c.fen); drawArrows();
@@ -357,9 +364,11 @@ function drawHead() {
   const H = G.H, res = H.Result && H.Result !== '*' ? H.Result.replace('1/2-1/2', '½-½') : '';
   const bits = [niceDate((H.UTCDate || H.Date || '').replace(/\./g, '-')), tcLabel(H.TimeControl), res, G.open].filter(Boolean);
   const busy = analyzer.has(G.id), done = isDone(G);
-  $('#rvHead').innerHTML = '<div class="rh-t"><b>' + esc(name('w')) + ' vs ' + esc(name('b')) + '</b>' + (G.sample ? '<span class="chip">Sample</span>' : '') + '<span class="mu">' + esc(bits.join(' · ')) + '</span></div>' +
-    '<div class="rh-a">' + (busy ? '' : '<select id="rhPreset" aria-label="Analysis depth">' + Object.entries(PRESETS).map(([k, p]) => '<option value="' + k + '"' + (k === (G.depth || S.preset) ? ' selected' : '') + '>' + p.n + '</option>').join('') + '</select><button type="button" data-h="analyse">' + (done ? 'Re-analyse' : 'Analyse') + '</button>') +
-    '<button type="button" data-h="pgn" title="Download the game with the engine’s ratings">PGN</button>' + (G.rec && /^https:\/\//.test(G.rec.url || '') ? '<a class="btn" href="' + esc(G.rec.url) + '" target="_blank" rel="noopener">Open game</a>' : '') + '</div>';
+  const optionsOpen = $('#rvHead .review-options')?.open;
+  $('#rvHead').innerHTML = '<div class="rh-t"><h1>Game review' + (G.sample ? ' <span class="review-versus">· Sample</span>' : '') + '</h1>' +
+    (done ? '' : '<b>' + esc(name('w')) + ' vs ' + esc(name('b')) + '</b>') + '<span class="mu">' + esc(bits.join(' · ')) + '</span></div>' +
+    '<details class="review-options"' + (optionsOpen ? ' open' : '') + '><summary>Game options</summary><div class="rh-a">' + (busy ? '' : '<select id="rhPreset" aria-label="Analysis depth">' + Object.entries(PRESETS).map(([k, p]) => '<option value="' + k + '"' + (k === (G.depth || S.preset) ? ' selected' : '') + '>' + p.n + '</option>').join('') + '</select><button type="button" data-h="analyse">' + (done ? 'Re-analyse' : 'Analyse') + '</button>') +
+    '<button type="button" data-h="pgn" title="Download the game with the engine’s ratings">PGN</button>' + (G.rec && /^https:\/\//.test(G.rec.url || '') ? '<a class="btn" href="' + esc(G.rec.url) + '" target="_blank" rel="noopener">Open game</a>' : '') + '</div></details>';
 }
 // what each move rating means, in plain words
 const RDEF = [
@@ -590,6 +599,20 @@ function showOn() {
 }
 
 /* ---------- report ---------- */
+function gradeMark(c) {
+  const paths = {
+    brilliant:'M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z',
+    great:'M12 3 21 10 12 21 3 10Z M3 10h18',
+    best:'M12 3 14.8 9 21 10 16.4 14.5 17.5 21 12 17.5 6.5 21 7.6 14.5 3 10 9.2 9Z',
+    excellent:'m3 12 4 4 7-8 m-3 8 9-10', good:'m5 12 5 5 9-10',
+    tricky:'m4 15 6-7 4 5 6-8 m-4 0h4v4', inaccuracy:'M12 5v9 m0 4v1',
+    mistake:'m6 6 12 12 M18 6 6 18', miss:'M5 5h14v14H5Z m3 4 8 6 m0-6-8 6',
+    blunder:'M6 6 18 18 M18 6 6 18 M4 12h3 m10 0h3',
+    book:'M3 5c4-1 7 0 9 3 2-3 5-4 9-3v13c-4-1-7 0-9 2-2-2-5-3-9-2Z M12 8v12',
+    forced:'M4 12h15 m-6-6 6 6-6 6'
+  };
+  return '<span class="grade-mark" style="--grade:' + CL[c].c + ';--grade-ink:' + CL[c].t + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (paths[c] || paths.forced) + '"/></svg></span>';
+}
 function drawReport() {
   const box = $('#report'), a = G.acc, me = getMe(), cnt = { w: {}, b: {} };
   const expanded = ['rp-more', 'rgdef', 'rp-advanced'].map(c => box.querySelector('.' + c)?.open || false);
@@ -598,9 +621,10 @@ function drawReport() {
   const res = G.H.Result || '*', won = c => (res === '1-0' && c === 'w') || (res === '0-1' && c === 'b');
   const avatar = c => '<span class="rp-avatar ' + c + '" aria-hidden="true">' + (S.pieces === 'symbols' ? (c === 'w' ? '♔' : '♚') : '<img alt="" src="' + esc(pieceUrl(S.pieces, c + 'k')) + '">') + '</span>';
   const pl = c => '<div class="rp-pl' + (me === c ? ' me' : '') + '"><div class="rp-who"><span class="nm">' + avatar(c) + '<b>' + esc(name(c)) + '</b></span>' + (me === c ? '<span class="chip">You</span>' : '') + (won(c) ? '<span class="chip win">Won</span>' : '') + '</div>' +
-    '<div class="rp-acc">' + fx(a && a[c]) + (a && a[c] != null ? '%' : '') + '</div><div class="rp-sub">Accuracy' + (G.acpl && G.acpl[c] != null ? ' · ' + (G.acpl[c] / 100).toFixed(2) + ' pawns lost per move' : '') + '</div>' +
+    '<div class="rp-acc">' + fx(a && a[c]) + (a && a[c] != null ? '%' : '') + '</div><div class="rp-sub">' + (c === 'w' ? 'White' : 'Black') + ' accuracy</div>' +
     (done && G.grate && G.grate[c] != null ? '<div class="rp-gr"><span class="mu" title="A relative estimate based mainly on accuracy, with pawn loss and available player rating considered. It is not an official rating.">Game estimate</span> <b>' + G.grate[c] + '</b>' + (eloOf(c) ? ' <span class="mu">· rated ' + eloOf(c) + '</span>' : '') + '</div>' : '') + '</div>';
   let s = (G.refining ? refining() : busy ? progress() : !done ? '<p class="mu">' + (G.an.some(x => x !== undefined) ? 'Part of this game is analysed. Finish the analysis for the full report.' : 'Analyse this game to get the report.') + '</p>' : '');
+  let insight = '';
   if (done) {
     const priority = { blunder:3, miss:2, mistake:1 };
     const target = G.cls.map((c, k) => ({ c, k, side:G.moves[k].color }))
@@ -617,21 +641,22 @@ function drawReport() {
         .map(c => ({ p, c, v:G.phAcc[c][i] }))).sort((x, y) => y.v - x.v)[0];
       advice = best ? esc(name(best.c)) + ' scored ' + best.v.toFixed(1) + '% in the ' + best.p.toLowerCase() + '. Review a few moves to see which ideas worked.' : 'Step through the game and compare each move with the engine’s alternatives.';
     }
-    s += '<div class="rp-insight"><span class="crab m-happy" aria-hidden="true">' + CRAB_SVG + '</span><p><b>Coach’s note</b><br>' + advice + '</p></div>';
+    insight = '<div class="rp-insight"><span class="crab m-happy" aria-hidden="true">' + CRAB_SVG + '</span><p><b>Coach’s note</b><br>' + advice + '</p></div>';
   }
-  s += '<div class="rp-top">' + pl('w') + pl('b') + '</div>';
+  s += '<section class="review-scorecard" aria-label="Game scorecard"><div class="scorecard-head"><h2>Game scorecard</h2><button class="pri rp-start" type="button" data-report-start>' + (done ? 'Start review' : 'Explore board') + ' <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div><div class="rp-top">' + pl('w') + pl('b') + '</div>';
   // classification table: icon | name | White | Black
   // column heads in words: You / Them when one side is yours, else White / Black
   const mine = getMe(), hd = col => mine ? (col === mine ? 'You' : 'Them') : (col === 'w' ? 'White' : 'Black');
   s += '<div class="rg"><span></span><span class="rg-h">Move ratings</span>' + ['w', 'b'].map(col => '<span class="rg-c" title="' + esc(name(col)) + '"><span class="av ' + col + '"></span>' + hd(col) + '</span>').join('');
   const row = c => {
     const w = cnt.w[c] || 0, b = cnt.b[c] || 0;
-    return '<span class="rg-i">' + badge(c) + '</span><span class="rg-n">' + CL[c].n + '</span>' +
+    return '<span class="rg-i">' + gradeMark(c) + '</span><span class="rg-n">' + CL[c].n + '</span>' +
       ['w', 'b'].map(col => { const v = col === 'w' ? w : b; return '<button type="button" class="rg-v' + (v ? '' : ' z') + '" data-c="' + c + '" data-s="' + col + '"' + (v ? '' : ' disabled') + ' aria-label="' + v + ' ' + CL[c].n + ' by ' + esc(name(col)) + '">' + v + '</button>'; }).join('');
   };
-  const primary = ['book', 'best', 'excellent', 'mistake', 'miss', 'blunder'];
+  const primary = [...['brilliant', 'great'].filter(c => cnt.w[c] || cnt.b[c]), 'best', 'excellent', 'good', 'tricky', 'inaccuracy', 'mistake', 'miss', 'blunder', 'book'];
   s += primary.filter(c => CL[c]).map(row).join('') + '</div>';
-  s += '<details class="rp-more"' + (expanded[0] ? ' open' : '') + '><summary>More move ratings</summary><div class="rg">' + ORD.filter(c => !primary.includes(c)).map(row).join('') + '</div></details>';
+  if (ORD.some(c => !primary.includes(c) && (cnt.w[c] || cnt.b[c]))) s += '<details class="rp-more"' + (expanded[0] ? ' open' : '') + '><summary>Other move ratings</summary><div class="rg">' + ORD.filter(c => !primary.includes(c) && (cnt.w[c] || cnt.b[c])).map(row).join('') + '</div></details>';
+  s += '</section>' + insight;
   s += '<details class="rgdef"' + (expanded[1] ? ' open' : '') + '><summary>What the ratings mean</summary><dl>' + RDEF.filter(([c]) => CL[c]).map(([c, d]) => '<dt>' + badge(c) + CL[c].n + '</dt><dd>' + d + '</dd>').join('') + '</dl></details>';
   s += '<details class="rp-advanced"' + (expanded[2] ? ' open' : '') + '><summary>Advanced stats</summary>';
   // phases
@@ -673,14 +698,14 @@ function drawReport() {
   const outK = G.cls.lastIndexOf('book') + 1;
   s += '<h3 class="rp-h">Opening</h3><p class="op">' + esc(G.open || 'Unknown opening') + (G.eco ? ' <span class="chip">' + esc(G.eco) + '</span>' : '') + (outK < G.moves.length && outK > 0 ? '<br><span class="mu">Left the book with ' + label(G.fens[outK], G.moves[outK]) + '</span>' : '') + '</p>';
   if (T) s += '<h3 class="rp-h">Clock</h3><div class="clk-leg"><span><i style="background:var(--s1)"></i>White</span><span><i style="background:var(--s2)"></i>Black</span></div><div id="clockBox" class="chart"><svg id="clockSvg" role="img" aria-label="Clock time left after each move"></svg><div class="tip" hidden></div></div>';
-  s += '</details><button class="pri rp-start" type="button" data-report-start>Start review</button>';
+  s += '</details>';
   box.innerHTML = s;
   if (S.tab === 'report') drawClock();
 }
 const advStr = v => v == null ? '–' : v >= 1000 ? 'Mate' : v <= 0 ? '–' : '+' + (v / 100).toFixed(1);
 const thinkBtn = o => o.maxK >= 0 ? '<button type="button" class="lnk" data-k="' + o.maxK + '" title="' + esc(numSan(G.fens[o.maxK], G.moves[o.maxK].san)) + '">' + fmtDur(o.max) + '</button>' : '–';
 function showBoard() { $('#board').scrollIntoView({ block:'start' }); }
-function reportJump(p) { go(p); tab('analysis'); if (innerWidth <= 860) showBoard(); }
+function reportJump(p) { go(p); tab('analysis'); if (innerWidth < 1000) showBoard(); }
 function reportClick(e) {
   if (e.target.closest('[data-report-start]')) {
     go(0); tab('analysis'); showBoard(); $('#nNext').focus({ preventScroll:true }); return;

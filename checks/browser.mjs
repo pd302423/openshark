@@ -51,8 +51,8 @@ for (const [mobile, width] of [[true, 320], [true, 390], [false, 1360]]) {
     assert.ok(await page.locator('#rvHead').isVisible());
     assert.ok(await page.locator('#graph path.gw').count());
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await report.locator('.rp-more summary').click();
-    assert.ok(await report.locator('.rp-more .rg').isVisible());
+    assert.ok(await report.locator('.review-scorecard > .rg').isVisible());
+    assert.ok(await report.getByText('Tricky', { exact:true }).isVisible());
     await report.locator('.rp-advanced summary').click();
     assert.ok(await report.getByText('Accuracy by phase').isVisible());
     await report.locator('button[data-c]:enabled').first().click();
@@ -67,6 +67,10 @@ for (const [mobile, width] of [[true, 320], [true, 390], [false, 1360]]) {
       await page.locator('.ptabs [data-t=report]').click();
       await page.locator('#graph').click({ position: { x:50, y:30 } });
       assert.equal(await page.locator('.ptabs [data-t=analysis]').getAttribute('aria-selected'), 'true');
+      await page.locator('[data-review-back]').click();
+      await page.evaluate(async () => (await import('./js/review.js')).review.goto(2));
+      assert.equal(await page.locator('.ptabs [data-t=analysis]').getAttribute('aria-selected'), 'true');
+      assert.ok(await page.locator('#board').isVisible());
     }
   });
 }
@@ -118,7 +122,7 @@ async function open(t, first, games = [], options = {}) {
       voice: false, preset: 'quick', threads: 1, ...settings,
     }));
   }, { first, existing: game(1).pgn, holdSnapshots, settings });
-  await page.goto(origin + '/#' + hash);
+  await page.goto(origin + '/' + (hash ? '#' + hash : ''));
   await page.locator('#app.ready').waitFor({ state: 'attached' });
   return page;
 }
@@ -136,14 +140,15 @@ test('mobile review keeps the current move across tabs and uses the low-memory e
     return [pool.size, pool.engines[0].hw, options.Threads, options.Hash];
   });
   assert.deepEqual(limits, [1, 16, 1, 16]);
+  await page.locator('[data-report-start]').click();
   await page.locator('#nNext').click();
   await page.locator('[data-t=analysis]').click();
   assert.equal(await page.locator('#moves .mc.on').getAttribute('data-p'), '1');
   await page.locator('#nNext').click();
   assert.equal(await page.locator('#moves .mc.on').getAttribute('data-p'), '2');
   await page.locator('[data-t=report]').click();
-  await page.locator('#nPrev').click();
   await page.locator('[data-t=analysis]').click();
+  await page.locator('#nPrev').click();
   assert.equal(await page.locator('#moves .mc.on').getAttribute('data-p'), '1');
   assert.ok(await page.locator('#coachSlot #coach').isVisible());
 });
@@ -306,8 +311,10 @@ test('change manual source and import PGN after a failed check on a phone', asyn
   await page.locator('#pgnIn').fill('[Date "2026.12.19"]\n[White "Eve"]\n[Black "Frank"]\n\n1.e4 e5 1-0');
   await page.locator('#impGo').click();
   await waitForData(page, async () => (await (await import('./js/store.js')).db.all()).length === 1);
+  await page.locator('#vReview').waitFor({ state:'visible' });
   source.fail = false;
   await page.evaluate(() => { location.hash = 'library'; });
+  await page.locator('#vLibrary').waitFor({ state:'visible' });
   await page.locator('#vLibrary .sync-change').click();
   assert.equal(await page.locator('#syncUsername').inputValue(), 'Alice');
   await page.locator('#syncSource').selectOption('lichess');
@@ -554,6 +561,7 @@ test('filtered export includes games beyond page one, retaining comments', async
 
 test('touch pickup owns the first frame, keeps highlights and releases cleanly', async t => {
   const page = await open(t, null, [], { mobile:true, hash:'review', settings:{ anim:'slow', sound:'off' } });
+  await page.locator('[data-report-start]').click();
   const session = await page.context().newCDPSession(page);
   const touch = (type, point) => session.send('Input.dispatchTouchEvent', { type, touchPoints:point ? [point] : [] });
   const board = page.locator('#board'), held = board.locator('.pc.drag');
@@ -669,6 +677,7 @@ test('crab voice is opt-in and reads only the latest note with a local voice', a
 test('crab waits for installed voices and falls back to readable text on errors', async t => {
   const page = await open(t, null, [], { hash:'review', settings:{ tab:'analysis' } });
   await fakeSpeech(page, false);
+  await page.locator('.ptabs [data-t=analysis]').click();
   const voice = page.getByRole('button', { name:'Crab voice' });
   await voice.click();
   assert.equal(await page.evaluate(() => lines.length), 0);
@@ -752,4 +761,41 @@ test('phone offers confirmed recovery after local game storage is lost', async t
   await waitForData(page, async () => !(await import('./js/watch.js')).manualSync.recoverable);
   assert.ok(await page.evaluate(async id => !!await (await import('./js/store.js')).db.get(id), oldId));
   assert.equal(await page.evaluate(async id => !!await (await import('./js/store.js')).db.get(id), deletedId), false);
+});
+
+test('default startup selects latest saved game while deep links retain their route', async t => {
+  const page = await open(t, null, [], { hash:null, settings:{ syncOn:false, welcomed:true } });
+  const ids = await page.evaluate(async () => {
+    const { parseGame, meta } = await import('./js/pgn.js');
+    const { db } = await import('./js/store.js');
+    const make = (date, player) => meta(parseGame('[Date "' + date + '"]\n[White "Alice"]\n[Black "' + player + '"]\n\n1.e4 e5 *'), 'pgn');
+    const old = make('2025.01.01', 'Old'), recent = make('2026.01.01', 'Recent');
+    await db.putMany([recent, old]);
+    return { old:old.id, recent:recent.id };
+  });
+  await page.reload();
+  await waitForData(page, async () => !!(await import('./js/review.js')).review.game?.rec);
+  assert.equal(await page.evaluate(async () => (await import('./js/review.js')).review.game.rec.id), ids.recent);
+  await page.evaluate(id => {
+    const settings = JSON.parse(localStorage.getItem('cgr.settings'));
+    settings.lastId = id; localStorage.setItem('cgr.settings', JSON.stringify(settings));
+  }, ids.old);
+  await page.goto(origin + '/#review');
+  await page.reload();
+  await page.locator('#app.ready').waitFor({ state:'attached' });
+  assert.equal(await page.evaluate(async () => (await import('./js/review.js')).review.game.rec.id), ids.recent);
+  await page.goto(origin + '/#library');
+  await page.locator('#vLibrary').waitFor({ state:'visible' });
+  assert.equal(new URL(page.url()).hash, '#library');
+});
+
+test('late cloud hydration does not replace a user-selected review', async t => {
+  const page = await open(t, 'games', [game(901)], { hash:null, holdSnapshots:true, cloud:true });
+  await page.waitForFunction(() => window.releaseSnapshots?.games && window.releaseSnapshots?.prefs);
+  await page.keyboard.press('Tab');
+  await page.evaluate(async () => { await (await import('./js/review.js')).review.openSample(); });
+  const selected = await page.evaluate(async () => (await import('./js/review.js')).review.game.rec?.id);
+  await page.evaluate(() => { window.releaseSnapshots.games(); window.releaseSnapshots.prefs(); });
+  await waitForData(page, async () => (await (await import('./js/store.js')).db.all()).length > 0);
+  assert.equal(await page.evaluate(async () => (await import('./js/review.js')).review.game.rec?.id), selected);
 });

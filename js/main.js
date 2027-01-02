@@ -21,6 +21,7 @@ import { hush } from './voice.js';
 
 const VIEWS = ['review', 'library', 'stats', 'tactics', 'coach', 'account', 'notfound'];
 const NAMES = { review: 'Review', library: 'Library', stats: 'Stats', tactics: 'Tactics', coach: 'Coach', account: 'Account' };
+let updateLatestStrip = () => {};
 let failed = null;   // the page that could not be shown, and why
 function route() {
   const [v0, sub] = (location.hash.slice(1) || 'review').split('/'), v = v0 || 'review', view = VIEWS.includes(v) ? v : 'notfound';
@@ -58,14 +59,28 @@ async function open(o) {
   if (!r) return;
   location.hash = 'review';
   try { await review.openRec(r, o.analyse || (r.sum ? null : S.preset)); } catch (e) { toast(e.message); return; }
+  updateLatestStrip();
   if (o.ply != null) { if (o.practise) review.practise(o.ply, o.practise.n ? o.practise : null); else review.goto(o.ply + 1); }
-  else if (r.sum) review.firstMistake();
 }
 
 /* One action shared by Review and Library. A manual check never changes automatic import settings. */
 function syncControls() {
   const dialog = $('#dSync'), form = $('#syncSetupForm');
   let extraError = '';
+  const latestMatch = $('#latestMatch'), latestOpen = $('#latestOpen');
+  const updateLatest = () => {
+    const r = library.games[0];
+    const selected = !!r && review.game?.rec?.id === r.id;
+    latestMatch.hidden = !r || selected;
+    latestOpen.hidden = selected;
+    if (!r) return;
+    $('#latestPair').textContent = (r.white || 'White') + ' vs ' + (r.black || 'Black');
+    const when = library.timeOf(r);
+    $('#latestDate').textContent = when ? new Date(when).toLocaleDateString() : '';
+  };
+  updateLatestStrip = updateLatest;
+  latestOpen.onclick = () => { const r = library.games[0]; if (r) open({ rec:r }); };
+  bus.on('library-loaded', updateLatest); updateLatest();
   for (const panel of $$('.sync-panel')) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'sync-recover'; b.textContent = 'Recover missing games'; b.hidden = true;
     b.onclick = async () => {
@@ -94,7 +109,7 @@ function syncControls() {
     const current = selection();
     const cloudPending = running && r?.cloud.state === 'checking';
     const live = watch.on() && current?.source === S.watchSite && current.username.toLowerCase() === S.watchUser.toLowerCase();
-    let text = 'Check for new games and cloud updates.';
+    let text = '';
     if (running && !cloudPending) text = 'Checking for new games and cloud updates…';
     else if (extraError) text = extraError;
     else if (r) {
@@ -120,7 +135,8 @@ function syncControls() {
       else if (S.watchErr) text = 'The last check failed: ' + S.watchErr + '.';
       else if (S.watchLast) text = 'OpenShark checked ' + S.watchSite + ' ' + ago(S.watchLast) + '.';
     }
-    if (current) {
+    if (!r && S.watchErr) text = 'Live sync: ' + S.watchErr + '.';
+    if (current && (r || S.watchErr)) {
       const latest = library.latestFrom(current.source, current.username);
       const time = latest && (latest.ended || (latest.date && library.timeOf(latest)));
       const known = latest ? latest.white + ' vs ' + latest.black + (time ? ' · ' + (latest.ended ? new Date(time).toLocaleString() : new Date(time).toLocaleDateString() + ' (date only)') : '') : 'None saved on this device';
@@ -131,11 +147,11 @@ function syncControls() {
     const hiddenByFilters = added > 0 && library.filtersActive;
     $('#syncShowAll').hidden = !hiddenByFilters;
     if (hiddenByFilters) text += ' Filters may hide new games.';
-    for (const b of $$('.sync-now')) { b.disabled = running; b.textContent = cloudPending ? 'Checking cloud…' : running ? 'Syncing…' : 'Sync now'; }
+    for (const b of $$('.sync-now')) { b.disabled = running; b.querySelector('.sync-label').textContent = cloudPending ? 'Checking cloud…' : running ? 'Syncing…' : 'Sync now'; }
     for (const b of $$('.sync-change')) b.disabled = running;
     for (const b of $$('.sync-recover')) b.hidden = running || !manualSync.recoverable;
     for (const b of $$('.sync-import')) b.hidden = running || !r?.errors?.some(e => e.source === current?.source);
-    for (const el of $$('.sync-now-status')) if (el.textContent !== text) el.textContent = text;
+    for (const el of $$('.sync-now-status')) { el.hidden = !text; if (el.textContent !== text) el.textContent = text; }
   }
   async function run(options) {
     if (manualSync.busy) return;
@@ -339,6 +355,18 @@ async function boot() {
   if (sync.available && !S.syncOn && !S.welcomed) { location.replace('signin.html' + location.hash); return; }
   if (typeof Chess === 'undefined') { $('#bootErr').hidden = false; return; }
   const boot = task('Loading OpenShark');
+  // Automatic selection applies only to an untouched, default-route startup.
+  let autoLatest = !location.hash || location.hash === '#review', startupReady = false;
+  const stopAuto = e => { if (e.isTrusted) autoLatest = false; };
+  document.addEventListener('pointerdown', stopAuto, { capture:true });
+  document.addEventListener('keydown', stopAuto, { capture:true });
+  addEventListener('hashchange', () => { autoLatest = false; });
+  bus.on('library-loaded', () => {
+    if (!startupReady || !autoLatest) return;
+    const latest = library.games[0];
+    if (latest && review.game?.rec?.id !== latest.id) review.openRec(latest, null).then(updateLatestStrip).catch(() => {});
+    if (!S.syncOn) autoLatest = false;
+  });
   analysisBar();
   review.init(); library.init(open); stats.init({ games: () => library.games, open });
   tactics.init({ games: () => library.games, open }); trainer.init({ games: () => library.games }); importer.init(open);
@@ -362,9 +390,20 @@ async function boot() {
   watch.init(() => library.games);
   sync.init();
   const all = await library.load();
-  const last = S.lastId && all.find(r => r.id === S.lastId);
+  const last = autoLatest ? all[0] : S.lastId && all.find(r => r.id === S.lastId);
   try { if (last) await review.openRec(last, null); else await review.openSample(); }
   catch (e) { console.error(e); toast('The sample game could not be loaded.'); }
+  startupReady = true;
+  // A snapshot may have arrived while the sample was opening.
+  if (autoLatest && library.games[0] && review.game?.rec?.id !== library.games[0].id) await review.openRec(library.games[0], null);
+  updateLatestStrip();
+  if (!S.syncOn) autoLatest = false;
+  else sync.ready().then(async () => {
+    if (!autoLatest) return;
+    // Reload after hydration so a delayed listener cannot leave the initial selection stale.
+    await library.load();
+    autoLatest = false;
+  }).catch(() => { autoLatest = false; });
   route();
   $('#app').classList.add('ready'); boot.done();
   if (!(await db.ok())) toast('This browser is blocking storage, so games will not be kept after you close the tab.', 6000);

@@ -1,0 +1,120 @@
+/* Supporting workspaces share the review palette and keep their own layouts. */
+#vLibrary, #vStats, #vAccount { max-width: 1440px; margin-inline: auto; }
+#vLibrary .vh, #vStats .vh { align-items: center; margin-bottom: 16px; gap: 12px; }
+#vLibrary .vh h1, #vStats .vh h1, #accBody h1 { font-size: clamp(27px, 3vw, 38px); letter-spacing: -.035em; }
+#vLibrary .sync-panel { margin-bottom: 20px; }
+#vLibrary .lib-tools { background: var(--p1); padding: 12px; border: 1px solid var(--line-hi); border-radius: 12px; box-shadow: none; }
+#vLibrary .lib-batch { background: var(--p1); border: 1px solid var(--line-hi); box-shadow: none; padding: 12px 16px; }
+#vLibrary .lib-list { border: 0; background: transparent; box-shadow: none; overflow: visible; }
+#vLibrary .lday { background: transparent; border: 0; padding: 20px 2px 9px; }
+#vLibrary .lday h3 { font-size: 17px; }
+#vLibrary .gr {
+  background: var(--p1); border: 1px solid var(--line-hi); border-radius: 12px;
+  margin-bottom: 8px; padding: 14px; gap: 8px 14px;
+  grid-template-columns: 84px 72px minmax(145px, 1fr) 135px 90px 50px 44px;
+  grid-template-areas: "th tc pp sc rv tm dx" "th tc mt mt mt mt dx" "grades grades grades grades grades grades grades";
+}
+#vLibrary .gr .th .mb { width: 84px; }
+#vLibrary .gr .tc { display: grid; justify-content: center; }
+#vLibrary .gr .mt { border: 0; padding: 0; }
+#vLibrary .gr .gopen button { min-height: 44px; width: 100%; }
+#vLibrary .gr .dx > button { width: 44px; height: 44px; }
+.lib-grades { grid-area: grades; border-top: 1px solid var(--line); padding-top: 4px; }
+.lib-grades summary { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; min-height: 44px; cursor: pointer; color: var(--mu); font-weight: 600; font-size: 13px; }
+.lib-grades summary::before { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); margin-right: 2px; }
+.lib-grades[open] summary::before { transform: rotate(45deg); }
+.lib-grades[open] > div { padding: 4px 0; }
+.lib-grades > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+.grade-side { font-size: 12px; font-weight: 700; color: var(--mu); min-width: 44px; }
+.grade-count { display: inline-flex; gap: 5px; align-items: center; color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+.grade-count i { width: 8px; height: 8px; background: var(--grade); border-radius: 3px; }
+.grade-count b { font-weight: 700; }
+#vLibrary .lib-foot { padding-top: 16px; border-top: 1px solid var(--line); }
+#vLibrary .lib-foot .danger { margin-left: auto; }
+
+/* Filters stay above the data. On wider screens they share a single line. */
+#vStats .stf { align-items: end; gap: 10px; }
+#vStats .stf label, #vStats .pctl { color: var(--mu); font-weight: 600; }
+#vStats .tiles { gap: 10px; }
+#vStats .tile { border-radius: 10px; box-shadow: none; }
+#statsBody { overflow-wrap: anywhere; }
+#vAccount #accBody { max-width: 1050px; margin-inline: auto; }
+#vAccount .acc-hd { padding: 8px 0 20px; border-bottom: 1px solid var(--line-hi); }
+#vAccount .acc-hd .ava { width: 60px; height: 60px; }
+#vAccount .acc-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+#vAccount .acc-grid .card { box-shadow: none; border-radius: 12px; }
+#vAccount .kv { overflow-wrap: anywhere; }
+#vCoach .co-sec, #vTactics .tx-b { line-height: 1.55; }
+#vCoach .co-bots { gap: 10px; }
+#vCoach .co-sech, #vTactics .tx-hd, #vCoach .tx-hd { gap: 10px; }
+#vCoach .co-sec { border-top: 1px solid var(--line-hi); padding-top: 18px; }
+#vCoach .co-bc { box-shadow: none; }
+#vTactics.no-puzzle { display: block; max-width: 850px; margin-inline: auto; }
+#vTactics.no-puzzle .bcol { display: none; }
+#vTactics.no-puzzle .tx-p { width: 100%; }
+#vTactics.no-puzzle .tx-p { display: flex; flex-direction: column; }
+#vTactics.no-puzzle .tx-h { order: -1; border-top: 0; border-bottom: 1px solid var(--line); }
+#vTactics.no-puzzle .tx-b { order: 0; }
+#dImport .dlg, #dSettings .dlg { gap: 16px; }
+#dImport .dh, #dSettings .dh { padding-bottom: 12px; border-bottom: 1px solid var(--line-hi); }
+#dImport #impPgnP, #dImport #impSiteP { display: grid; gap: 12px; }
+#dSettings #setBody section { border-top: 1px solid var(--line); padding-top: 14px; }
+#dImport textarea { min-height: 180px; }
+#dImport .seg { display: flex; }
+#dImport .seg button { flex: 1; }
+#dImport .dlg > .fr:last-child { padding-top: 12px; border-top: 1px solid var(--line-hi); }
+#dSettings .dh, #dImport .dh { align-items: center; }
+:is(#vLibrary,#vStats,#vAccount,#vCoach,#vTactics,#dImport,#dSettings) :is(button,.btn,select,input:not([type=checkbox])) { min-height: 44px; }
+:is(#vLibrary,#vStats,#vAccount,#vCoach,#vTactics,#dImport,#dSettings) :focus-visible { outline: 2px solid var(--acc2); outline-offset: 3px; }
+
+@media (max-width: 1050px) {
+  #vLibrary .gr {
+    grid-template-columns: 74px minmax(0,1fr) auto 44px;
+    grid-template-areas: "th pp sc dx" "th mt mt mt" "th tc rv rv" "grades grades grades grades";
+    gap: 8px 10px;
+  }
+  #vLibrary .gr .th .mb { width: 74px; }
+  #vLibrary .gr .tc { display: flex; justify-content: start; }
+  #vLibrary .gr .tm { display: none; }
+  #vLibrary .gr .gopen { justify-self: end; }
+}
+@media (max-width: 680px) {
+  #vLibrary .vh { flex-wrap: wrap; }
+  #vLibrary .vh h1 { margin-right: auto; }
+  #vLibrary .lib-tools { padding: 8px; margin-bottom: 8px; }
+  #vLibrary .lib-batch { padding: 10px; margin-bottom: 8px; }
+  #vLibrary .lib-batch .fr { width: 100%; }
+  #vLibrary .gr {
+    grid-template-columns: 56px minmax(0,1fr) 44px;
+    grid-template-areas: "th pp dx" "sc sc sc" "mt mt mt" "grades grades grades" "tc rv rv";
+    padding: 10px; gap: 8px;
+  }
+  #vLibrary .gr .th .mb { width: 56px; }
+  #vLibrary .gr .sc { justify-content: start; }
+  #vLibrary .gr .gopen { justify-self: stretch; }
+  #vLibrary .gr .mt .op span { white-space: normal; }
+  #vLibrary .gr .tc { font-size: 12px; }
+  #vLibrary .gr .pl { gap: 5px; }
+  #vLibrary .lib-foot .danger { margin-left: 0; }
+  #vAccount .acc-grid { grid-template-columns: 1fr; }
+  #vAccount .acc-chess { order: -1; }
+  #vAccount .acc-hd { gap: 10px; }
+  #vAccount .acc-hd .ava { width: 48px; height: 48px; }
+  #vStats .vh { display: grid; grid-template-columns: 1fr; }
+  #vStats .stf { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  #vStats .stf .pctl { grid-column: 1 / -1; }
+  #vStats .stf .per { flex-wrap: wrap; }
+  #vStats .stf .per button { flex: 1 1 20%; padding-inline: 5px; min-height: 44px; }
+  #vStats .stf .per select { flex: 1 1 100%; min-height: 44px; }
+  #vStats .tiles { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #vStats .tile { padding: 10px; }
+  #vCoach .co-bots { grid-template-columns: 1fr; }
+  #dImport .dlg, #dSettings .dlg { padding: 14px; }
+  #dImport .fr2, #dSettings .fr2 { grid-template-columns: 1fr; }
+  #dImport .seg button { padding-inline: 6px; }
+  #dImport .dlg > .fr:last-child .pri { flex: 1; }
+  #dSettings .dh, #dImport .dh { position: sticky; top: 0; z-index: 2; background: var(--p1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#vLibrary,#vStats,#vAccount,#vCoach,#vTactics,#dImport,#dSettings) * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

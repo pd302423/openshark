@@ -1,0 +1,21 @@
+/* App navigation and the return-to-game strip. */
+.logo svg{display:block;width:22px;height:22px}
+.sync-panel{gap:10px 12px;align-items:center}
+.latest-match:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 16px;flex:1 1 300px;min-width:0;padding:2px 12px 2px 2px}
+.latest-match .latest-label{color:var(--mu);font-size:12px;font-weight:700;grid-column:1}
+.latest-match strong{font-size:15px;line-height:1.35;overflow-wrap:anywhere;grid-column:1}
+.latest-date{color:var(--mu);font-size:12px;grid-column:1}
+.latest-open{grid-column:2;grid-row:1 / span 3;min-height:44px;padding:0 14px;background:var(--p3);color:var(--ink);white-space:nowrap}
+.sync-panel button{min-height:44px}
+.sync-now-status{flex:1 1 100%;line-height:1.45}
+.snav a,.sbtn,.simp,.sacct,.tava,.top .icon,.top #bInstall{min-height:44px}
+:focus-visible{outline:3px solid var(--acc2);outline-offset:3px}
+::selection{background:var(--acc-soft);color:var(--ink)}
+@media(min-width:861px){#app{padding-left:200px}.side{width:200px}.snav a{min-height:44px}}
+@media(max-width:560px){.latest-match:not([hidden]){flex-basis:100%;padding:0 0 10px;border-bottom:1px solid var(--line-hi)}.sync-panel .sync-now,.sync-panel .sync-change{flex:1 1 auto}.bnav a{min-height:52px}.top .icon,.top #bInstall,.tava{min-width:44px;min-height:44px}}
+@media(prefers-reduced-motion:reduce){.bnav svg,.snav a{transition:none}}
+.sync-panel{padding:5px 8px;gap:6px 10px;background:transparent;border:0;border-bottom:1px solid var(--line-hi);border-radius:0}
+.sync-panel .sync-now,.sync-panel .sync-change{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px}
+.sync-panel svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sync-panel .sync-now-status:not([hidden]){flex:1 1 100%;padding:0 4px 4px}
+@media(max-width:560px){.top .brand span:last-child{display:inline}.top .brand{gap:7px;font-size:16px}.sync-panel{padding:3px 4px;align-items:center}.sync-panel .sync-now,.sync-panel .sync-change{flex:0 0 auto}.latest-match:not([hidden]){flex-basis:100%}}

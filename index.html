@@ -16,13 +16,16 @@
 <link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&text=%E2%99%94%E2%99%95%E2%99%96%E2%99%97%E2%99%98%E2%99%99%E2%99%9A%E2%99%9B%E2%99%9C%E2%99%9D%E2%99%9E%E2%99%9F&display=swap">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/workspace.css">
+<link rel="stylesheet" href="css/review.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" integrity="sha512-xRllwz2gdZciIB+AkEbeq+gVhX8VB8XsfqeFbUh+SzHlN96dEduwtTuVuc2u9EROlmW9+yhRlxjif66ORpsgVA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
 <div id="app">
 <aside class="side" aria-label="Main menu">
-  <a class="brand" href="#review"><span class="logo" aria-hidden="true">♞</span><span>OpenShark</span></a>
+  <a class="brand" href="#review"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 20h14M7 20l1-4h8l1 4M8 16l1-4-2-2 3-5 5 1 3 4-2 6M9 9l3 1M13 7h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>OpenShark</span></a>
   <nav class="snav" aria-label="Views">
     <a href="#review" data-v="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 12h16M12 4v16" stroke="currentColor" stroke-width="2"/><path d="M4 4h8v8H4zM12 12h8v8h-8z" fill="currentColor" opacity=".45"/></svg><span>Review</span></a>
     <a href="#library" data-v="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4v16H5zM10 4h4v16h-4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 5.2l3.8-1 3.7 15.4-3.8 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Library</span><span class="cnt libN"></span></a>
@@ -38,7 +41,7 @@
   <a class="sacct" href="#account" data-v="account" id="sAcct"><span class="ava" id="sAva" aria-hidden="true"></span><span class="sat"><b id="sName">Account</b><span id="sSub" class="mu">Not signed in</span></span></a>
 </aside>
 <header class="top">
-  <a class="brand" href="#review"><span class="logo" aria-hidden="true">♞</span><span>OpenShark</span></a>
+  <a class="brand" href="#review"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M5 20h14M7 20l1-4h8l1 4M8 16l1-4-2-2 3-5 5 1 3 4-2 6M9 9l3 1M13 7h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>OpenShark</span></a>
   <nav class="tnav" aria-label="Views">
     <a href="#review" data-v="review">Review</a>
     <a href="#library" data-v="library">Library <span class="cnt libN" id="libN"></span></a>
@@ -62,8 +65,9 @@
 <p id="bootErr" class="card boot-err" hidden>The chess library could not load. It comes from cdnjs.cloudflare.com, so check your internet connection and reload.</p>
 
 <main id="vReview" class="view rv" aria-label="Review">
-  <div class="sync-panel"><button type="button" class="sync-now">Sync now</button><button type="button" class="sync-change">Change site or username</button><span class="sync-now-status" role="status" aria-live="polite">Check for new games and cloud updates.</span><button type="button" class="sync-import" hidden>Import PGN</button></div>
+  <div class="sync-panel"><div class="latest-match" id="latestMatch" hidden><span class="latest-label">Latest game</span><strong id="latestPair"></strong><span class="latest-date" id="latestDate"></span><button type="button" class="latest-open" id="latestOpen">Review game</button></div><button type="button" class="sync-now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 10a7 7 0 0 1 12-3l3 5M19 14a7 7 0 0 1-12 3l-3-5"/></svg><span class="sync-label">Sync now</span></button><button type="button" class="sync-change" aria-label="Change site or username"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M13 4v6M11 14v6"/></svg><span>Source</span></button><span class="sync-now-status" role="status" aria-live="polite">Check for new games and cloud updates.</span><button type="button" class="sync-import" hidden>Import PGN</button></div>
   <section class="bcol" aria-label="Board">
+    <button type="button" class="review-back" data-review-back>← Game report</button>
     <div class="pbar" id="pTop"></div>
     <div class="bwrap"><div class="evb" id="evb" aria-hidden="true"><i></i><span></span></div><div id="board" role="application" aria-label="Chess board. Drag a piece, or click it and then a square, to try a move. Right-click squares to draw arrows."></div></div>
     <div class="pbar" id="pBot"></div>
@@ -81,10 +85,10 @@
   </section>
   <section class="panel" aria-label="Review panel">
     <div class="rhead" id="rvHead"></div>
-    <div class="graph-caption"><b>Game evaluation</b><span>Tap the graph to jump to a move</span></div>
-    <div class="gbox" id="graphBox"><svg id="graph" role="img" aria-label="Evaluation graph. The light area is White's winning chances. Click to jump to a move."></svg><div class="tip" id="graphTip" hidden></div></div>
     <div class="ptabs" role="tablist"><button type="button" role="tab" data-t="report">Report</button><button type="button" role="tab" data-t="analysis">Analysis</button></div>
     <div class="tabc" id="report" role="tabpanel"><div class="skel" aria-hidden="true"><div class="skw"><div class="sk-g2"><div class="sk-card"><span class="sk sq" style="width:40px;height:40px"></span><span class="sk" style="width:50%;height:28px"></span><span class="sk" style="width:80%;height:8px"></span></div><div class="sk-card"><span class="sk sq" style="width:40px;height:40px"></span><span class="sk" style="width:50%;height:28px"></span><span class="sk" style="width:80%;height:8px"></span></div></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:45%;height:12px"></span><span class="sk" style="width:20px;height:12px"></span><span class="sk" style="width:20px;height:12px"></span></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:45%;height:12px"></span><span class="sk" style="width:20px;height:12px"></span><span class="sk" style="width:20px;height:12px"></span></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:45%;height:12px"></span><span class="sk" style="width:20px;height:12px"></span><span class="sk" style="width:20px;height:12px"></span></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:45%;height:12px"></span><span class="sk" style="width:20px;height:12px"></span><span class="sk" style="width:20px;height:12px"></span></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:45%;height:12px"></span><span class="sk" style="width:20px;height:12px"></span><span class="sk" style="width:20px;height:12px"></span></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:45%;height:12px"></span><span class="sk" style="width:20px;height:12px"></span><span class="sk" style="width:20px;height:12px"></span></div></div></div><span class="sr-only" role="status">Loading…</span></div>
+    <div class="graph-caption"><b>Game evaluation</b><span>Tap the graph to jump to a move</span></div>
+    <div class="gbox" id="graphBox"><svg id="graph" role="img" aria-label="Evaluation graph. The light area is White's winning chances. Click to jump to a move."></svg><div class="tip" id="graphTip" hidden></div></div>
     <div class="tabc" id="analysis" role="tabpanel" hidden>
       <div class="coach" id="coach" aria-live="polite"></div>
       <div class="live" id="live"></div>
@@ -101,7 +105,7 @@
       Export PGN
     </button>
   </div>
-  <div class="sync-panel"><button type="button" class="sync-now">Sync now</button><button type="button" class="sync-change">Change site or username</button><span class="sync-now-status" role="status" aria-live="polite">Check for new games and cloud updates.</span><button type="button" class="sync-import" hidden>Import PGN</button><button type="button" id="syncShowAll" hidden>Show all games</button></div>
+  <div class="sync-panel"><button type="button" class="sync-now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 10a7 7 0 0 1 12-3l3 5M19 14a7 7 0 0 1-12 3l-3-5"/></svg><span class="sync-label">Sync now</span></button><button type="button" class="sync-change" aria-label="Change site or username"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M13 4v6M11 14v6"/></svg><span>Source</span></button><span class="sync-now-status" role="status" aria-live="polite">Check for new games and cloud updates.</span><button type="button" class="sync-import" hidden>Import PGN</button><button type="button" id="syncShowAll" hidden>Show all games</button></div>
   <div class="card lib-tools" id="libTools">
     <input type="search" id="libQ" placeholder="Search players, openings, dates" aria-label="Search games">
     <button type="button" id="libFBtn" class="fbtn" aria-expanded="false" aria-controls="libTools">Filters</button>

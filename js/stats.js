@@ -51,6 +51,7 @@ export const stats = {
     new ResizeObserver(debounce(() => { if (!$('#vStats').hidden && data) charts(); }, 120)).observe($('#vStats'));
     // a game finishing analysis updates the page in place, once things settle, without moving it
     bus.on('library', debounce(() => { if (!$('#vStats').hidden) draw(true); }, 1500));
+    bus.on('library-loaded', () => { if (!$('#vStats').hidden) draw(); });
     bus.on('summary-refresh', st => {
       const el = $('#mvRefresh');
       if (el) el.textContent = st.running ? 'Updating move ratings… ' + st.done + ' of ' + st.total : '';
@@ -74,7 +75,7 @@ function span() {
     if (a && b && a > b) [a, b] = [b, a];
     return [a ? dayStart(a) : 0, b ? nextDay(b) : Infinity];
   }
-  return +F.period ? [Date.now() - +F.period * 864e5, Infinity] : [0, Infinity];
+  return +F.period ? [Date.now() - +F.period * 864e5, Infinity] : [-Infinity, Infinity];
 }
 const oneDay = () => F.period === 'today' || F.period === 'yest' || (F.period === 'day' && /^\d{4}-\d\d-\d\d$/.test(F.day));
 function gather() {

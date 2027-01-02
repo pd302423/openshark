@@ -321,6 +321,7 @@ function bars(fen) {
 }
 function say(mood, text) { if (!P) return; P.mood = mood; P.msg = text; draw(true); }
 function draw(quick) {
+  $('#vTactics').classList.toggle('no-puzzle', !P && !loading);
   const solvedN = st ? st.ok : 0, pct = st && st.n ? Math.round(100 * st.ok / st.n) : 0;
   const last = st ? st.hist.slice(-20) : [];
   $('#txHead').innerHTML = '<div class="tx-hd"><div><h2>Tactics</h2><p class="mu sm">Puzzles from your own games</p></div>' +

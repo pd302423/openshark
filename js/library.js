@@ -4,7 +4,7 @@ import { S, setS, meColor } from './settings.js';
 import { db, unpack } from './store.js';
 import { parseGame, meta, tcLabel, libraryPgn } from './pgn.js';
 import { analyzer, isDone } from './analyzer.js';
-import { reviewGame, summary, SUMMARY_VERSION } from './classify.js';
+import { reviewGame, summary, SUMMARY_VERSION, CL, ORD } from './classify.js';
 import { PRESETS, perPos } from './engine.js';
 import { pieceUrl, THEMES } from './board.js';
 import { sync } from './sync.js';
@@ -243,13 +243,19 @@ function draw() {
     }
     h += '<div class="gr" role="row" data-id="' + esc(r.id) + '">' +
       '<button type="button" class="th" data-act="open" aria-label="Review this game"><span class="mb" data-fen-of="' + esc(r.id) + '" data-or="' + (c || 'w') + '"></span></button>' +
-      '<span class="tc" title="' + esc(cap(r.speed)) + '">' + (SPEED_ICON[r.speed] || SPEED_ICON.rapid) + '<span>' + esc(tcLabel(r.tc) || (r.speed === 'other' ? 'No clock' : cap(r.speed))) + '</span></span>' +
+      '<span class="tc" title="' + esc(cap(r.speed)) + '">' + (r.speed === 'other' && !r.tc ? '' : (SPEED_ICON[r.speed] || SPEED_ICON.rapid) + '<span>' + esc(tcLabel(r.tc) || cap(r.speed)) + '</span>') + '</span>' +
       '<span class="pp">' + nm('w', r.white, r.welo) + nm('b', r.black, r.belo) + '</span>' +
       '<span class="sc"><span class="scg">' + ac('w') + '<b>' + sc[0] + '</b>' + ac('b') + '<b>' + sc[1] + '</b></span>' + (o ? '<i class="ri ' + o + '" title="' + { w: 'You won', l: 'You lost', d: 'Draw' }[o] + '">' + { w: '+', l: '−', d: '=' }[o] + '</i>' : '') + '</span>' +
       '<span class="gopen"><button type="button" data-act="open" class="sm' + (s ? '' : ' pri') + '" title="' + (s ? 'Analysed: open the review' : 'Not analysed yet: open it and analyse') + '">' + (s ? 'Review' : 'Analyse') + '</button></span>' +
       '<span class="tm mu" title="' + esc(niceDate(r.date)) + '">' + (r.date ? (/^\d\d:\d\d/.test(r.time || '') ? clock(t) : '') : '–') + '</span>' +
       '<span class="dx"><button type="button" data-act="menu" class="sm ghost" aria-label="More for this game" aria-haspopup="menu" aria-expanded="false">' + DOTS + '</button></span>' +
-      '<span class="mt">' + [r.opening ? '<span class="op" title="' + esc((r.eco ? r.eco + ' ' : '') + r.opening) + '">' + BOOK + '<span>' + esc(r.opening) + '</span></span>' : '', moves ? plural(moves, 'move') : '', how, acc].filter(Boolean).join('<i class="dot">·</i>') + '</span></div>';
+      '<span class="mt">' + [r.opening ? '<span class="op" title="' + esc((r.eco ? r.eco + ' ' : '') + r.opening) + '">' + BOOK + '<span>' + esc(r.opening) + '</span></span>' : '', moves ? plural(moves, 'move') : '', how, acc].filter(Boolean).join('<i class="dot">·</i>') + '</span>' +
+      (s?.cnt ? '<details class="lib-grades"><summary>Move grades' +
+        ['brilliant','great','tricky','blunder','miss','mistake'].filter(k => (s.cnt.w?.[k] || 0) + (s.cnt.b?.[k] || 0) > 0).map(k =>
+          '<span class="grade-count" style="--grade:' + CL[k].c + '"><i></i>' + esc(CL[k].n) + ' <b>' + ((s.cnt.w?.[k] || 0) + (s.cnt.b?.[k] || 0)) + '</b></span>').join('') +
+        '</summary>' + ['w','b'].map(side =>
+        '<div><span class="grade-side">' + (side === 'w' ? 'White' : 'Black') + '</span>' +
+        ORD.filter(k => s.cnt[side]?.[k] > 0).map(k => '<span class="grade-count" style="--grade:' + CL[k].c + '"><i></i>' + esc(CL[k].n) + ' <b>' + s.cnt[side][k] + '</b></span>').join('') + '</div>').join('') + '</details>' : '') + '</div>';
   }
   if (list.length > shown) h += '<p class="more"><button type="button" data-act="more">Show ' + Math.min(200, list.length - shown) + ' more</button></p>';
   box.innerHTML = h;
