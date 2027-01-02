@@ -10,6 +10,10 @@ Stockfish runs on your device. You can review games without an account. If you s
 
 ![The analysis tab: coach note for 16. Qb8+, rated brilliant, and the move list](docs/analysis.png)
 
+## MCP integration
+
+The optional [OpenShark MCP package](mcp/README.md) provides local stdio and token-protected self-hosted HTTP access. From the repository root, run `npm ci --prefix mcp`, then configure your MCP client as described in its README. An owner-private Site worker can also be built for inline data; it does not run Stockfish or read your local library.
+
 ## Use it in your browser
 
 Open **<https://pd302423.github.io/openshark/>** on a computer, tablet or phone. Choose to continue without signing in, or sign in to sync across devices.
