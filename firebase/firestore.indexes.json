@@ -1,0 +1,1 @@
+{"indexes":[{"collectionGroup":"friendships","queryScope":"COLLECTION","fields":[{"fieldPath":"from","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"}]},{"collectionGroup":"friendships","queryScope":"COLLECTION","fields":[{"fieldPath":"to","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"}]}],"fieldOverrides":[]}

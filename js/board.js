@@ -30,7 +30,7 @@ export class Board {
     this.el = el; this.o = o; this.orient = 'w'; this.set = 'cburnett'; this.speed = 'normal'; this.coords = true; this.hlLast = true;
     this.pcs = new Map(); this.sel = null; this.dests = new Map(); this.movable = null;
     this.marks = { arrows: [], circles: [] }; this.auto = []; this.badge = null; this.pm = false; this.pre = null; this.last = null; this.check = null; this.fen = null; this.hover = null;
-    this._lastPw = 0; this._lastDpr = 0; this._dragRect = null;
+    this._lastPw = 0; this._lastDpr = 0; this._dragRect = null; this._hlJ = ''; this._ovJ = ''; this._animating = false; this._bound = [];
     el.classList.add('cb');
     el.innerHTML = '<div class="cb-hl"></div><div class="cb-co" aria-hidden="true"></div><div class="cb-pc"></div><svg class="cb-ov" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="cb-pr" hidden></div>';
     [this.hl, this.co, this.pc, this.ov, this.pr] = el.children;
@@ -39,8 +39,17 @@ export class Board {
     // Keep the board a whole number of device pixels per square, so squares, pieces and highlights line up at any zoom.
     if (el.parentElement && window.ResizeObserver) {
       const schedule = () => { cancelAnimationFrame(this.sf); this.sf = requestAnimationFrame(() => this.snap()); };
-      this.ro = new ResizeObserver(schedule); this.ro.observe(el.parentElement); addEventListener('resize', schedule);
+      this.ro = new ResizeObserver(schedule); this.ro.observe(el.parentElement);
+      this._on(window, 'resize', schedule);
     }
+  }
+  _on(target, type, fn, opts) { target.addEventListener(type, fn, opts); this._bound.push([target, type, fn, opts]); }
+  destroy() {
+    cancelAnimationFrame(this.sf);
+    this.ro?.disconnect(); this.ro = null;
+    this.endDrag();
+    for (const [t, type, fn, opts] of this._bound) t.removeEventListener(type, fn, opts);
+    this._bound = [];
   }
   snap() {
     const el = this.el, p = el.parentElement, r = devicePixelRatio || 1;
@@ -90,9 +99,10 @@ export class Board {
     const keep = new Map(), gone = [], come = [];
     for (const [sq, o] of this.pcs) {
       if (this.drag?.el === o.el) { keep.set(sq, o); continue; }
-      for (const a of o.el.getAnimations()) a.cancel();
+      if (this._animating) for (const a of o.el.getAnimations()) a.cancel();
       if (next.get(sq) === o.code) { o.el.classList.remove('drag'); o.el.style.transform = this.tr(sq); keep.set(sq, o); } else gone.push({ sq, el: o.el, code: o.code });
     }
+    this._animating = !!dur;
     for (const [sq, code] of next) if (!keep.has(sq)) come.push({ sq, code });
     const pairs = [], mv = anim && anim.move;
     if (mv) {
@@ -164,8 +174,8 @@ export class Board {
     if (this.pre) h += q(this.pre.from, 'pm') + q(this.pre.to, 'pm');
     if (this.check) h += q(this.check, 'ck');
     if (this.sel) { h += q(this.sel, 'sl'); for (const d of this.dests.get(this.sel) || []) h += q(d, this.pcs.has(d) ? 'dt cap' : 'dt'); }
-    this.hl.innerHTML = h;
-    if (this.hover) this.hl.appendChild(this.hoverMark);
+    if (h !== this._hlJ) { this._hlJ = h; this.hl.innerHTML = h; }
+    if (this.hover && !this.hoverMark.parentNode) this.hl.appendChild(this.hoverMark);
   }
   drawOv() {
     const ctr = sq => { const [x, y] = this.xy(sq); return [x * 100 + 50, y * 100 + 50]; };
@@ -177,20 +187,20 @@ export class Board {
       const b = this.badge, [x, y] = this.xy(b.sq), bx = Math.min(x * 100 + 86, 778), by = Math.max(y * 100 + 14, 22);
       s += '<g class="bdg' + (this.bFresh ? ' pop' : '') + '" style="transform-origin:' + bx + 'px ' + by + 'px"><circle cx="' + bx + '" cy="' + by + '" r="21" fill="' + b.c + '" stroke="#fff" stroke-width="3"/><text x="' + bx + '" y="' + (by + 1) + '" fill="' + b.t + '" font-size="' + (b.s.length > 1 ? 17 : 23) + '" font-weight="800" text-anchor="middle" dominant-baseline="central">' + b.s + '</text></g>';
     }
-    this.ov.innerHTML = s;
+    if (s !== this._ovJ) { this._ovJ = s; this.ov.innerHTML = s; }
   }
 
   bind() {
     const el = this.el;
-    el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('pointerdown', e => this.down(e));
-    addEventListener('pointermove', e => this.moveP(e));
-    addEventListener('pointerup', e => this.up(e));
+    this._on(el, 'contextmenu', e => e.preventDefault());
+    this._on(el, 'pointerdown', e => this.down(e));
+    this._on(window, 'pointermove', e => this.moveP(e));
+    this._on(window, 'pointerup', e => this.up(e));
     const cancel = e => { if (this.drag?.id === e.pointerId) this.endDrag(); };
-    addEventListener('pointercancel', cancel);
-    el.addEventListener('lostpointercapture', cancel);
-    addEventListener('blur', () => this.endDrag());
-    addEventListener('scroll', () => { this._dragRect = null; }, { passive: true, capture: true });
+    this._on(window, 'pointercancel', cancel);
+    this._on(el, 'lostpointercapture', cancel);
+    this._on(window, 'blur', () => this.endDrag());
+    this._on(window, 'scroll', () => { if (this.drag) this._dragRect = null; }, { passive: true, capture: true });
   }
   down(e) {
     if (this.drag || !this.pr.hidden || !e.isPrimary) return;
@@ -210,6 +220,7 @@ export class Board {
         this.drag = { sq, el: p.el, id: e.pointerId, x: e.clientX, y: e.clientY, was };
         if (e.isTrusted) this.el.setPointerCapture(e.pointerId);
         p.el.classList.add('drag');
+        this.o.onDrag && this.o.onDrag(true);
         this.moveP(e); e.preventDefault();
       }
       this.drawHl();
@@ -235,6 +246,7 @@ export class Board {
     this.hoverMark.remove();
     d.el.classList.remove('drag'); d.el.style.transform = this.tr(d.sq);
     if (this.el.hasPointerCapture(d.id)) this.el.releasePointerCapture(d.id);
+    this.o.onDrag && this.o.onDrag(false);
   }
   up(e) {
     if (e.button === 2 && this.rs) { const sq = this.sqAt(e.clientX, e.clientY); this.toggleMark(this.rs, sq); this.rs = null; return; }

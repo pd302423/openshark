@@ -1,7 +1,6 @@
 // The Coach's bots as characters: a pixel avatar, a personality, a voice (the description voice/make_lines.py gives the
-// voice model) and the lines each one says during a game. The bots never give advice: they react to the game. The crab
-// coach speaks after the game. Every line has a recording, sounds/lines/<who>/<event>-<n>.mp3, made from this file.
-// Original characters, drawn and written for OpenShark.
+// voice model) and the lines each one says during a game. The bots never give advice: they react to the game. Your chosen
+// bot coach speaks after the game. Original characters, drawn and written for OpenShark.
 
 // A pixel picture from half-rows (the left 8 columns, mirrored to 16) or full 16-column rows. '.' is empty.
 function pixels(rows, pal, mirror = true) {
@@ -33,6 +32,103 @@ const TORTOISE = pixels([
   'sggkwggg', 'sggggggg', 'sgggggmm', '.sgggggg', '..gggggg', '..ffgggg', '..ff....', '........',
 ], { s: '#5f7f35', h: '#86a94f', g: '#bccb79', l: '#7d8a45', k: '#1f2414', w: '#f3f5e6', m: '#6b7a3a', f: '#a3b465' });
 
+export const COACH_AVATAR = FOX;
+
+// 12 additional original coach avatars (24 total with the 12 playable bots).
+const SHARK = pixels([
+  '.......a', '......aa', '.....aaa', '....aaaa', '...aaaaa', '..aabbaa', '.aabbbba', '.akwbbba',
+  '.aabwwww', '.abwwwww', '.abwkwkw', '..abwwww', '..aabbbb', '...aaabb', '....a..a', '........',
+], { a:'#497aa8', b:'#7eb2db', w:'#eef6fc', k:'#172638' });
+
+const KNIGHT_PC = pixels([
+  '......bb..bb....', '.....bwwbbwwb...', '....bwwwwwwwb...', '...bwkwwwwwwbb..',
+  '..bwwwwwwwwwwbb.', '.bwwwwwwwwgwwbb.', '.bwwwwwwgggwwbb.', '..bbb..bwwwwwbb.',
+  '.......bwwwwwwb.', '......bwwwwwwwb.', '.....bwwwwwwwwb.', '....bwwwwwwwwwb.',
+  '....bbbbbbbbbbb.', '...bgggggggggggb', '..bbbbbbbbbbbbbb', '................',
+], { b:'#2e3a4c', w:'#eef2f7', k:'#1a2230', g:'#f2c14e' }, false);
+
+const QUEEN_PC = pixels([
+  '.......p', '..p...py', '..y...yy', '..yy.yyy', '.pyyyyyy', '..yyyyyy', '..ggrggg', '...eeeee',
+  '..eeeeee', '..eeeeee', '...eeeee', '..eeeeee', '.eeeeeee', '.yyyyyyy', '.eeeeeee', '........',
+], { p:'#fff4d6', y:'#f2c14e', g:'#58b368', r:'#e05a6d', e:'#4f7e6e' });
+
+const ROOK_PC = pixels([
+  '........', '.ss.ss.s', '.ss.ss.s', '.sssssss', '.sddddds', '..sssss.', '..sswws.', '..sswds.',
+  '..sswds.', '..sssss.', '..sddds.', '..sssss.', '.sssssss', '.sddddds', '.sssssss', '........',
+], { s:'#98a6b8', d:'#5f6e82', w:'#dce6f2' });
+
+const CAT = pixels([
+  '........', '.a......', '.aa.....', '.apa...a', '.appaaaa', '.aaaaaaa', '.aayyaaa', '.aaykyaa',
+  '.aaaaaaa', '.aawwwpw', '.aawwwww', '..awwwwa', '..aabbaa', '...abba.', '........', '........',
+], { a:'#545d6e', p:'#f2a6b3', y:'#f5d061', k:'#1b1f27', w:'#eef1f6', b:'#7e899e' });
+
+const RED_PANDA = pixels([
+  '........', '.ww.....', '.wrr...r', '.wrrrrrr', '.rrrrrrr', 'rrwrrwrr', 'rrkrrwrr', 'rrkrrwwr',
+  'rrwwwwwr', '.rwwkkww', '.rwwwwww', '..rddddd', '..rdwwwd', '...ddddd', '...dd.dd', '........',
+], { r:'#d96838', w:'#f7efe4', k:'#241816', d:'#733829' });
+
+const FROG = pixels([
+  '........', '.gggg...', 'gwwwwg..', 'gwkkwggg', 'gwkkwggg', 'gggggggg', 'gppggggg', 'ggkggggg',
+  'gggkkkkk', '.ggggggg', '..ggllgg', '..ggllgg', '...gggg.', '..gg..gg', '........', '........',
+], { g:'#68b85b', w:'#f4faef', k:'#1e301b', p:'#f29fa5', l:'#a8de8a' });
+
+const WHALE = pixels([
+  '......c.', '.....c.c', '.......c', '...bbbbb', '..bbbbbb', '.bbbbbbb', '.bwbbbbb', 'bbkbbbbb',
+  'bbbbbbbb', 'bbwwwwww', '.bbwwwww', '..bwwwww', '...bbbbb', '....b..b', '........', '........',
+], { c:'#8ad8ff', b:'#4e86c6', w:'#edf5fc', k:'#152438' });
+
+const CAPY = pixels([
+  '.......g', '......oo', '......oo', '.bb.bbbb', '.bbbbbbb', '.bbllbbb', '.bbkkbbb', '.bbbbbdd',
+  '.bbbbbdd', '.bbbbddd', '..bbbbbb', '..bbbllb', '..bbbbbb', '..bb..bb', '........', '........',
+], { g:'#6db856', o:'#f5ad42', b:'#b08256', l:'#d4a87a', k:'#2e2118', d:'#6e4d35' });
+
+const BEAR = pixels([
+  '........', '.bb.....', 'bllb.bbb', 'bllbbbbb', '.bbbbbbb', '.bbbbbbb', '.bbkbbll', '.bbbbbll',
+  '.bbbbwkk', '.bbbbwww', '.bbbbbll', '..bbbbbb', '..bbllbb', '..bb..bb', '........', '........',
+], { b:'#946444', l:'#cfa37c', k:'#261812', w:'#efe0ce' });
+
+const WOLF = pixels([
+  '........', '.a......', '.ap....a', '.app.aaa', '.aaaaaaa', '.aawwaaa', '.awkwaaa', '.aawwaaa',
+  'awwwwwww', '.awwwwww', '..awwwkk', '..awwwww', '...awwwa', '...a..aa', '........', '........',
+], { a:'#8d9cb0', p:'#d9e2ec', w:'#f2f6fb', k:'#2a9df4' });
+
+const ASTRO = pixels([
+  '.......y', '.......a', '....wwww', '..wwwwww', '.wwddddw', '.wddccdw', '.wddccdw', '.wddccdw',
+  '.wwddddw', '..wwwwww', '..wbggbw', '..wggggw', '...wwww.', '..ww..ww', '........', '........',
+], { y:'#f5c34a', a:'#9aa8ba', w:'#edf2f7', d:'#1e2a3c', c:'#67e8f9', b:'#4e86c6', g:'#7ec850' });
+const OWL = pixels([
+  '.a....a.', '.aa..aa.', '.aaaaaa.', 'aabbbbaa', 'abwwwwba', 'awwekkwa', 'awwekkwa', 'abwwwwba',
+  'aabkkbaa', '.aabbaaa', '.aabaaaa', '.aabaaba', '.aabbbaa', '..aaaaaa', '..bb..bb', '........',
+], { a:'#758ad2', b:'#4e5f9d', w:'#e9efff', k:'#242b49' });
+const LYNX = pixels([
+  '.a....a.', '.aa..aa.', '.aaaaaa.', 'aappppaa', 'aaawwaaa', 'aakwwkaa', 'aakwwkaa', 'aawwwwaa',
+  '.aawwaa.', '.aakkaa.', '..aaaaaa', '..apapaa', '.aapapaa', '.aabbbba', '..bb.bbb', '........',
+], { a:'#e0b273', b:'#976845', p:'#f5dcb3', w:'#fff2d8', k:'#35261f' });
+const DRAGON = pixels([
+  '...a....', '..aa....', '..aaaaaa', '.aabbbba', 'aabwwbba', 'aabkwbba', 'aaabbbba', '.aaaaaaa',
+  '..aabbaa', '.aaabbba', 'aaabbbba', 'aabbabba', '.aabbbaa', '.aa..aaa', '..a..aa.', '........',
+], { a:'#d96b64', b:'#8f4347', w:'#ffdfaa', k:'#36232e' });
+const BADGER = pixels([
+  '........', '....bb..', '...bwwb.', '..bbwwbb', '..bwwwwb', '.bbwkwwb', '.bwwwwww', '.bwwwwkk',
+  '..bwwwwk', '..bbbbbb', '.bbssbbb', '.bbssbbb', '.bssssbb', '..bbbbbb', '..bb..bb', '........',
+], { b:'#526268', w:'#eef2f5', k:'#1c2226', s:'#68b8b0' });
+const PENGUIN = pixels([
+  '........', '.....bbb', '....bbbb', '...bwwww', '...bwkwb', '...bwyyy', '...bwwww', '..bbwwww',
+  '..bbwwww', '..bbbwww', '..bbbwww', '...bbwww', '...bbbbb', '....y..y', '...yy..y', '........',
+], { b:'#3e658e', w:'#edf3f8', k:'#152230', y:'#f2b84b' });
+const RACCOON = pixels([
+  '........', '..aa....', '.aapa...', '.aappaaa', '.aawwaaa', '.akkwwka', '.akwkkwk', '.aakkkkw',
+  '..awwwww', '..aabbba', '..abwwba', '..abwwba', '..aabbbb', '...aabaa', '...kk.kk', '........',
+], { a:'#8a95a5', p:'#d4dce6', w:'#f2f4f7', k:'#22262e', b:'#f2b84b' });
+const BAT = pixels([
+  '........', '.....aa.', '....aapa', 'aa..aapa', 'aaa.aapp', 'aabbaapp', 'aabbbwkp', '.aabbbww',
+  '.aabbbww', '..aabbpp', '...aaabb', '....aabb', '.....a.a', '.....b..', '........', '........',
+], { a:'#7d5294', b:'#4e315e', p:'#c782d8', w:'#f8ebff', k:'#1d1024' });
+const FALCON = pixels([
+  '.....aaa', '....aabb', '...aabbb', '...aabwb', '...abwkb', '...abbbb', '....byyy', '...abbby',
+  '..aabbbb', '.aabbbww', '.aabbbww', '..aabbbb', '...aabba', '....b..b', '...yy..y', '........',
+], { a:'#b55f42', b:'#e68961', w:'#fff1e6', k:'#291712', y:'#f2c14e' });
+
 // kind: the training mode the bot plays (trainer.js). col: its colour in the app.
 export const CHARS = {
   rematch: {
@@ -59,7 +155,72 @@ export const CHARS = {
     quote: 'I don’t go down easily.',
     voice: 'A deep, slow, gravelly old man, calm and stubborn, unhurried and steady, with a dry sense of humour.',
   },
+  tempo: {
+    id: 'ember', name: 'Ember', role: 'King attacker', col: '#d96b64', svg: DRAGON,
+    about: 'A fire dragon who chases checks, sacrifices initiative, and hunts the king among sound moves.',
+    quote: 'Keep the king on the run.',
+    voice: '',
+  },
+  position: {
+    id: 'sable', name: 'Sable', role: 'Positional player', col: '#758ad2', svg: OWL,
+    about: 'A patient owl who favours central squares, harmony, and active minor pieces among sound choices.',
+    quote: 'Every square matters.',
+    voice: '',
+  },
+  tactics: {
+    id: 'dash', name: 'Dash', role: 'Tactical scout', col: '#e0b273', svg: LYNX,
+    about: 'A sharp lynx who jumps on loose pieces, checks, forks, and forcing sequences.',
+    quote: 'Spot the loose piece.',
+    voice: '',
+  },
+  endgame: {
+    id: 'bram', name: 'Bram', role: 'Endgame grinder', col: '#68b8b0', svg: BADGER,
+    about: 'A steady badger who welcomes trades when ahead, activates the king, and pushes passed pawns.',
+    quote: 'Trade down and win the race.',
+    voice: '',
+  },
+  solid: {
+    id: 'mira', name: 'Mira', role: 'Solid defender', col: '#79b9f2', svg: PENGUIN,
+    about: 'A calm penguin who castles early, protects every pawn, and waits for you to overextend.',
+    quote: 'No weaknesses. Try again.',
+    voice: '',
+  },
+  gambit: {
+    id: 'pip', name: 'Pip', role: 'Gambit trickster', col: '#f2b84b', svg: RACCOON,
+    about: 'A mischievous raccoon who grabs open files, pushes central pawns, and keeps positions wild.',
+    quote: 'Count the tempo, not the pawn.',
+    voice: '',
+  },
+  knight: {
+    id: 'vesper', name: 'Vesper', role: 'Knight outpost', col: '#c782d8', svg: BAT,
+    about: 'A nimble bat who loves closed centres, tricky forks, and manoeuvring knights to deep outposts.',
+    quote: 'Mind the hops in the dark.',
+    voice: '',
+  },
+  bishop: {
+    id: 'sol', name: 'Sol', role: 'Diagonal sniper', col: '#e68961', svg: FALCON,
+    about: 'A keen falcon who opens long diagonals and keeps both bishops sweeping across the board.',
+    quote: 'Clear lines belong to me.',
+    voice: '',
+  },
 };
+export const EXTRA_AVATARS = [
+  { id:'shark', name:'Finn', role:'OpenShark mascot', col:'#7eb2db', svg:SHARK },
+  { id:'knightpc', name:'Valen', role:'White knight', col:'#eef2f7', svg:KNIGHT_PC },
+  { id:'queenpc', name:'Lyra', role:'Royal queen', col:'#f2c14e', svg:QUEEN_PC },
+  { id:'rookpc', name:'Bastion', role:'Fortress rook', col:'#98a6b8', svg:ROOK_PC },
+  { id:'cat', name:'Nori', role:'Midnight cat', col:'#f5d061', svg:CAT },
+  { id:'redpanda', name:'Momo', role:'Red panda', col:'#d96838', svg:RED_PANDA },
+  { id:'frog', name:'Sage', role:'Pond frog', col:'#68b85b', svg:FROG },
+  { id:'whale', name:'Atlas', role:'Blue whale', col:'#4e86c6', svg:WHALE },
+  { id:'capy', name:'Yuzu', role:'Calm capybara', col:'#f5ad42', svg:CAPY },
+  { id:'bear', name:'Bruno', role:'Grizzly bear', col:'#b8825a', svg:BEAR },
+  { id:'wolf', name:'Fen', role:'Arctic wolf', col:'#8d9cb0', svg:WOLF },
+  { id:'astro', name:'Nova', role:'Star bot', col:'#67e8f9', svg:ASTRO },
+];
+export const COACH_AVATARS = [...Object.values(CHARS), ...EXTRA_AVATARS];
+export const coachEntry = id => COACH_AVATARS.find(c => c.id === id) || CHARS.leak;
+export const coachAvatar = id => coachEntry(id).svg || COACH_AVATAR;
 export const COACH_VOICE = 'A warm, friendly, upbeat man in his thirties, a chess coach, clear and encouraging, at a relaxed pace.';
 export const charOf = kind => CHARS[kind] || CHARS.leak;
 
@@ -148,6 +309,140 @@ export const LINES = {
     look: ['Click any move in the list to see it on the board.'],
   },
 };
+// Text for the newer personalities works cleanly with or without recorded audio.
+const newLines = {
+  ember: {
+    hello: ['Ember here. Let’s bring the heat.', 'Watch your king. I love a good chase.'],
+    takes: ['Burned right through that one.', 'Mine now. Keep up.'],
+    ouch: ['Sharp reply! That singed a scale.', 'Good catch. I’ll light another fire.'],
+    gift: ['Opening lines toward your king? Yes please.', 'A spark is all I need!'],
+    nice: ['Solid defence. You cooled that down.', 'Impressive! Right past the flames.'],
+    check: ['Check! Feel the heat.', 'Check! Where does your king go now?'],
+    checked: ['My king? Quick, find cover.', 'Okay, you brought the fire to me.'],
+    ahead: ['The attack is rolling now.', 'Your king looks wide open.'],
+    behind: ['Time to regroup and rekindle.', 'Still plenty of sparks left.'],
+    takeback: ['Second try? Go ahead.', 'Back before the smoke cleared.'],
+    win: ['Checkmate! Caught in the blaze.', 'Game over — too hot to hold.'],
+    lose: ['Well defended! You put out the fire.', 'Clean win. My attack fizzled.'],
+    draw: ['A draw. Stalemated in the embers.', 'No winner this round.'],
+    resign: ['Calling it early? Good sparring.', 'We’ll attack again soon.'],
+  },
+  sable: {
+    hello: ['Let’s find the quietest strong squares.', 'Harmony first, tactics second.'],
+    takes: ['A tidy exchange.', 'That improves my structure.'],
+    ouch: ['Well timed. You earned that square.', 'Fair trade for you.'],
+    gift: ['That softens your position.', 'A small gift, a long-term edge.'],
+    nice: ['A calm, accurate choice.', 'Textbook coordination.'],
+    check: ['Check. A precise tempo.', 'Check, keeping control.'],
+    checked: ['Check? Let me restore order.', 'I should shelter the king cleanly.'],
+    ahead: ['My pieces share every key line.', 'Slow squeeze in progress.'],
+    behind: ['I need better piece harmony.', 'Time to repair the structure.'],
+    takeback: ['Re-evaluating is wise.', 'Let’s inspect that square again.'],
+    win: ['Checkmate. Structure decided it.', 'A clean positional finish.'],
+    lose: ['Well played — your plan beat mine.', 'You outmanoeuvred me fairly.'],
+    draw: ['A balanced draw.', 'Equal squares, equal result.'],
+    resign: ['Resigned? Let’s review the turning point.', 'Good game.'],
+  },
+  dash: {
+    hello: ['Ready to spot tactics?', 'Eyes sharp — loose pieces don’t last long.'],
+    takes: ['Snatched that one!', 'Fast eyes, fast paws.'],
+    ouch: ['Whoa, you caught me sleeping!', 'Nice shot — right back at me.'],
+    gift: ['There’s my opening!', 'Ooh, a loose piece!'],
+    nice: ['Sharp calculation.', 'You spotted the threat right away.'],
+    check: ['Check! Forcing move.', 'Check — stay alert!'],
+    checked: ['Check? Let me trace the tactic.', 'Careful! Good counter-punch.'],
+    ahead: ['Every tactic is clicking.', 'The board is full of targets.'],
+    behind: ['Need to watch the counter-threats.', 'Time to dodge a trap.'],
+    takeback: ['One more look? Sure.', 'Let’s rewind that combination.'],
+    win: ['Checkmate! Clean tactic.', 'Snap — mate on the board.'],
+    lose: ['You found the sharper tactic!', 'Well calculated.'],
+    draw: ['A draw. Nobody blinked.', 'Balanced tactics!'],
+    resign: ['Good hustle. Check the review lines!', 'Next round, stay sharp.'],
+  },
+  bram: {
+    hello: ['Welcome to the endgame grind.', 'Small edges add up.'],
+    takes: ['One piece closer to a clean ending.', 'Happy to simplify.'],
+    ouch: ['Good counterplay there.', 'Fair grab. Keep watching the pawns.'],
+    gift: ['Every pawn counts in my world.', 'I’ll convert that slowly.'],
+    nice: ['Active play. That keeps it tough.', 'Nice precision.'],
+    check: ['Check. Centralising with tempo.', 'Check. Every tempo matters.'],
+    checked: ['Check? Let the king step aside.', 'I’ve held worse endings.'],
+    ahead: ['Time to trade down and march.', 'Passed pawns are hungry.'],
+    behind: ['I can still build a fortress.', 'Never resign an endgame early.'],
+    takeback: ['Rewind the pawn race.', 'Try a cleaner conversion.'],
+    win: ['Checkmate. Slow, steady, finished.', 'Textbooks love that conversion.'],
+    lose: ['You calculated the finish cleanly.', 'Well converted!'],
+    draw: ['A textbook draw.', 'Honours even in the ending.'],
+    resign: ['Fair enough. Review the pawn breaks.', 'Good sparring.'],
+  },
+  mira: {
+    hello: ['Play calm, stay safe.', 'Let’s see if you can crack the shell.'],
+    takes: ['Only what is safe to take.', 'A clean capture.'],
+    ouch: ['Nice breakthrough.', 'You found a real seam.'],
+    gift: ['Too ambitious — I’ll hold this.', 'That opened a door for me.'],
+    nice: ['Very patient move.', 'Hard to argue with that one.'],
+    check: ['Check. Safe and simple.', 'Check — still solid.'],
+    checked: ['Check? Calm defence holds.', 'Let me tuck away cleanly.'],
+    ahead: ['Steady advantage, zero risks.', 'Everything is defended twice.'],
+    behind: ['Time to dig in and simplify.', 'Let’s test your patience.'],
+    takeback: ['Calm second look.', 'Take your time.'],
+    win: ['Checkmate. Patience paid off.', 'Defence turns into victory.'],
+    lose: ['You broke through cleanly.', 'Well earned attack!'],
+    draw: ['A rock-solid draw.', 'Nothing slipped past either side.'],
+    resign: ['Good game — we can review it together.', 'Until next match.'],
+  },
+  pip: {
+    hello: ['Want to trade a pawn for chaos?', 'Keep your calculator warm!'],
+    takes: ['Yoink! Into the stash.', 'Shiny piece, thank you.'],
+    ouch: ['Hey, that was part of my trick!', 'Okay, rude!'],
+    gift: ['Chaos rewards the bold!', 'Don’t blink — that’s juicy!'],
+    nice: ['You saw right through my bluff!', 'Okay, fair defence.'],
+    check: ['Check! Catch me if you can.', 'Surprise check!'],
+    checked: ['Uh oh, my king got adventurous.', 'A counter-gambit!'],
+    ahead: ['Activity beats material every day!', 'Watch those open files!'],
+    behind: ['Maybe that pawn wasn’t free…', 'Still got one trick left!'],
+    takeback: ['Ooh, dodged my trap?', 'Try another wild line!'],
+    win: ['Checkmate! Gambits forever.', 'Tempo wins again!'],
+    lose: ['Refuted! Teach me that line.', 'Nicely calmed down.'],
+    draw: ['Perpetual chaos — a draw!', 'Even wildness ends square.'],
+    resign: ['Good game! Peek at the sharp lines.', 'Another round soon!'],
+  },
+  vesper: {
+    hello: ['Watch the knight squares tonight.', 'Ready for a tricky hop?'],
+    takes: ['Landed right on target.', 'Two forks for the price of one?'],
+    ouch: ['Spotted my perch!', 'Fair swap — watch the other knight.'],
+    gift: ['Perfect outpost left behind.', 'That knight just woke up.'],
+    nice: ['Clean control of the dark squares.', 'Nice prophylactic move.'],
+    check: ['Check from the shadows!', 'Watch the knight check!'],
+    checked: ['Flapped away in time.', 'Let me sidestep quietly.'],
+    ahead: ['My knights own the centre.', 'Too many forks to cover.'],
+    behind: ['Time to re-route quietly.', 'The night isn’t over yet.'],
+    takeback: ['Hop back and look again.', 'Take another angle.'],
+    win: ['Checkmate! Out of nowhere.', 'Good night — neat finish.'],
+    lose: ['You boxed my knights out.', 'Sharp defence!'],
+    draw: ['A quiet draw in the dark.', 'Well fought.'],
+    resign: ['Good sparring. Check the knight hops!', 'See you after dusk.'],
+  },
+  sol: {
+    hello: ['Let’s open some long diagonals.', 'Bishops love breathing room.'],
+    takes: ['Swept clean across the board.', 'Long reach wins that square.'],
+    ouch: ['Cut off my sightline!', 'Nice block on the diagonal.'],
+    gift: ['What a gift of an open diagonal.', 'I see all the way to your king.'],
+    nice: ['Smart way to blunt the bishop.', 'Clean blockade.'],
+    check: ['Check from across the board!', 'Long-range check!'],
+    checked: ['Stepping off the open line.', 'Fair warning!'],
+    ahead: ['Both diagonals belong to me.', 'Clear skies ahead.'],
+    behind: ['Need to free the bishops.', 'Locked position — tricky!'],
+    takeback: ['Shift the angle and retry.', 'Good idea checking that line.'],
+    win: ['Checkmate. Right down the diagonal.', 'Sniper finish.'],
+    lose: ['You shut down every line.', 'Well played!'],
+    draw: ['Opposite colours, equal draw.', 'A balanced horizon.'],
+    resign: ['Great game — let’s inspect the diagonals.', 'Ready whenever you are.'],
+  },
+};
+for (const [who, map] of Object.entries(newLines)) {
+  LINES[who] = map;
+}
 // a random line for an event, and its recording's path
 export function lineFor(who, ev, pickN = null) {
   const L = (LINES[who] || {})[ev]; if (!L || !L.length) return null;

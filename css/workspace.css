@@ -11,6 +11,7 @@
 #vLibrary .gr {
   background: var(--p1); border: 1px solid var(--line-hi); border-radius: 12px;
   margin-bottom: 8px; padding: 14px; gap: 8px 14px;
+  content-visibility: auto; contain-intrinsic-size: 0 112px;
   grid-template-columns: 84px 72px minmax(145px, 1fr) 135px 90px 50px 44px;
   grid-template-areas: "th tc pp sc rv tm dx" "th tc mt mt mt mt dx" "grades grades grades grades grades grades grades";
 }

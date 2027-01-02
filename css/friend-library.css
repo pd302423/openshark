@@ -1,0 +1,26 @@
+.friend-library-card, .friend-library-content {
+  background: var(--p1);
+  color: var(--ink);
+  padding: 18px;
+  border: 1px solid var(--line-hi);
+  border-radius: var(--r);
+}
+.friend-library-card { margin: 14px 0; box-shadow: var(--sh-sm); }
+.friend-library-card h2, .friend-library-content h2 { margin: 0 0 8px; letter-spacing: -.02em; }
+.friend-library-card p, .friend-library-content p { color: var(--mu); line-height: 1.5; margin: 0 0 12px; max-width: 64ch; }
+.friend-library-card button, .friend-library-content button { min-height: 44px; }
+.friend-library-dialog {
+  padding: 0;
+  width: min(580px, calc(100vw - 24px));
+  max-height: 85dvh;
+  overflow: auto;
+  border: 1px solid var(--line-hi);
+  border-radius: 16px;
+  background: var(--p1);
+  box-shadow: var(--sh-lg);
+}
+.friend-library-dialog::backdrop { background: rgba(7, 9, 13, .72); }
+.friend-library-content { border: 0; border-radius: 0; }
+.friend-library-rows { display: grid; gap: 8px; margin: 14px 0; }
+.friend-library-rows button { text-align: left; overflow-wrap: anywhere; justify-content: flex-start; white-space: normal; }
+.friend-library-content > button { margin-right: 8px; margin-top: 4px; }

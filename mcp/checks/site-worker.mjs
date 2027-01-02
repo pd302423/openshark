@@ -48,6 +48,6 @@ test('guide and HTTP errors', async () => {
   assert.equal((await handleRequest(new Request('https://example.test/mcp'))).status, 405);
   const bad = await handleRequest(new Request('https://example.test/mcp', { method:'POST', body:'{' }));
   assert.equal((await bad.json()).error.code, -32700);
-  const large = await handleRequest(new Request('https://example.test/mcp', { method:'POST', body:'x'.repeat(100001) }));
+  const large = await handleRequest(new Request('https://example.test/mcp', { method:'POST', body:'x'.repeat(1000001) }));
   assert.equal(large.status, 413);
 });

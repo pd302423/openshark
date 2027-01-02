@@ -13,6 +13,16 @@ export function speak(...lines) {
 }
 function next() {
   const l = queue.shift(); if (!l) { cur = null; return; }
+  if (['ember','sable','dash'].includes(l.who)) {
+    const synth = globalThis.speechSynthesis;
+    const voice = synth?.getVoices().find(v => v.localService && /^en(-|_)/i.test(v.lang));
+    if (!voice || !globalThis.SpeechSynthesisUtterance) { next(); return; }
+    const u = new SpeechSynthesisUtterance(l.text);
+    u.voice = voice; u.volume = Math.max(0, Math.min(1, S.volume ?? .8));
+    u.rate = l.who === 'dash' ? 1.12 : l.who === 'sable' ? .88 : 1;
+    u.onend = u.onerror = () => { if (cur === u) next(); };
+    cur = u; synth.speak(u); return;
+  }
   const a = new Audio(url(l));
   a.volume = Math.max(0, Math.min(1, (S.volume == null ? 0.8 : S.volume) * 1.15));
   a.onended = a.onerror = () => { if (cur === a) next(); };
@@ -25,5 +35,5 @@ export function after(...lines) {
   queue.push(...lines.filter(Boolean));
   if (!cur) next();
 }
-export function hush() { queue = []; if (cur) { cur.onended = cur.onerror = null; cur.pause(); cur = null; } }
+export function hush() { queue = []; if (cur) { if (typeof cur.pause === 'function') { cur.onended = cur.onerror = null; cur.pause(); } else { cur.onend = cur.onerror = null; globalThis.speechSynthesis?.cancel(); } cur = null; } }
 export const speaking = () => !!cur;

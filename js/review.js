@@ -1,10 +1,12 @@
 // The review screen: board, eval bar, players, coach, move list, report and eval graph.
 import { $, $$, esc, bus, throttle, fmtClock, fmtDur, niceDate, plural, toast, download, clamp } from './util.js';
+import { reviewExport } from './review-export.js';
 import { S, setS, meColor } from './settings.js';
 import { C, uo, rec, stm, oth, term, Wstm, Ww, cpW, evStr, scoreStr, sc, Wof, neg, numSan, sanOf, pvMoves, figSan, captured, mat, kingSq, setMe, getMe, moveNo, GL, VAL } from './chessx.js';
 import { CL, ORD, BAD, KEY, LISTED, FINE, art, rate, reviewGame, isDone, keyMoments, PHASES } from './classify.js';
 import { why, note, headline, TAGS } from './coach.js';
 import { talk, CRAB_SVG } from './crab.js';
+import { coachEntry } from './bots.js';
 import { speakCrab, stopCrab } from './crab-voice.js';
 import { parseGame, annotatedPgn, tcLabel } from './pgn.js';
 import { openingAt } from './book.js';
@@ -20,8 +22,8 @@ let pri = 10; const front = () => ++pri;
 let pq = null;   // the puzzle series this retry belongs to (stats → practise), or null
 let G = null, ply = 0, vr = null, mode = 'review', rt = null, flip = false, board = null, hoverI = null;
 const TOUCH = globalThis.matchMedia?.('(pointer: coarse)').matches;
-let reportDirty = true, headKey = '', playersKey = '', coachKey = '', movesKey = '', graphKey = '';
-const resetRenderKeys = () => { reportDirty = true; headKey = playersKey = coachKey = movesKey = graphKey = ''; };
+let reportDirty = true, reportKey = '', headKey = '', playersKey = '', coachKey = '', movesKey = '', graphKey = '', showOnRaf = 0;
+const resetRenderKeys = () => { reportDirty = true; reportKey = headKey = playersKey = coachKey = movesKey = graphKey = ''; };
 const badge = (c, big) => c && CL[c] ? '<span class="bg' + (big ? ' l' : '') + '" style="--c:' + CL[c].c + ';--t:' + CL[c].t + '" title="' + CL[c].n + '">' + CL[c].s + '</span>' : '';
 const sanTxt = m => esc(S.notation === 'figurine' ? figSan(m.san, m.color) : m.san);
 const label = (f, m) => esc(moveNo(f) + (stm(f) === 'w' ? '. ' : '… ')) + sanTxt(m);
@@ -31,7 +33,7 @@ const gradeOf = a => a == null ? null : a >= 90 ? 'best' : a >= 80 ? 'excellent'
 
 export const review = {
   init() {
-    board = new Board($('#board'), { onMove, onIllegal: () => play('illegal') });
+    board = new Board($('#board'), { onMove, onIllegal: () => play('illegal'), onDrag: on => analyzer.setDrag(on) });
     applyLook();
     $('#nFirst').onclick = () => go(0);
     $('#nPrev').onclick = back;
@@ -95,7 +97,7 @@ export const review = {
       if ((k === 'crabVoice' && !S.crabVoice) || (k === 'crab' && !S.crab) ||
           (k === 'sound' && S.sound === 'off') || (k === 'volume' && !S.volume)) stopCrab();
       if (['theme', 'pieces', 'coords', 'anim', 'hlLast'].includes(k)) { resetRenderKeys(); applyLook(); }
-      if (['me', 'notation', 'arrows', 'crab'].includes(k) && G) { setMe(meColor(G.H.White, G.H.Black)); resetRenderKeys(); renderAll(); }
+      if (['me', 'notation', 'arrows', 'crab', 'coachAvatar'].includes(k) && G) { setMe(meColor(G.H.White, G.H.Black)); resetRenderKeys(); renderAll(); }
       if (k === 'lines' || k === 'engine' || k === 'threads' || k === 'hash') live.restart();
     });
   },
@@ -150,6 +152,7 @@ function applyLook() {
 }
 function load(g) {
   stopCrab();
+  clearTimeout(rateT); analyzer.cancelExplore();
   live.update(null);
   const mc = meColor(g.H.White, g.H.Black); setMe(mc);
   reviewGame(g);
@@ -185,6 +188,7 @@ const basePly = () => vr ? vr.base : mode === 'retry' && rt ? rt.k : ply;
 function go(p) {
   if (!G) return;
   p = clamp(p, 0, G.moves.length);
+  clearTimeout(rateT); analyzer.cancelExplore(); analyzer.hold(250);
   let anim = {}, snd = null;
   if (!vr && mode === 'review') {
     if (p === ply + 1) { const m = G.moves[ply]; anim = { move: m }; snd = kindFor(m, G.fens[p]); if (G.cls && KEY[G.cls[ply]]) wrongSoon(); }
@@ -226,6 +230,7 @@ function onKey(e) {
 
 /* ---------- moves made on the board ---------- */
 function onMove(from, to, promo, dropped) {
+  analyzer.hold(500);
   const c0 = cur(), f = c0.fen, c = C(f), r = c.move({ from, to, promotion: promo || 'q' });
   if (!r) { drawBoard(); play('illegal'); return; }
   const m = rec(r), fa = c.fen(), anim = { move: m, dropped }, snd = kindFor(m, fa);
@@ -235,6 +240,13 @@ function onMove(from, to, promo, dropped) {
   addNode(m, f, fa); renderAll(anim); play(snd);
   tab('analysis');
 }
+let rateT = null;
+function scheduleRate(node) {
+  clearTimeout(rateT);
+  analyzer.cancelExplore([node.f, node.fa]);
+  // Let piece animation and paint complete before waking Stockfish for exploratory moves.
+  rateT = setTimeout(() => { rateT = null; if (vr && vr.list.includes(node)) rateNode(node); }, 320);
+}
 function addNode(m, f, fa) {
   if (!vr) vr = { base: ply, list: [], cur: 0 };
   vr.list.length = vr.cur;
@@ -243,12 +255,24 @@ function addNode(m, f, fa) {
   const recap = !!(previous?.captured && m.captured && previous.to === m.to);
   const node = { m, f, fa, a1: undefined, cls: null, x: null, msg: '', book: !!hit, bn: hit?.name, recap };
   vr.list.push(node); vr.cur = vr.list.length;
-  rateNode(node);
+  scheduleRate(node);
   return node;
+}
+function knownEval(fen) {
+  if (!G) return undefined;
+  const i = G.fens.indexOf(fen);
+  if (i >= 0 && G.an[i] !== undefined) return G.an[i];
+  const hit = vr?.list.find(v => v.fa === fen && v.a1 !== undefined);
+  return hit ? hit.a1 : undefined;
 }
 async function rateNode(node) {
   try {
-    const [a0, a1] = await Promise.all([evx(node.f), evx(node.fa)]);
+    const pre = knownEval(node.f);
+    const [a0, a1] = await Promise.all([
+      pre !== undefined ? Promise.resolve(pre) : evx(node.f),
+      evx(node.fa),
+    ]);
+    if (!vr || !vr.list.includes(node) || (a1 === null && !term(node.fa))) return;
     node.a1 = a1;
     if (a0) { const elo = +(node.m.color === 'w' ? G.H?.WhiteElo : G.H?.BlackElo) || null; const x = { f: node.f, fa: node.fa, m: node.m, a0, a1, book: node.book, bn: node.bn, recap: node.recap, elo, prev: null }; node.cls = rate(x); node.x = x; }
   } catch (e) { node.msg = e.message || 'The engine could not rate this move.'; }
@@ -335,8 +359,11 @@ function refresh(fromTick = false) {
     drawMoves();
     if (!fromTick) renderLive();
   }
-  reportDirty = true;
-  if (!$('#report').hidden) { drawReport(); reportDirty = false; }
+  const rk = G.id + '|' + done + '|' + (G.refining ? '1' : '0') + '|' + busy + '|' + anCount + '|' + (G.depth || '') + '|' + S.pieces + '|' + S.coachAvatar + '|' + (getMe() || '') + '|' + (G.open || '');
+  if (!$('#report').hidden) {
+    if (rk !== reportKey || reportDirty) { reportKey = rk; reportDirty = false; drawReport(); }
+    else drawClock();
+  } else if (rk !== reportKey) reportDirty = true;
   const gk = G.id + '|' + basePly() + '|' + anCount + '|' + done + '|' + hoverI;
   if (gk !== graphKey) { graphKey = gk; drawGraph(); }
   $('#nLive').setAttribute('aria-pressed', S.live);
@@ -386,6 +413,15 @@ const RDEF = [
   ['forced', 'The only legal move in the position.'],
 ];
 function headClick(e) {
+  const exportButton = e.target.closest('[data-h="chatgpt"]');
+  if (exportButton && G) {
+    try {
+      const data = reviewExport(G);
+      download('openshark-review-' + data.id + '.json', JSON.stringify(data), 'application/json');
+      toast('Review exported. Attach the JSON file to ChatGPT and ask OpenShark to explain this game.', 6500);
+    } catch (err) { toast(err.message); }
+    return;
+  }
   const b = e.target.closest('[data-h]'); if (!b || !G) return;
   if (b.dataset.h === 'analyse') { const p = $('#rhPreset').value; setS('preset', p); review.analyse(p); }
   else if (b.dataset.h === 'pgn') {
@@ -439,12 +475,33 @@ function lineHtml(f, pv, n = 8) {
   const mv = pvMoves(f, pv, n); if (!mv.length) return '';
   return '<span class="pvl" data-f="' + esc(f) + '">' + mv.map((x, j) => (stm(x.f) === 'w' ? '<span class="no">' + moveNo(x.f) + '.</span>' : j === 0 ? '<span class="no">' + moveNo(x.f) + '…</span>' : '') + '<button type="button" class="tk" data-u="' + mv.slice(0, j + 1).map(y => y.uci).join(' ') + '">' + sanTxt(x.m) + '</button>').join('') + '</span>';
 }
+let coachAvatarId = '', coachBoxReady = false;
+function patchCoach(h, bodyHtml, lineHtmlStr, prog, b, say, hop) {
+  const root = $('#coach');
+  if (!S.crab || !coachBoxReady || coachAvatarId !== S.coachAvatar || !root.querySelector('.crabrow')) {
+    root.innerHTML = '<div class="ch-hd">' + h + '</div><div class="ch-body">' + bodyHtml + lineHtmlStr + prog + '</div>' + (b ? '<div class="bt">' + b + '</div>' : '');
+    coachAvatarId = S.coachAvatar;
+    coachBoxReady = !!S.crab && !!root.querySelector('.crabrow');
+    return;
+  }
+  const hd = root.querySelector('.ch-hd'); if (hd.innerHTML !== h) hd.innerHTML = h;
+  const av = root.querySelector('.crab');
+  av.className = 'crab m-' + say.mood + (hop ? ' hop' : '');
+  const bub = root.querySelector('.bubble .ch-tx'); if (bub.textContent !== say.text) bub.textContent = say.text;
+  const cb = root.querySelector('.ch-body');
+  const oldLn = cb.querySelector('.ch-ln'); if (oldLn) oldLn.remove();
+  const oldPg = cb.querySelectorAll('.pg, .pg + p'); oldPg.forEach(x => x.remove());
+  if (lineHtmlStr || prog) cb.insertAdjacentHTML('beforeend', lineHtmlStr + prog);
+  const oldBt = root.querySelector(':scope > .bt');
+  if (b) { if (oldBt) { if (oldBt.innerHTML !== b) oldBt.innerHTML = b; } else root.insertAdjacentHTML('beforeend', '<div class="bt">' + b + '</div>'); }
+  else if (oldBt) oldBt.remove();
+}
 let crabSaid = '', crabLine = '', crabMood = '';
 function updateVoiceControls() {
   const toggle = $('#coach [data-a="crabVoice"]');
   if (!toggle) return;
   toggle.setAttribute('aria-pressed', S.crabVoice);
-  toggle.title = S.crabVoice ? 'Turn off crab voice' : 'Read review notes aloud with a local English voice';
+  toggle.title = S.crabVoice ? 'Turn off Coach voice' : 'Read review notes aloud with a local English voice';
   $('#coach [data-a="replay"]').disabled = !S.crabVoice || !crabLine;
 }
 function drawCoach() {
@@ -502,19 +559,24 @@ function drawCoach() {
   if (busy) b += '<button data-a="stop" type="button">Stop analysis</button>';
   else if (!G.sample && !done && !G.err && G.an.some(a => a !== undefined)) b += '<button data-a="resume" type="button">Finish analysis</button>';
   const prog = busy && !G.refining ? progress() : '';
-  let body = '<p class="ch-tx">' + esc(t) + '</p>';
+  let body = '<p class="ch-tx">' + esc(t) + '</p>', hopRef = false;
   if (S.crab) {
     if (!say) say = { mood, text: t };
-    const hop = say.text !== crabSaid; crabSaid = say.text;
+    hopRef = say.text !== crabSaid; crabSaid = say.text;
     body = '<div class="crabrow"><div class="crab-tools">' +
-      '<button type="button" data-a="crabVoice" aria-label="Crab voice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="muted" d="m16 10 5 5m0-5-5 5"/></svg>Voice</button>' +
-      '<button type="button" data-a="replay" class="crab m-' + say.mood + (hop ? ' hop' : '') + '" aria-label="Replay crab note" title="Replay crab note">' + CRAB_SVG + '</button></div>' +
+      '<button type="button" data-a="crabVoice" aria-label="Coach voice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="muted" d="m16 10 5 5m0-5-5 5"/></svg>Voice</button>' +
+      '<button type="button" data-a="replay" class="crab m-' + say.mood + (hopRef ? ' hop' : '') + '" aria-label="Replay coach note" title="Replay coach note">' + CRAB_SVG() + '</button></div>' +
       '<div class="bubble"><p class="ch-tx">' + esc(say.text) + '</p></div></div>';
     crabMood = say.mood;
     crabLine = say.mood === 'think' || G.err || vr?.list[vr.cur - 1]?.msg || rt?.msg?.startsWith('Checking ') ? '' : say.text;
     if (!ply && !vr && !rt) crabLine = 'Let’s look at this game together. Pick a move and I’ll explain it.';
   }
-  $('#coach').innerHTML = '<div class="ch-hd">' + h + '</div><div class="ch-body">' + body + (line ? '<div class="ch-ln"><span class="mu">' + lineTitle + '</span>' + line + '</div>' : '') + prog + '</div>' + (b ? '<div class="bt">' + b + '</div>' : '');
+  const lineBlock = line ? '<div class="ch-ln"><span class="mu">' + lineTitle + '</span>' + line + '</div>' : '';
+  if (S.crab) patchCoach(h, body, lineBlock, prog, b, say, hopRef);
+  else {
+    coachBoxReady = false;
+    $('#coach').innerHTML = '<div class="ch-hd">' + h + '</div><div class="ch-body">' + body + lineBlock + prog + '</div>' + (b ? '<div class="bt">' + b + '</div>' : '');
+  }
   if (S.crab) updateVoiceControls();
   if (S.crab && S.crabVoice && !$('#vReview').hidden && (ply || vr || rt)) speakCrab(crabLine, crabMood);
   else stopCrab();
@@ -540,7 +602,7 @@ function coachClick(e) {
   if (a === 'crabVoice' || a === 'replay') {
     if (a === 'crabVoice') setS('crabVoice', !S.crabVoice);
     if (S.crabVoice) {
-      if (a === 'crabVoice') toast('Crab voice on. Tap the crab to replay a note.');
+      if (a === 'crabVoice') toast('Coach voice on. Tap the avatar to replay a note.');
       speakCrab(crabLine || 'I’ll read each move when the analysis is ready.', crabMood, true);
     }
   }
@@ -592,10 +654,13 @@ function drawMoves() {
   box.innerHTML = h;
   showOn();
 }
-// keep the current move in view (again when the tab is shown: a hidden list has no size to scroll by)
+// keep the current move in view, batched in rAF so rapid arrow stepping never forces sync layout
 function showOn() {
-  const box = $('#moves'), a = box && box.querySelector('.on');
-  if (a && box.clientHeight) { const top = a.offsetTop; if (top < box.scrollTop + 8 || top > box.scrollTop + box.clientHeight - 48) box.scrollTop = top - box.clientHeight / 2; }
+  cancelAnimationFrame(showOnRaf);
+  showOnRaf = requestAnimationFrame(() => {
+    const box = $('#moves'), a = box && box.querySelector('.on');
+    if (a && box.clientHeight) { const top = a.offsetTop; if (top < box.scrollTop + 8 || top > box.scrollTop + box.clientHeight - 48) box.scrollTop = top - box.clientHeight / 2; }
+  });
 }
 
 /* ---------- report ---------- */
@@ -641,7 +706,8 @@ function drawReport() {
         .map(c => ({ p, c, v:G.phAcc[c][i] }))).sort((x, y) => y.v - x.v)[0];
       advice = best ? esc(name(best.c)) + ' scored ' + best.v.toFixed(1) + '% in the ' + best.p.toLowerCase() + '. Review a few moves to see which ideas worked.' : 'Step through the game and compare each move with the engine’s alternatives.';
     }
-    insight = '<div class="rp-insight"><span class="crab m-happy" aria-hidden="true">' + CRAB_SVG + '</span><p><b>Coach’s note</b><br>' + advice + '</p></div>';
+    const coachName = coachEntry(S.coachAvatar).name;
+    insight = '<div class="rp-insight"><span class="crab m-happy" aria-hidden="true">' + CRAB_SVG() + '</span><p><b>' + esc(coachName) + '’s note</b><br>' + advice + '</p></div>';
   }
   s += '<section class="review-scorecard" aria-label="Game scorecard"><div class="scorecard-head"><h2>Game scorecard</h2><button class="pri rp-start" type="button" data-report-start>' + (done ? 'Start review' : 'Explore board') + ' <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div><div class="rp-top">' + pl('w') + pl('b') + '</div>';
   // classification table: icon | name | White | Black
@@ -699,6 +765,7 @@ function drawReport() {
   s += '<h3 class="rp-h">Opening</h3><p class="op">' + esc(G.open || 'Unknown opening') + (G.eco ? ' <span class="chip">' + esc(G.eco) + '</span>' : '') + (outK < G.moves.length && outK > 0 ? '<br><span class="mu">Left the book with ' + label(G.fens[outK], G.moves[outK]) + '</span>' : '') + '</p>';
   if (T) s += '<h3 class="rp-h">Clock</h3><div class="clk-leg"><span><i style="background:var(--s1)"></i>White</span><span><i style="background:var(--s2)"></i>Black</span></div><div id="clockBox" class="chart"><svg id="clockSvg" role="img" aria-label="Clock time left after each move"></svg><div class="tip" hidden></div></div>';
   s += '</details>';
+  if (done) s += '<div class="rp-export"><button type="button" data-h="chatgpt">Export for ChatGPT</button><p class="mu sm">Download this game’s saved evaluations and coaching. Attach the file to ChatGPT with the OpenShark MCP connected.</p></div>';
   box.innerHTML = s;
   if (S.tab === 'report') drawClock();
 }
@@ -707,6 +774,7 @@ const thinkBtn = o => o.maxK >= 0 ? '<button type="button" class="lnk" data-k="'
 function showBoard() { $('#board').scrollIntoView({ block:'start' }); }
 function reportJump(p) { go(p); tab('analysis'); if (innerWidth < 1000) showBoard(); }
 function reportClick(e) {
+  if (e.target.closest('[data-h="chatgpt"]')) { headClick(e); return; }
   if (e.target.closest('[data-report-start]')) {
     go(0); tab('analysis'); showBoard(); $('#nNext').focus({ preventScroll:true }); return;
   }

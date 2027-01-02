@@ -9,7 +9,24 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createHttpHandler } from '../http.mjs';
+import { readFileSync } from 'node:fs';
 const pgn = '[White "Alice"]\n[Black "Bob"]\n[Result "1-0"]\n\n1.e4 e5 1-0';
+
+test('local MCP reads saved analysis by ID and inline export', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'openshark-review-')), file = join(dir, 'games.json');
+  const sample = JSON.parse(readFileSync(new URL('../../sample/opera-game.json', import.meta.url)));
+  await writeFile(file, JSON.stringify({ app:'openshark', v:1, games:[{ id:'opera', ...sample }] }));
+  const transport = new StdioClientTransport({ command:process.execPath, args:[fileURLToPath(new URL('../stdio.mjs', import.meta.url))], env:{ ...process.env, OPENSHARK_LIBRARY:file }, stderr:'pipe' });
+  const client = new Client({ name:'test', version:'1.0.0' });
+  try {
+    await client.connect(transport);
+    for (const input of [{ gameId:'opera' }, { review:JSON.stringify({ app:'openshark-review', v:1, ...sample }) }]) {
+      const r = await client.callTool({ name:'openshark_saved_review', arguments:{ ...input, offset:30, limit:3 } });
+      assert.notEqual(r.isError, true);
+      assert.equal(r.structuredContent.moves[0].grade, 'brilliant');
+    }
+  } finally { await client.close(); await rm(dir, { recursive:true, force:true }); }
+});
 
 test('stdio exposes local tools through the official MCP protocol', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'openshark-mcp-')), file = join(dir, 'games.json');
@@ -19,7 +36,7 @@ test('stdio exposes local tools through the official MCP protocol', async () => 
   try {
     await client.connect(transport);
     const names = (await client.listTools()).tools.map(t => t.name);
-    assert.deepEqual(names.sort(), ['openshark_get_game','openshark_improvement_report','openshark_list_games','openshark_review_game']);
+    assert.deepEqual(names.sort(), ['openshark_get_game','openshark_improvement_report','openshark_list_games','openshark_review_game','openshark_saved_review']);
     const list = await client.callTool({ name:'openshark_list_games', arguments:{} });
     assert.equal(list.structuredContent.total, 1);
     const game = await client.callTool({ name:'openshark_get_game', arguments:{id:'g1'} });

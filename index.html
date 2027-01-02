@@ -19,6 +19,10 @@
 <link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/workspace.css">
 <link rel="stylesheet" href="css/review.css">
+<link rel="stylesheet" href="css/friends.css">
+<link rel="stylesheet" href="css/friend-library.css">
+<link rel="stylesheet" href="css/match.css">
+<link rel="stylesheet" href="css/landing.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" integrity="sha512-xRllwz2gdZciIB+AkEbeq+gVhX8VB8XsfqeFbUh+SzHlN96dEduwtTuVuc2u9EROlmW9+yhRlxjif66ORpsgVA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script type="module" src="js/main.js"></script>
 </head>
@@ -33,6 +37,7 @@
     <a href="#tactics" data-v="tactics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h4a2 2 0 1 1 3 0h3v5a2 2 0 1 0 0 3v6h-5a2 2 0 1 0-3 0H5v-5a2 2 0 1 1 0-3V3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Tactics</span></a>
     <a href="#coach" data-v="coach"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Coach</span></a>
     <a href="#stats" data-v="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Stats</span></a>
+    <a href="#friends" data-v="friends"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></svg><span>Friends</span></a>
   </nav>
   <button type="button" class="pri simp" id="sImport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Import games</span></button>
   <div class="grow"></div>
@@ -48,10 +53,12 @@
     <a href="#tactics" data-v="tactics">Tactics</a>
     <a href="#coach" data-v="coach">Coach</a>
     <a href="#stats" data-v="stats">Stats</a>
+    <a href="#friends" data-v="friends">Friends</a>
   </nav>
   <div class="grow"></div>
   <button id="bInstall" type="button" aria-label="Install as an app" title="Install as an app" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 16v4h14v-4"/></svg><span class="hide-sm">Install</span></button>
   <button class="pri" id="bImport" type="button" aria-label="Import games"><span class="hide-sm">Import games</span><span class="show-sm">Import</span><svg class="xs-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+  <a class="friend-top" href="#friends" aria-label="Friends"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></svg></a>
   <a class="tava" href="#account" id="bAcct" aria-label="Your account"><span class="ava" id="tAva" aria-hidden="true"></span></a>
   <button class="icon" id="bSettings" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.6a7 7 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.6a7 7 0 0 0 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
 </header>
@@ -61,13 +68,15 @@
     <a href="#tactics" data-v="tactics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h4a2 2 0 1 1 3 0h3v5a2 2 0 1 0 0 3v6h-5a2 2 0 1 0-3 0H5v-5a2 2 0 1 1 0-3V3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Tactics</span></a>
     <a href="#coach" data-v="coach"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Coach</span></a>
     <a href="#stats" data-v="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Stats</span></a>
+    <a href="#friends" data-v="friends"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Friends</span></a>
 </nav>
 <p id="bootErr" class="card boot-err" hidden>The chess library could not load. It comes from cdnjs.cloudflare.com, so check your internet connection and reload.</p>
 
+<main id="vLanding" class="view landing" hidden aria-label="OpenShark"></main>
 <main id="vReview" class="view rv" aria-label="Review">
   <div class="sync-panel"><div class="latest-match" id="latestMatch" hidden><span class="latest-label">Latest game</span><strong id="latestPair"></strong><span class="latest-date" id="latestDate"></span><button type="button" class="latest-open" id="latestOpen">Review game</button></div><button type="button" class="sync-now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 10a7 7 0 0 1 12-3l3 5M19 14a7 7 0 0 1-12 3l-3-5"/></svg><span class="sync-label">Sync now</span></button><button type="button" class="sync-change" aria-label="Change site or username"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M13 4v6M11 14v6"/></svg><span>Source</span></button><span class="sync-now-status" role="status" aria-live="polite">Check for new games and cloud updates.</span><button type="button" class="sync-import" hidden>Import PGN</button></div>
   <section class="bcol" aria-label="Board">
-    <button type="button" class="review-back" data-review-back>← Game report</button>
+    <button type="button" class="review-back" data-review-back><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Game report</span></button>
     <div class="pbar" id="pTop"></div>
     <div class="bwrap"><div class="evb" id="evb" aria-hidden="true"><i></i><span></span></div><div id="board" role="application" aria-label="Chess board. Drag a piece, or click it and then a square, to try a move. Right-click squares to draw arrows."></div></div>
     <div class="pbar" id="pBot"></div>
@@ -153,13 +162,15 @@
 </main>
 
 <main id="vNotfound" class="view" hidden aria-label="Page not found"><div id="nfBody"></div></main>
+<main id="vFriends" class="view friends" hidden aria-label="Friends"><div id="friendsBody"></div></main>
 <main id="vAccount" class="view acc" hidden aria-label="Account"><div id="accBody"><div class="skel" aria-hidden="true"><div class="skw"><span class="sk" style="width:60%;height:20px"></span><span class="sk" style="width:40%;height:12px"></span><div class="sk-card"><span class="sk sq" style="width:48px;height:48px"></span><span class="sk" style="width:90%;height:12px"></span><span class="sk" style="width:75%;height:12px"></span></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:55%;height:12px"></span><span class="sk" style="width:40px;height:12px"></span></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:55%;height:12px"></span><span class="sk" style="width:40px;height:12px"></span></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:55%;height:12px"></span><span class="sk" style="width:40px;height:12px"></span></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:55%;height:12px"></span><span class="sk" style="width:40px;height:12px"></span></div><div class="sk-line"><span class="sk sq" style="width:22px;height:22px"></span><span class="sk" style="width:55%;height:12px"></span><span class="sk" style="width:40px;height:12px"></span></div></div></div><span class="sr-only" role="status">Loading…</span></div></main>
 </div>
 
 
+<dialog id="dAuth" class="auth-dlg" aria-labelledby="authT"><div class="dlg" id="authBody"></div></dialog>
 <dialog id="dSync" class="sync-setup" aria-labelledby="syncSetupTitle">
   <form class="dlg" id="syncSetupForm">
-    <div class="dh"><h2 id="syncSetupTitle">Find your latest games</h2><button type="button" id="syncSetupClose" class="icon" aria-label="Close">✕</button></div>
+    <div class="dh"><h2 id="syncSetupTitle">Find your latest games</h2><button type="button" id="syncSetupClose" class="icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     <p class="mu">Choose where you play and enter your username. This changes manual checks on this device. Automatic imports keep their current settings.</p>
     <label>Chess site<select id="syncSource"><option value="chess.com">chess.com</option><option value="lichess">lichess</option></select></label>
     <label>Username<input id="syncUsername" type="text" autocomplete="off" spellcheck="false" required maxlength="30"></label>
@@ -169,7 +180,7 @@
 </dialog>
 <dialog id="dKeys" aria-labelledby="keysT">
   <div class="dlg">
-    <div class="dh"><h2 id="keysT">Keyboard shortcuts</h2><button type="button" id="keysX" class="icon" aria-label="Close">✕</button></div>
+    <div class="dh"><h2 id="keysT">Keyboard shortcuts</h2><button type="button" id="keysX" class="icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     <dl class="keys">
       <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous and next move</dd>
       <dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>Start and end of the game</dd>
@@ -183,7 +194,7 @@
 </dialog>
 <dialog id="dImport" aria-labelledby="impT">
   <div class="dlg">
-    <div class="dh"><h2 id="impT">Import games</h2><button type="button" id="impX" class="icon" aria-label="Close">✕</button></div>
+    <div class="dh"><h2 id="impT">Import games</h2><button type="button" id="impX" class="icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     <div class="seg" role="group" aria-label="Where from"><button type="button" data-i="pgn">Paste PGN</button><button type="button" data-i="chesscom">chess.com</button><button type="button" data-i="lichess">lichess</button></div>
     <div id="impPgnP">
       <p class="mu">Paste one or more games, or open a .pgn file. On chess.com or lichess, open a game, choose Share or Export, and copy the PGN. You can also drop a file anywhere on the page.</p>
@@ -206,7 +217,7 @@
 
 <dialog id="dSettings" aria-labelledby="setT">
   <div class="dlg wide">
-    <div class="dh"><h2 id="setT">Settings</h2><button type="button" id="setX" class="icon" aria-label="Close">✕</button></div>
+    <div class="dh"><h2 id="setT">Settings</h2><button type="button" id="setX" class="icon" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     <div id="setBody"></div>
   </div>
 </dialog>

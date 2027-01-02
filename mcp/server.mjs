@@ -33,6 +33,17 @@ export async function createServer({ hosted = false } = {}) {
     server.registerTool('openshark_improvement_report', {
       description:'Summarize evidence in analyzed games in the configured local export.', inputSchema:{ username:name }, annotations,
     }, safe(args => library.improvementReport(args)));
+    server.registerTool('openshark_saved_review', {
+      description:'Read saved evaluations and coaching by game ID or from an exported review JSON. Page through all moves.',
+      inputSchema:{ gameId:z.string().min(1).max(32).optional(), review:z.string().max(750000).optional(),
+        offset:z.number().int().min(0).max(512).default(0), limit:z.number().int().min(1).max(20).default(12) }, annotations,
+    }, safe(async ({ gameId, review, offset, limit }) => {
+      if (!!gameId === !!review) throw new InputError('Provide exactly one review JSON or game ID.');
+      const options = { offset, limit };
+      if (gameId) return library.getSavedReview(gameId, options);
+      const { savedReview } = await import('./saved-review.mjs');
+      return savedReview(review, options);
+    }));
   }
   const schema = hosted ? { pgn } : { pgn:pgn.optional(), gameId:z.string().min(1).max(128).optional() };
   server.registerTool('openshark_review_game', {

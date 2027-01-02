@@ -41,7 +41,9 @@ export function parseLibrary(raw) {
       result:['1-0','0-1','1/2-1/2','*'].includes(H.Result || r.result) ? H.Result || r.result : '*',
       source:['chess.com','lichess','pgn'].includes(r.src) ? r.src : 'pgn',
       speed:text(r.speed, 30), opening:text(r.opening || H.Opening, 120), plies:g.moves.length,
-      sum:r.sum && typeof r.sum === 'object' ? r.sum : null });
+      sum:r.sum && typeof r.sum === 'object' ? r.sum : null,
+      review:Array.isArray(r.an) ? { app:'openshark-review', v:1, id, pgn, an:r.an,
+        depth:r.depth, engine:r.engine } : null });
   }
   return { games, me };
 }

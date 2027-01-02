@@ -28,7 +28,8 @@ import { task, skel } from './load.js';
 let shown = {};   // what the panel showed last, so only new things animate in
 let G = [], PR = null, getGames = () => [], board = null, bot = null, Q = null, stale = true, loading = null, drills = null, saved = null;
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const KINDS = ['rematch', 'leak', 'opening', 'convert'];
+const KINDS = ['rematch', 'leak', 'opening', 'convert', 'tempo', 'position', 'tactics', 'endgame', 'solid', 'gambit', 'knight', 'bishop'];
+const PERSONALITY = ['tempo', 'position', 'tactics', 'endgame', 'solid', 'gambit', 'knight', 'bishop'];
 // which puzzles in Tactics train each kind of mistake
 const TX = { hung: 'threat', 'fork-allowed': 'threat', 'material-allowed': 'threat', 'mate-allowed': 'threat', 'mate-missed': 'mate', 'capture-missed': 'free', 'fork-missed': 'fork', 'material-missed': 'missed' };
 const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
@@ -110,6 +111,7 @@ function eloLabel(k) {
 function makeBot(kind) {
   const e = eloSet(kind);
   if (kind === 'convert') return new Bot(e || 1500);
+  if (PERSONALITY.includes(kind)) return new Bot(e || level());
   if (e) return new Bot(e);
   const st = oppStyle();
   return st ? new Bot(st.elo || level(), st) : new Bot(level());
@@ -151,7 +153,7 @@ function botsSection() {
   return '<section class="co-sec" aria-labelledby="coPlayH"><div class="co-sech"><h2 id="coPlayH">Play a bot</h2>' + opts + '</div><div class="co-bots">' + KINDS.map(k => botCard(k, st)).join('') + '</div>' + note + '</section>';
 }
 function botCard(k, st) {
-  const c = CHARS[k], e = eloSet(k), like = k !== 'convert' && st;
+  const c = CHARS[k], e = eloSet(k), like = !['convert', ...PERSONALITY].includes(k) && st;
   const cur = e || (k === 'convert' || like ? 0 : level());
   const first = k === 'convert' ? '<option value="0"' + (cur ? '' : ' selected') + '>Strong defender (1500)</option>' : like ? '<option value="0"' + (cur ? '' : ' selected') + '>Like your opponents (≈ ' + (st.elo || level()) + ')</option>' : '';
   const opts = first + LEVELS.map(([v, n]) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + n + '</option>').join('');
@@ -307,7 +309,7 @@ function begin(kind, opt = {}) {
     Q.you = sideFor();
     const L = leaks()[0];
     Q.leak = L ? L.k : '';
-    Q.info = L ? 'Vix sets traps for your most common mistake: ' + (TAGS[L.k] || '').toLowerCase() + '.' : 'Vix plays full games and sets traps.';
+    Q.info = PERSONALITY.includes(kind) ? charOf(kind).about : L ? 'Vix sets traps for your most common mistake: ' + (TAGS[L.k] || '').toLowerCase() + '.' : 'Vix plays full games and sets traps.';
   }
   Q.start = Q.fen; shown = {};
   board.setPre(null); board.flip(Q.you);
@@ -388,7 +390,7 @@ async function botMove() {
     else if (!Q.left && Q.hist.length) { Q.left = true; Q.next = Q.next || ['offbook']; Q.info = 'Page has played all the moves from your games; from here it plays on its own.'; }
   }
   const t0 = Date.now();
-  if (!u) u = await bot.move(f, { traps: Q.kind === 'leak' }).catch(() => null);
+  if (!u) u = await bot.move(f, { traps: Q.kind === 'leak', personality: PERSONALITY.includes(Q.kind) ? Q.kind : null }).catch(() => null);
   await new Promise(r => setTimeout(r, Math.max(0, 450 - (Date.now() - t0))));
   if (!Q || my !== Q.gen || Q.fen !== f) return;
   Q.busy = false;
@@ -778,7 +780,7 @@ function drawPlay(quiet) {
       '<div class="bt"><button type="button" data-co="takeback" title="Take back your last move (← key)"' + (canBack ? '' : ' disabled') + '><kbd aria-hidden="true">←</kbd> Take back</button>' + (Q.hist.length ? '<button type="button" data-co="resign">Resign</button>' : '') + '<button type="button" data-co="again">Restart</button></div>' + gameCard();
   } else {
     const crab = Q.crab ? Q.crab.text : Q.over;
-    body = '<div class="coach"><div class="crabrow"><div class="crab m-' + (Q.res === 'w' ? 'wow' : Q.res === 'l' ? 'hmm' : 'happy') + (quiet ? '' : ' hop') + '" role="img" aria-label="Coach crab">' + CRAB_SVG + '</div><div class="bubble"><p class="ch-tx' + enter('crab', crab) + '"><b>' + esc(Q.over) + '</b> ' + (crab !== Q.over ? esc(crab) : '') + '</p></div></div>' +
+    body = '<div class="coach"><div class="crabrow"><div class="crab m-' + (Q.res === 'w' ? 'wow' : Q.res === 'l' ? 'hmm' : 'happy') + (quiet ? '' : ' hop') + '" role="img" aria-label="Coach avatar">' + CRAB_SVG() + '</div><div class="bubble"><p class="ch-tx' + enter('crab', crab) + '"><b>' + esc(Q.over) + '</b> ' + (crab !== Q.over ? esc(crab) : '') + '</p></div></div>' +
       '<div class="bt"><button type="button" class="pri" data-co="analyse"' + (ready && Q.rid ? '' : ' disabled') + ' title="Open the game in Review: evaluation graph, a note on every move, deeper analysis">Analyse</button><button type="button" data-co="again">Play again</button>' + (Q.kind === 'rematch' ? '<button type="button" data-co="next">Next mistake</button>' : '') + (v ? '<button type="button" data-co="unlook">Final position</button>' : '') + '</div></div>' +
       (v && v.mode !== 'start' && Q.hist[v.i] ? moveCard(v) : '') + repCard();
   }

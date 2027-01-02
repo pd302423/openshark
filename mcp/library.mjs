@@ -32,3 +32,9 @@ export async function listGames(options = {}) { return listGamesFrom(await load(
 export async function getGame(id, options = {}) { return getGameFrom(await load(), id, options); }
 export async function getReviewPgn(id) { return getReviewPgnFrom(await load(), id); }
 export async function improvementReport(options = {}) { return improvementReportFrom(await load(), options, process.env.OPENSHARK_USERNAME); }
+export async function getSavedReview(id, options = {}) {
+  const lib = await load(), row = lib.games.find(g => g.id === id);
+  if (!row?.review) fail('No saved analysis found for this game.');
+  const { savedReview } = await import('./saved-review.mjs');
+  return savedReview(row.review, options);
+}

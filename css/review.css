@@ -1,5 +1,6 @@
 /* Review workspace */
-#vReview .panel { overflow:auto; }
+#vReview .panel { overflow:auto; contain:layout style; }
+#vReview #board, #vReview #coach, #vReview #report, #vReview #moves, #vReview #graphBox { contain:layout style; }
 #vReview .rhead { padding:18px 18px 12px; border-bottom:1px solid var(--line); }
 #vReview .rh-t { display:block; flex:1 1 100%; }
 #vReview .review-label { color:var(--mu); font-size:12px; font-weight:700; }
@@ -29,9 +30,10 @@
 #vReview .rg-n { font-size:14px; }
 #vReview .grade-mark { width:24px; height:24px; display:grid; place-items:center; border-radius:50%; background:var(--grade); color:var(--grade-ink); }
 #vReview .grade-mark svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-#vReview .rp-insight { display:flex; align-items:center; gap:10px; margin:14px 0 0; }
-#vReview .rp-insight .crab { flex:0 0 52px; width:52px; height:42px; }
-#vReview .rp-insight p { margin:0; padding:10px 12px; background:var(--p2); border-radius:12px; font-size:14px; }
+#vReview .rp-insight { display:flex; align-items:center; gap:12px; margin:14px 0 0; }
+#vReview .rp-insight .crab { flex:0 0 48px; width:48px; height:48px; padding:4px; border-radius:11px; background:var(--p2); border:1px solid var(--line); }
+#vReview .rp-insight .crab .bot-svg { width:100%; height:100%; }
+#vReview .rp-insight p { margin:0; padding:10px 12px; background:var(--p2); border:1px solid var(--line); border-radius:12px; font-size:14px; line-height:1.48; flex:1; }
 #vReview .rp-insight b { color:var(--acc2); }
 #vReview .rp-note-link { display:inline; min-height:0; padding:0; background:transparent; color:var(--acc2); text-decoration:underline; }
 #vReview .rp-advanced, #vReview .rgdef, #vReview .rp-more { margin-top:12px; border-top:1px solid var(--line); padding-top:8px; }
@@ -42,7 +44,14 @@
 #vReview #board { scroll-margin-block:70px 80px; }
 #vReview :focus-visible { outline:2px solid var(--acc2); outline-offset:2px; }
 @media (min-width:1000px) {
-  #vReview.rv { grid-template-columns:minmax(0,1fr) minmax(370px,440px); }
+  #vReview.rv {
+    grid-template-columns:minmax(320px,468px) minmax(380px,460px);
+    justify-content:center;
+    gap:22px;
+    max-width:1080px;
+    margin-inline:auto;
+    align-items:start;
+  }
   #vReview .panel { position:sticky; top:16px; max-height:calc(100dvh - 32px); }
 }
 @media (max-width:999px) {
@@ -96,12 +105,19 @@
 #vReview .rg-c .av { width:10px; height:10px; }
 #vReview .rg-v { min-height:44px; }
 #vReview .rg-n { padding:2px 0; }
-#vReview .rg-h { padding:2px 0; }
+#vReview .rp-export button { min-height:44px; }
+@media (min-width:1000px) and (hover:hover) and (pointer:fine) {
+  #vReview .rg-v { min-height:34px; }
+}
 #vReview .rg > :nth-child(n) { background-color:transparent; }
 @media (min-width:1000px) {
-  #vReview .bcol { max-width:max(340px,calc(100dvh - 270px)); }
+  #vReview .bcol { max-width:clamp(320px,calc(100dvh - 296px),460px); margin-inline:auto; }
+}
+@media (max-width:999px) {
+  #vReview .bcol { max-width:min(360px,calc(100dvh - 280px)); margin-inline:auto; }
 }
 @media (max-width:560px) {
+  #vReview .bcol { max-width:min(100%,340px); }
   #vReview .rhead { padding:8px 10px 3px; }
   #vReview .ptabs { margin:4px 10px 0; }
   #vReview .tabc { padding:8px 10px; }

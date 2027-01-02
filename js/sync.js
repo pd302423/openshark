@@ -261,6 +261,12 @@ function start() {
 }
 
 export const sync = {
+  // Social features reuse the existing verified account and Firestore connection.
+  async socialContext() {
+    const readyState = await ready();
+    if (readyState.state !== 'ready' || !user?.emailVerified || !FS || !fs) throw new Error('Sign in with a verified account and wait for sync to finish.');
+    return { FS, db:fs, uid:user.uid };
+  },
   get available() { return !!FIREBASE; },
   get user() {
     if (!user) return null;
@@ -340,8 +346,32 @@ export const sync = {
       start();
     });
   },
-  // signing in happens on its own page: Google's sign-in window can't talk to this (isolated) page
-  signIn() { location.href = 'signin.html'; },
+  // signing in happens in an in-app tab/modal; Google OAuth opens signin.html outside isolation
+  signIn() { bus.emit('open-auth', { reason: 'Sign in to sync your games, review across devices, and play friends.' }); },
+  async loadAuth() {
+    if (!FIREBASE) return null;
+    await load();
+    return { F, A, auth };
+  },
+  async activate() {
+    setS('syncOn', true);
+    if (!FIREBASE) return false;
+    await load();
+    if (!stops.length && auth?.currentUser) {
+      user = auth.currentUser;
+      bus.emit('sync', { state, user: true });
+      start();
+    } else if (!app || !auth?.currentUser) {
+      A.onAuthStateChanged(auth, u => {
+        for (const s of stops) s(); stops = [];
+        user = u;
+        if (!u) { setS('syncOn', false); setState('off'); hydrated('signed-out', 'Please sign in again to sync your library.'); return; }
+        bus.emit('sync', { state, user: true });
+        start();
+      });
+    }
+    return true;
+  },
   async signOut() {
     for (const s of stops) s(); stops = [];
     if (auth) await A.signOut(auth).catch(() => {});

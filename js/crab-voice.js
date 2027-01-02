@@ -50,9 +50,9 @@ function unavailable(message) {
 
 function read(text, mood) {
   const synth = window.speechSynthesis;
-  const missing = 'No local English voice found. Install one in your device’s speech settings to hear the crab.';
-  const failed = 'Crab voice couldn’t start. Check your device’s speech settings and try again.';
-  if (!synth || !window.SpeechSynthesisUtterance) return unavailable('This browser doesn’t support speech. The crab’s notes are still available.');
+  const missing = 'No local English voice found. Install one in your device’s speech settings to hear the coach.';
+  const failed = 'Coach voice couldn’t start. Check your device’s speech settings and try again.';
+  if (!synth || !window.SpeechSynthesisUtterance) return unavailable('This browser doesn’t support speech. The coach’s notes are still available.');
   try {
     const voices = synth.getVoices().filter(v => v.localService && /^en(?:[-_]|$)/i.test(v.lang));
     const voice = voices.find(v => v.default) || voices.find(v => v.lang === navigator.language) || voices[0];
@@ -85,7 +85,7 @@ function read(text, mood) {
 export function speakCrab(text, mood, replay = false) {
   if (!S.crab || !S.crabVoice || !text || document.hidden) return stopCrab();
   if (S.sound === 'off' || !(S.volume > 0)) {
-    if (replay) toast('Turn on sound and raise the volume to hear the crab.');
+    if (replay) toast('Turn on sound and raise the volume to hear the coach.');
     return stopCrab();
   }
   if (!replay && text === last) return;

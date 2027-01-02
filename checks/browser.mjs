@@ -282,6 +282,8 @@ test('manual setup, failed connection and retry work without enabling automatic 
   const page = await open(t, null, [], { mobile: true, width: 320, cloud: false, source,
     settings: { syncOn: false, me: [], watchOn: false, watchAuto: false } });
   await page.locator('#vLibrary .sync-now').click();
+  await page.locator('#dAuth[open]').waitFor({ state: 'visible' });
+  await page.locator('#authSkip').click();
   await page.locator('#dSync').waitFor({ state: 'visible' });
   await page.locator('#syncUsername').fill('!');
   await page.locator('#syncSetupForm button[type=submit]').click();
@@ -316,6 +318,9 @@ test('change manual source and import PGN after a failed check on a phone', asyn
   await page.evaluate(() => { location.hash = 'library'; });
   await page.locator('#vLibrary').waitFor({ state:'visible' });
   await page.locator('#vLibrary .sync-change').click();
+  await page.locator('#dAuth[open]').waitFor({ state: 'visible' });
+  await page.locator('#authSkip').click();
+  await page.locator('#dSync').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#syncUsername').inputValue(), 'Alice');
   await page.locator('#syncSource').selectOption('lichess');
   await page.locator('#syncUsername').fill('Carol');
@@ -538,6 +543,8 @@ test('filtered export includes games beyond page one, retaining comments', async
     '[Event "Test ' + i + '"]\n[White "Alice"]\n[Black "' + (i < 201 ? 'Bravo' : 'Other') +
     i + '"]\n[Result "1-0"]\n[TimeControl "300"]\n\n1.e4 {note ' + i + '} e5 1-0');
   await page.locator('#sImport:visible, #bImport:visible').first().click();
+  await page.locator('#dAuth[open]').waitFor({ state: 'visible' });
+  await page.locator('#authSkip').click();
   await page.locator('button[data-i=pgn]').click();
   await page.fill('#pgnIn', games.join('\n\n'));
   await page.locator('#impGo').click();
@@ -641,7 +648,7 @@ test('crab voice is opt-in and reads only the latest note with a local voice', a
   const page = await open(t, null, [], { mobile:true, width:320, hash:'review', settings:{ volume:0.45 } });
   await fakeSpeech(page);
   await page.locator('.ptabs [data-t=analysis]').click();
-  const voice = page.getByRole('button', { name:'Crab voice' });
+  const voice = page.getByRole('button', { name:'Coach voice' });
   await page.locator('#nNext').click();
   assert.equal(await voice.getAttribute('aria-pressed'), 'false');
   assert.equal(await page.evaluate(() => lines.length), 0);
@@ -657,7 +664,7 @@ test('crab voice is opt-in and reads only the latest note with a local voice', a
   await page.evaluate(async () => (await import('./js/review.js')).review.goto(31));
   await page.waitForTimeout(300);
   assert.deepEqual(await page.evaluate(() => [lines.length, cancels]), [2, 1]);
-  await page.getByRole('button', { name:'Replay crab note' }).click();
+  await page.getByRole('button', { name:'Replay coach note' }).click();
   assert.deepEqual(await page.evaluate(() => [lines.length, cancels]), [3, 2]);
   await voice.click();
   assert.equal(await page.evaluate(() => cancels), 3);
@@ -678,7 +685,7 @@ test('crab waits for installed voices and falls back to readable text on errors'
   const page = await open(t, null, [], { hash:'review', settings:{ tab:'analysis' } });
   await fakeSpeech(page, false);
   await page.locator('.ptabs [data-t=analysis]').click();
-  const voice = page.getByRole('button', { name:'Crab voice' });
+  const voice = page.getByRole('button', { name:'Coach voice' });
   await voice.click();
   assert.equal(await page.evaluate(() => lines.length), 0);
   await page.evaluate(() => {
@@ -798,4 +805,120 @@ test('late cloud hydration does not replace a user-selected review', async t => 
   await page.evaluate(() => { window.releaseSnapshots.games(); window.releaseSnapshots.prefs(); });
   await waitForData(page, async () => (await (await import('./js/store.js')).db.all()).length > 0);
   assert.equal(await page.evaluate(async () => (await import('./js/review.js')).review.game.rec?.id), selected);
+});
+
+test('friend match replays legal moves and opens completed review', async t => {
+  const page = await open(t, null, [], { mobile:true, width:390, hash:'review', settings:{sound:'off'} });
+  await page.evaluate(async () => {
+    const { sync } = await import('./js/sync.js');
+    const { openMatch } = await import('./js/match.js');
+    const d = { white:'a', black:'b', state:'pending', moves:[], turn:'w', version:0,
+      result:null, reason:null, drawOffer:null, friendshipId:'f' };
+    let listener;
+    const snap = () => ({ exists:() => true, data:() => structuredClone(d) });
+    const FS = {
+      doc:() => ({}), serverTimestamp:() => null,
+      onSnapshot:(_r, _opts, cb) => { listener = cb; cb(snap()); return () => { listener = null; }; },
+      runTransaction:async (_db, fn) => {
+        let patch;
+        await fn({ get:async () => snap(), update:(_r, p) => { patch = p; } });
+        Object.assign(d, patch); queueMicrotask(() => listener?.(snap()));
+      }
+    };
+    window.matchFixture = { d, uid:'b', notify:() => listener?.(snap()) };
+    sync.socialContext = async () => ({ FS, db:{}, uid:window.matchFixture.uid });
+    await openMatch('test');
+  });
+  const dlg = page.locator('.match-dialog');
+  if (process.env.OPENSHARK_PREVIEWS) await page.screenshot({path:process.env.OPENSHARK_PREVIEWS + '/friend-match-phone.png', animations:'disabled'});
+  await dlg.getByRole('button', { name:'Accept', exact:true }).click();
+  await dlg.getByText('Waiting for your friend').waitFor();
+  await page.evaluate(() => { window.matchFixture.uid = 'a'; window.matchFixture.notify(); });
+  // The current subscription retains its original identity, so reopen as the other player.
+  await page.evaluate(async () => (await import('./js/match.js')).openMatch('test'));
+  await dlg.getByText('Your turn', { exact:true }).waitFor();
+  const box = await dlg.locator('.match-board').boundingBox();
+  const square = async (file, rank) => page.mouse.click(box.x + (file + .5) * box.width/8, box.y + (7-rank + .5) * box.width/8);
+  await square(4, 1); await square(4, 3);
+  await dlg.getByText('Waiting for your friend').waitFor();
+  await page.evaluate(() => { window.matchFixture.uid = 'b'; });
+  await page.evaluate(async () => (await import('./js/match.js')).openMatch('test'));
+  await dlg.getByText('Your turn', { exact:true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.matchFixture.d.moves), ['e2e4']);
+  await dlg.getByRole('button', { name:'Offer draw' }).click();
+  await page.waitForFunction(() => window.matchFixture.d.drawOffer === 'b');
+  const blackBoard = await dlg.locator('.match-board').boundingBox();
+  const blackClick = (x,y) => page.mouse.click(blackBoard.x+(x+.5)*blackBoard.width/8, blackBoard.y+(y+.5)*blackBoard.width/8);
+  await blackClick(3,6); await blackClick(3,4);
+  await page.waitForFunction(() => window.matchFixture.d.moves.length === 2);
+  assert.equal(await page.evaluate(() => window.matchFixture.d.drawOffer), 'b');
+  await page.evaluate(() => { window.matchFixture.uid = 'a'; });
+  await page.evaluate(async () => (await import('./js/match.js')).openMatch('test'));
+  await dlg.getByRole('button', { name:'Accept draw' }).click();
+  await dlg.getByRole('button', { name:'Review game' }).click();
+  await dlg.waitFor({ state:'detached' });
+  assert.equal(await page.evaluate(() => window.matchFixture.d.result), 'draw');
+});
+
+test('coach avatar preference and new bot choices are available', async t => {
+  const page = await open(t, null, [], { hash:'review', settings:{ sound:'off' } });
+  await page.evaluate(async () => (await import('./js/settings.js')).setS('coachAvatar', 'sable'));
+  const svg = await page.evaluate(async () => (await import('./js/crab.js')).CRAB_SVG());
+  assert.match(svg, /#758ad2/);
+  const names = await page.evaluate(async () => Object.values((await import('./js/bots.js')).CHARS).map(c => c.name));
+  for (const name of ['Ember','Sable','Dash']) assert.ok(names.includes(name));
+});
+
+test('new bot starts a playable game and accepts a legal move', async t => {
+  const page = await open(t, null, [], { hash:'coach', settings:{ sound:'off', botSide:'w' } });
+  await page.getByRole('button', { name:'Play Ember' }).waitFor();
+  if (process.env.OPENSHARK_PREVIEWS) await page.screenshot({path:process.env.OPENSHARK_PREVIEWS + '/bot-roster-desktop.png', fullPage:true});
+  await page.getByRole('button', { name:'Play Ember' }).click();
+  const board = page.locator('#coBoard');
+  const box = await board.boundingBox();
+  const click = (f,r) => page.mouse.click(box.x + (f+.5)*box.width/8, box.y + (7-r+.5)*box.width/8);
+  await click(4,1); await click(4,3);
+  await page.waitForFunction(async () => (await import('./js/trainer.js')).trainer.game?.hist.some(h => h.mine));
+});
+
+test('friend match promotion uses the board picker and preserves underpromotion', async t => {
+  const page = await open(t, null, [], { mobile:true, width:390, hash:'review', settings:{sound:'off'} });
+  await page.evaluate(async () => {
+    const { sync } = await import('./js/sync.js'), { openMatch } = await import('./js/match.js');
+    const d = { white:'a', black:'b', whiteLabel:'Amber', blackLabel:'Birch', state:'active',
+      moves:['a2a4','h7h5','a4a5','h5h4','a5a6','h4h3','a6b7','h3g2'], turn:'w', version:8, drawOffer:null };
+    let listener;
+    const snap = () => ({ exists:() => true, data:() => structuredClone(d) });
+    const FS = { doc:() => ({}), serverTimestamp:() => null,
+      onSnapshot:(_r,_o,cb) => { listener = cb; cb(snap()); return () => { listener = null; }; },
+      runTransaction:async (_db,fn) => { let patch; await fn({get:async()=>snap(),update:(_r,p)=>{patch=p;}}); Object.assign(d,patch); queueMicrotask(()=>listener?.(snap())); }
+    };
+    window.promoFixture = d;
+    sync.socialContext = async () => ({ FS, db:{}, uid:'a' });
+    await openMatch('promotion');
+  });
+  const dlg = page.locator('.match-dialog'), box = await dlg.locator('.match-board').boundingBox();
+  const click = (f,r) => page.mouse.click(box.x+(f+.5)*box.width/8, box.y+(7-r+.5)*box.width/8);
+  await click(1,6); await click(0,7);
+  await dlg.getByRole('button',{name:'Promote to knight'}).click();
+  await page.waitForFunction(() => window.promoFixture.moves.at(-1) === 'b7a8n');
+  assert.match(await dlg.locator('h2').innerText(), /Amber vs Birch/);
+});
+
+test('landing page opens at root, prompts sign-in modal on review/username actions, and expands to 12 bots', async t => {
+  const page = await open(t, null, [], { hash:null, settings:{ syncOn:false, welcomed:false } });
+  await page.locator('#vLanding h1').waitFor({ state:'visible' });
+  assert.equal(await page.evaluate(() => document.body.classList.contains('is-landing')), true);
+  assert.equal(await page.locator('.lp-bot').count(), 24);
+  await page.locator('.lp-hero [data-lp="review"]').click();
+  await page.locator('#dAuth[open]').waitFor({ state:'visible' });
+  await page.locator('#authX').click();
+  await page.locator('.lp-hero [data-lp="username"]').click();
+  await page.locator('#dAuth[open]').waitFor({ state:'visible' });
+  await page.locator('#authSkip').click();
+  await page.locator('#dSettings[open]').waitFor({ state:'visible' });
+  await page.locator('#setX').click();
+  assert.equal(await page.evaluate(() => document.body.classList.contains('is-landing')), false);
+  const box = await page.locator('#board').boundingBox();
+  assert.ok(box && box.width <= 465, `Expected shrunk desktop board, got ${box?.width}`);
 });

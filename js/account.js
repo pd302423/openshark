@@ -80,7 +80,7 @@ function draw() {
     '<div class="row"><a class="btn" href="#stats">See your stats</a><button type="button" data-a="settings">Change usernames</button></div></section>';
   if (!u) {
     updatePanel(box, '<div class="acc-hd"><span class="ava none">' + PERSON + '</span><div><h1>' + (sync.state === 'starting' ? 'Checking your sign-in…' : 'Not signed in') + '</h1><p class="mu">Your library is kept in this browser only.</p></div></div>' +
-      '<div class="acc-grid">' + (sync.available ? '<section class="card"><h3>Sign in to sync</h3><p class="mu sm">With an account, your games, their analysis and your usernames are the same on your computer and your phone, kept in step as you go. Sign in with Google or with an email and password.</p><div class="row"><a class="btn pri" href="signin.html">Sign in</a><a class="btn" href="signin.html#create">Create an account</a></div></section>' : '') + chess + '</div>');
+      '<div class="acc-grid">' + (sync.available ? '<section class="card"><h3>Sign in to sync</h3><p class="mu sm">With an account, your games, their analysis and your usernames are the same on your computer and your phone, kept in step as you go. Sign in with Google or with an email and password.</p><div class="row"><button type="button" class="pri" data-a="signin">Sign in</button><button type="button" data-a="create">Create an account</button></div></section>' : '') + chess + '</div>');
     return;
   }
   const st = sync.state, left = sync.pending;
@@ -111,6 +111,7 @@ async function onClick(e) {
         if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); }
       }, 200);
     }
+    else if (a === 'signin' || a === 'create') bus.emit('open-auth', { mode: a === 'create' ? 'create' : 'in', reason: 'Sign in to sync your games, friends, and stats across devices.' });
     else if (a === 'sync-source') bus.emit('sync-source');
     else if (a === 'refresh') {
       b.disabled = true;

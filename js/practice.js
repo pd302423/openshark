@@ -17,6 +17,7 @@ export function makeBoard(el, onMove, more = {}) {
   return b;
 }
 
+let warmT = null;
 // Show a position. You can move only when it is your turn (you = 'w' or 'b') and moving is allowed.
 export function show(b, fen, { last = null, anim = null, you = null, lock = false } = {}) {
   const c = C(fen);
@@ -25,8 +26,9 @@ export function show(b, fen, { last = null, anim = null, you = null, lock = fals
   const d = new Map();
   if (you && !lock && stm(fen) === you && !c.game_over()) for (const m of c.moves({ verbose: true })) { if (!d.has(m.from)) d.set(m.from, []); d.get(m.from).push(m.to); }
   b.setMovable(d.size ? you : null, d);
-  // start looking at the position while you think, so checking your move only has to analyse the position after it
-  if (d.size) evx(fen).catch(() => {});
+  // Defer engine warm-up until piece animations settle so dragging stays smooth.
+  clearTimeout(warmT);
+  if (d.size) warmT = setTimeout(() => { warmT = null; evx(fen).catch(() => {}); }, 350);
 }
 
 // A move on a position: { m, fa, snd } or null if illegal.
@@ -88,7 +90,7 @@ export class Bot {
     this.played = u && this.vals.has(u) ? this.vals.get(u) : null;
     return u;
   }
-  async pick0(fen, { traps = false } = {}) {
+  async pick0(fen, { traps = false, personality = null } = {}) {
     const c = C(fen); if (!c || c.game_over()) return null;
     const legal = c.moves({ verbose: true }), E = this.elo;
     if (this.style) return this.like(fen, legal, traps);
@@ -102,12 +104,26 @@ export class Bot {
     if (!L.length) { const m = legal[0]; return m.from + m.to + (m.promotion || ''); }
     const top = val(L[0].s), T = Math.max(0, (1900 - E) / 6);
     this.top = top; for (const l of L) this.vals.set(l.pv[0], val(l.s));
-    if (!T && !traps) return L[0].pv[0];
+    if (!T && !traps && !personality) return L[0].pv[0];
     const w = L.map(l => {
       const v = val(l.s), drop = top - v;
       if (drop > 800 && E >= 800) return 0;
       let x = T ? Math.exp(-drop / T) : (drop === 0 ? 1 : 0);
       if (traps && drop <= Math.max(40, T / 2)) { const a = apply(fen, l.pv[0]); if (a && makesThreat(a.fa)) x *= 3; }
+      if (personality && drop <= 80) {
+        const a = apply(fen, l.pv[0]);
+        if (a) {
+          const m = a.m, dest = m.to || '', central = ['d4','e4','d5','e5'].includes(dest);
+          if (personality === 'tempo' && (m.san?.includes('+') || (m.piece !== 'p' && m.piece !== 'k' && (m.color === 'w' ? +dest[1] >= 5 : +dest[1] <= 4)))) x *= m.san?.includes('+') ? 4 : 1.8;
+          if (personality === 'position' && (central || (['n','b'].includes(m.piece) && ['c3','f3','c6','f6','d2','e2','d7','e7'].includes(dest)))) x *= 3;
+          if (personality === 'tactics' && (m.captured || m.san?.includes('+'))) x *= 3;
+          if (personality === 'endgame' && ((top >= 0 && m.captured === 'q') || m.piece === 'p' || m.piece === 'k')) x *= 2.6;
+          if (personality === 'solid' && ((m.flags || '').includes('k') || (m.flags || '').includes('q') || (drop <= 30 && !m.captured && m.piece !== 'p'))) x *= 2.5;
+          if (personality === 'gambit' && ((m.piece === 'p' && 'cdef'.includes(dest[0])) || m.captured || m.san?.includes('+'))) x *= 2.8;
+          if (personality === 'knight' && m.piece === 'n') x *= (['c5','d5','e5','f5','c4','d4','e4','f4'].includes(dest) ? 4 : 2.2);
+          if (personality === 'bishop' && (m.piece === 'b' || (m.piece === 'q' && Math.abs(m.from.charCodeAt(0) - dest.charCodeAt(0)) === Math.abs(+m.from[1] - +dest[1])))) x *= 2.8;
+        }
+      }
       return x;
     });
     let sum = w.reduce((s, x) => s + x, 0), roll = Math.random() * sum;

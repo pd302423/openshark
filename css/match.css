@@ -1,0 +1,37 @@
+.match-dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 18px;
+  color: var(--ink);
+  background: var(--p1);
+  border: 1px solid var(--line-hi);
+  border-radius: 18px;
+  box-shadow: var(--sh-lg);
+}
+.match-dialog::backdrop { background: rgba(7, 9, 13, .74); }
+.match-dialog header, .match-row, .match-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.match-dialog header { margin-bottom: 4px; }
+.match-dialog h2 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+.match-dialog h2:focus { outline: none; }
+.match-close { min-height: 44px; padding: 0 14px; }
+.match-sub, .match-moves { color: var(--mu); font-size: 13.5px; margin: 0 0 10px; line-height: 1.45; }
+.match-status { font-weight: 700; margin: 6px 0 10px; color: var(--ink); }
+.match-board { width: 100%; max-width: min(360px, calc(100dvh - 300px)); aspect-ratio: 1; margin: 8px auto 12px; border-radius: 8px; overflow: hidden; }
+.match-board.cb { width: 100%; }
+.match-actions { justify-content: flex-start; gap: 8px; margin: 12px 0 8px; }
+.match-actions button { flex: 1 1 auto; min-height: 44px; }
+.match-dialog button, .match-row button { min-height: 44px; }
+.match-dialog :focus-visible { outline: 2px solid var(--acc2); outline-offset: 2px; }
+.match-moves { max-height: 92px; overflow: auto; overflow-wrap: anywhere; padding-top: 8px; border-top: 1px solid var(--line); }
+.match-row { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.match-row strong { display: block; margin-bottom: 2px; }
+.match-clocks:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.match-clock { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 9px 11px; background: var(--p2); border: 1px solid var(--line-hi); border-radius: 10px; }
+.match-clock span { overflow-wrap: anywhere; font-size: 12.5px; color: var(--mu); }
+.match-clock b { font-variant-numeric: tabular-nums; font-size: 19px; }
+.match-clock.running { border-color: var(--acc); color: var(--acc2); }
+@media (max-width: 560px) {
+  .match-dialog { padding: 14px; }
+  .match-board { max-width: min(100%, 308px); }
+}

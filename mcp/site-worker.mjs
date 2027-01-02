@@ -1,6 +1,7 @@
 import { inspectGame, parseInput } from './game.mjs';
 import { parseLibrary, listGamesFrom, getGameFrom, improvementReportFrom } from './library-core.mjs';
 import { splitGames } from '../js/pgn.js';
+import { savedReview } from './saved-review.mjs';
 
 const VERSION = '2026-07-28';
 const info = { name:'openshark', version:'1.0.0' };
@@ -9,6 +10,10 @@ const schema = (properties, required = []) => ({ type:'object', properties, requ
 const inline = str(65536, 'Inline OpenShark v1 JSON export or PGN text.');
 const username = str(40, 'Player username used to identify the player’s side.');
 const tools = [
+  { name:'read_saved_review', description:'Read actual saved OpenShark evaluations, grades, legal PVs and coaching from an Export for ChatGPT file. Page through all moves.', inputSchema:schema({
+    review:str(750000, 'Contents of an OpenShark review JSON export.'),
+    offset:{ type:'integer', minimum:0, maximum:512 }, limit:{ type:'integer', minimum:1, maximum:20 }
+  }, ['review']) },
   { name:'inspect_game', description:'Inspect a completed standard chess PGN and optionally a position.', inputSchema:schema({
     pgn:str(32768, 'One completed standard chess PGN.'), ply:{ type:'integer', minimum:0, maximum:160 }
   }, ['pgn']) },
@@ -22,8 +27,9 @@ const tools = [
   { name:'improvement_report', description:'Summarize saved analysis for one player. PGN alone has no engine ratings.', inputSchema:schema({
     library:inline, username
   }, ['library']) },
-  { name:'saved_game_review', description:'Read saved OpenShark grades and mistakes for one game. No engine runs here.', inputSchema:schema({
-    library:inline, id:str(32, 'Game ID from the list.')
+  { name:'saved_game_review', description:'Read saved OpenShark grades and mistakes for one game. When full analysis is present, analysis contains a page of moves; follow nextOffset. No engine runs here.', inputSchema:schema({
+    library:inline, id:str(32, 'Game ID from the list.'),
+    offset:{ type:'integer', minimum:0, maximum:512 }, limit:{ type:'integer', minimum:1, maximum:20 }
   }, ['library','id']) }
 ];
 function validate(args, spec) {
@@ -54,6 +60,7 @@ function call(name, args = {}) {
   const tool = tools.find(t => t.name === name);
   if (!tool) throw new Error('Unknown tool.');
   validate(args, tool.inputSchema);
+  if (name === 'read_saved_review') return savedReview(args.review, { offset:args.offset, limit:args.limit });
   if (name === 'inspect_game') {
     parseInput(args.pgn);
     if (splitGames(args.pgn).length !== 1) throw new Error('Provide one PGN.');
@@ -69,7 +76,17 @@ function call(name, args = {}) {
     const mistakes = bad.filter(b => Number.isInteger(b?.k) && b.k >= 0 && b.k < row.plies &&
       ['inaccuracy','mistake','miss','blunder','tricky'].includes(b.c)).slice(0, 10)
       .map(b => ({ ply:b.k, classification:b.c, loss:Number.isFinite(b.loss) ? b.loss : null }));
-    return { dataSource:row.sum ? 'saved_review_summary' : 'no_saved_review', game, mistakes };
+    let analysis = null, analysisStatus = 'Full saved move analysis is unavailable. PGN and summaries do not contain position evaluations.';
+    if (row.review) {
+      try {
+        analysis = savedReview(row.review, { offset:options.offset, limit:options.limit });
+        analysisStatus = 'Saved position analysis. Follow analysis.nextOffset until null.';
+      } catch {
+        analysisStatus = 'Full saved move analysis could not be read. The game summary remains available.';
+      }
+    }
+    return { dataSource:row.sum ? 'saved_review_summary' : analysis ? 'saved_openshark_analysis' : 'no_saved_review',
+      game, mistakes, analysis, analysisStatus };
   }
   return { dataSource:'saved_review_summaries', ...improvementReportFrom(lib, options) };
 }
@@ -85,7 +102,7 @@ export async function handleRequest(request) {
   if (url.pathname !== '/mcp') return new Response('Not found', { status:404 });
   if (request.method !== 'POST') return new Response('Use POST', { status:405, headers:{ allow:'POST' } });
   const length = Number(request.headers.get('content-length') || 0);
-  if (length > 100000) return new Response('Request too large', { status:413 });
+  if (length > 1000000) return new Response('Request too large', { status:413 });
   let body;
   try {
     const reader = request.body?.getReader();
@@ -95,7 +112,7 @@ export async function handleRequest(request) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 100000) { await reader.cancel(); return new Response('Request too large', { status:413 }); }
+      if (size > 1000000) { await reader.cancel(); return new Response('Request too large', { status:413 }); }
       chunks.push(value);
     }
     const bytes = new Uint8Array(size);
@@ -129,13 +146,15 @@ export default { fetch: handleRequest };
 
 const GUIDE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OpenShark MCP</title><style>
-*{box-sizing:border-box}body{margin:0;background:#101923;color:#e9f1f6;font:16px/1.55 system-ui,sans-serif}main{max-width:820px;margin:auto;padding:clamp(20px,5vw,64px)}small{color:#79dfd0;letter-spacing:.15em;font-weight:700}h1{font-size:clamp(36px,8vw,64px);line-height:1.05;margin:12px 0}p{color:#bbcbd6}section{background:#192733;border:1px solid #304654;border-radius:16px;padding:22px;margin-top:22px}h2{margin:0 0 10px;font-size:22px}li{margin:9px 0}code,pre{color:#a1e7dc}button{background:#79dfd0;color:#102522;border:0;border-radius:9px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer}button:focus-visible{outline:3px solid white;outline-offset:3px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}a{color:#79dfd0}
-</style><main><small>OPENSHARK / MCP</small><h1>Chess tools for your assistant</h1>
+*{box-sizing:border-box}body{margin:0;background:#0f1115;color:#f3f5f8;font:16px/1.55 Figtree,system-ui,sans-serif}main{max-width:820px;margin:auto;padding:clamp(20px,5vw,64px)}h1{font-size:clamp(34px,7vw,56px);line-height:1.06;margin:0 0 14px;letter-spacing:-.035em}p{color:#a0aab9}section{background:#181c23;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:22px;margin-top:20px}h2{margin:0 0 10px;font-size:21px}li{margin:9px 0}code,pre{color:#98df68}button{background:#7ec850;color:#112008;border:0;border-radius:10px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer}button:focus-visible{outline:2px solid #98df68;outline-offset:3px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}a{color:#98df68}
+</style><main><h1>OpenShark MCP chess tools</h1>
 <p>Inspect games and explore saved analysis through the <code>/mcp</code> endpoint.</p>
 <section><h2>Available tools</h2><ul><li><code>inspect_game</code> · Replay a PGN and inspect a position.</li>
 <li><code>list_library_games</code> · Search an inline library.</li><li><code>get_library_game</code> · Read a selected game.</li>
 <li><code>improvement_report</code> · Summarize a player’s saved analysis.</li>
-<li><code>saved_game_review</code> · Read grades and mistakes from one saved review.</li></ul></section>
+<li><code>saved_game_review</code> · Read grades, mistakes, and paged full analysis from one saved review.</li>
+<li><code>read_saved_review</code> · Page through an Export for ChatGPT review JSON.</li></ul></section>
+<section><h2>Read a full OpenShark review</h2><p>Finish analysis in OpenShark, then choose Export for ChatGPT in the report. Attach the JSON to your chat and ask the assistant to use <code>read_saved_review</code>. It can page through saved moves, scores, legal lines and coaching. This server cannot open local files on its own.</p></section>
 <section><h2>Try a sample game</h2><p>Run a built-in move replay on this server. No personal files are uploaded or stored.</p>
 <pre>1. e4 e5 2. Nf3 Nc6 *</pre>
 <button id="try">Inspect sample</button><pre id="out" aria-live="polite"></pre></section>

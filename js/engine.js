@@ -71,10 +71,10 @@ export class Engine {
   configure() {
     const n = this.tw || threadsFor(this.spec);
     const touch = globalThis.matchMedia?.('(pointer: coarse)').matches;
-    const lowMem = touch && navigator.deviceMemory && navigator.deviceMemory <= 4;
-    // Live lines share mobile CPUs with game analysis and UI frames: keep them light unless overridden.
+    const lowMem = touch && (!navigator.deviceMemory || navigator.deviceMemory <= 4);
+    // Live lines share CPUs with game analysis and UI frames: keep them light unless overridden.
     this.threads = Math.max(1, this.role === 'live' && !S.threads
-      ? (touch && this.spec.kind === 'web' ? (lowMem ? 1 : Math.min(2, Math.ceil(n / 3))) : Math.ceil(n / 3))
+      ? (touch && this.spec.kind === 'web' ? 1 : Math.min(2, Math.ceil(n / 4)))
       : n);
     this.opt('Threads', this.threads);
     // in the browser every engine copy holds its own table, and phones run out of memory well before
@@ -169,21 +169,34 @@ class Pool {
     // Automatic analysis also runs on phones. Limit simultaneous WASM instances (1 on <=4GB phones,
     // max 2 on higher-memory phones/tablets) unless the player explicitly chose a worker count.
     const touch = globalThis.matchMedia?.('(pointer: coarse)').matches;
-    const lowMem = touch && navigator.deviceMemory && navigator.deviceMemory <= 4;
-    const auto = touch && spec.kind === 'web' ? (lowMem ? 1 : Math.min(2, physical())) : physical();
+    const lowMem = touch && (!navigator.deviceMemory || navigator.deviceMemory <= 4);
+    // Keep headroom for UI rendering, piece dragging, and live lines instead of saturating every core.
+    const auto = touch && spec.kind === 'web' ? (lowMem ? 1 : Math.min(2, physical())) : spec.kind === 'web' ? Math.min(4, physical()) : physical();
     const w = Math.max(1, Math.min(cap, S.threads || auto));
-    const defHash = spec.kind === 'native' ? 64 : touch ? 16 : 32;
+    const defHash = spec.kind === 'native' ? 64 : touch ? (lowMem ? 16 : 24) : 32;
     const t = full ? Math.max(1, Math.floor(threadsFor(spec) / w)) : 1, hash = S.hash ? Math.max(16, Math.round(S.hash / w)) : defHash; // (capped again in configure)
-    this.spec = spec; this.q = []; this.busy = new Set(); this.dead = false;
+    this.spec = spec; this.q = []; this.busy = new Set(); this.dead = false; this.paused = false;
     this.engines = Array.from({ length: w }, () => Object.assign(new Engine(spec, 'analysis'), { tw: t, hw: hash }));
   }
   get name() { return this.spec.name; }
   get idName() { const e = this.engines.find(x => x.idName); return e && e.idName; }
   get size() { return this.engines.length; }
-  analyse(fen, depth, ms, prio = 0) {
-    return new Promise((res, rej) => { this.q.push({ fen, depth, ms, prio, res, rej }); this.q.sort((a, b) => b.prio - a.prio); this.pump(); });
+  setPaused(v) { this.paused = !!v; if (!this.paused) this.pump(); }
+  cancelExplore(keepFens = []) {
+    const keep = new Set(keepFens);
+    for (let i = this.q.length - 1; i >= 0; i--) {
+      const j = this.q[i];
+      if (j.tag === 'explore' && !keep.has(j.fen)) {
+        this.q.splice(i, 1);
+        j.res(null);
+      }
+    }
+  }
+  analyse(fen, depth, ms, prio = 0, tag = '') {
+    return new Promise((res, rej) => { this.q.push({ fen, depth, ms, prio, tag, res, rej }); this.q.sort((a, b) => b.prio - a.prio); this.pump(); });
   }
   pump() {
+    if (this.paused) return;
     for (const e of this.engines) {
       if (!this.q.length) return;
       if (e.dead || this.busy.has(e)) continue;

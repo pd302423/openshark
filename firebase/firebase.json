@@ -1,5 +1,5 @@
 {
-  "firestore": { "rules": "firestore.rules" },
+  "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
   "hosting": {
     "public": "_site",
     "predeploy": "node \"$PROJECT_DIR/../scripts/site.js\" \"$PROJECT_DIR/_site\"",

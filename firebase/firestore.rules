@@ -57,5 +57,143 @@ service cloud.firestore {
               && request.resource.data.keys().hasOnly(['me', 'u'])
               && request.resource.data.me == resource.data.me));
     }
+
+    // Social records are separate from the owner's private library.
+    function verified() { return request.auth != null && request.auth.token.email_verified == true; }
+    function participant(d) { return verified() && (d.from == request.auth.uid || d.to == request.auth.uid); }
+    function friendship(id) { return get(/databases/$(database)/documents/friendships/$(id)).data; }
+    function activeFriend(id) { return friendship(id).status == 'accepted' && participant(friendship(id)); }
+    match /users/{uid}/meta/social {
+      allow get: if owner(uid);
+      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['code','label','createdAt'])
+        && request.resource.data.label is string && request.resource.data.label.matches('^[A-Za-z0-9 _.-]{1,32}$')
+        && request.resource.data.code is string && request.resource.data.code.matches('^[a-f0-9]{32}$')
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.code)).data.uid == uid && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.code)).data.label == request.resource.data.label;
+    }
+    match /friendCodes/{code} {
+      allow get: if verified();
+      allow create: if verified() && code.matches('^[a-f0-9]{32}$') && request.resource.data.keys().hasOnly(['uid','label','createdAt'])
+        && request.resource.data.label is string && request.resource.data.label.matches('^[A-Za-z0-9 _.-]{1,32}$')
+        && request.resource.data.uid == request.auth.uid && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/meta/social).data.code == code && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/meta/social).data.label == request.resource.data.label;
+    }
+    match /friendships/{fid} {
+      allow get, list: if participant(resource.data);
+      allow create: if verified() && request.resource.data.keys().hasOnly(['from','to','code','fromLabel','toLabel','status','createdAt','updatedAt'])
+        && request.resource.data.from == request.auth.uid && request.resource.data.to is string && request.resource.data.to != request.auth.uid
+        && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
+        && get(/databases/$(database)/documents/friendCodes/$(request.resource.data.code)).data.uid == request.resource.data.to
+        && get(/databases/$(database)/documents/friendCodes/$(request.resource.data.code)).data.label == request.resource.data.toLabel
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)/meta/social).data.label == request.resource.data.fromLabel;
+      allow update: if participant(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+        && request.resource.data.updatedAt == request.time &&
+        ((resource.data.status == 'pending' && resource.data.to == request.auth.uid && request.resource.data.status in ['accepted','declined'])
+        || (resource.data.status == 'pending' && resource.data.from == request.auth.uid && request.resource.data.status == 'cancelled')
+        || (resource.data.status == 'accepted' && request.resource.data.status == 'removed'));
+      match /shares/{gid} {
+        allow get, list: if activeFriend(fid);
+        allow create, update: if activeFriend(fid) && request.resource.data.keys().hasOnly(['owner','pgn','result','sharedAt'])
+          && request.resource.data.owner == request.auth.uid && request.resource.data.pgn is string && request.resource.data.pgn.size() < 100000
+          && request.resource.data.result in ['1-0','0-1','1/2-1/2'] && request.resource.data.sharedAt == request.time
+          && (resource == null || resource.data.owner == request.auth.uid);
+        allow delete: if activeFriend(fid) && resource.data.owner == request.auth.uid;
+      }
+    }
+    match /matches/{mid} {
+      function member(d) { return verified() && request.auth.uid in [d.white,d.black]; }
+      function active(d) { return activeFriend(d.friendshipId) && friendship(d.friendshipId).from in [d.white,d.black] && friendship(d.friendshipId).to in [d.white,d.black]; }
+      function unchanged() { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','moves','turn','version','result','reason','drawOffer','whiteMs','blackMs','clockStartedAt','updatedAt']); }
+      function clockUnchanged() { let a = resource.data; let b = request.resource.data;
+        return b.whiteMs == a.whiteMs && b.blackMs == a.blackMs && b.clockStartedAt == a.clockStartedAt; }
+      function validMoveClock(a, b) {
+        return a.timeControl == 'untimed' ? clockUnchanged()
+          : (a.timeControl == '10+0' && a.clockStartedAt is timestamp && request.time >= a.clockStartedAt
+            && (a.turn == 'w'
+              ? (b.blackMs == a.blackMs && b.whiteMs is int && b.whiteMs > 0 && b.whiteMs <= a.whiteMs
+                && request.time.toMillis() - a.clockStartedAt.toMillis() < a.whiteMs
+                && b.whiteMs <= a.whiteMs - (request.time.toMillis() - a.clockStartedAt.toMillis()))
+              : (b.whiteMs == a.whiteMs && b.blackMs is int && b.blackMs > 0 && b.blackMs <= a.blackMs
+                && request.time.toMillis() - a.clockStartedAt.toMillis() < a.blackMs
+                && b.blackMs <= a.blackMs - (request.time.toMillis() - a.clockStartedAt.toMillis())))
+            && (b.state == 'active' ? b.clockStartedAt == request.time : (b.clockStartedAt == request.time || b.clockStartedAt == null)));
+      }
+      function moved() { let a = resource.data; let b = request.resource.data;
+        return a.state == 'active' && request.auth.uid == (a.turn == 'w' ? a.white : a.black)
+          && b.moves.size() == a.moves.size() + 1 && b.moves.size() <= 1200
+          && b.moves == a.moves.concat([b.moves[a.moves.size()]])
+          && b.moves[a.moves.size()] is string && b.moves[a.moves.size()].matches('^[a-h][1-8][a-h][1-8][qrbn]?$')
+          && b.turn == (a.turn == 'w' ? 'b' : 'w') && b.drawOffer == (a.drawOffer == a.turn ? a.drawOffer : null)
+          && validMoveClock(a, b)
+          && ((b.state == 'active' && b.result == null && b.reason == null)
+          || (b.state == 'completed' && ((b.reason == 'mate' && b.result == a.turn) || (b.reason == 'draw' && b.result == 'draw')))); }
+      function action() { let a = resource.data; let b = request.resource.data;
+        return b.moves == a.moves && b.turn == a.turn && (
+          (a.state == 'pending' && b.result == null && b.reason == null && b.drawOffer == null && ((request.auth.uid == a.black && b.state in ['active','declined']) || (request.auth.uid == a.white && b.state == 'cancelled'))
+            && ((a.timeControl == '10+0' && b.state == 'active') ? (b.whiteMs == a.whiteMs && b.blackMs == a.blackMs && b.clockStartedAt == request.time) : clockUnchanged()))
+          || (a.state == 'active' && a.timeControl == '10+0' && a.clockStartedAt is timestamp
+            && request.time.toMillis() - a.clockStartedAt.toMillis() >= (a.turn == 'w' ? a.whiteMs : a.blackMs)
+            && b.state == 'completed' && b.reason == 'timeout' && b.result == (a.turn == 'w' ? 'b' : 'w') && b.drawOffer == null && clockUnchanged())
+          || (a.state == 'active' && b.state == 'completed' && b.reason == 'resign' && b.drawOffer == null && b.result == (request.auth.uid == a.white ? 'b' : 'w') && clockUnchanged())
+          || (a.state == 'active' && b.state == 'active' && b.result == null && b.reason == null && a.drawOffer == null && b.drawOffer == a.turn && request.auth.uid == (a.turn == 'w' ? a.white : a.black) && clockUnchanged())
+          || (a.state == 'active' && a.drawOffer != null && request.auth.uid != (a.drawOffer == 'w' ? a.white : a.black) && b.state == 'active' && b.reason == null && b.result == null && b.drawOffer == null && clockUnchanged())
+          || (a.state == 'active' && a.drawOffer != null && request.auth.uid != (a.drawOffer == 'w' ? a.white : a.black) && b.state == 'completed' && b.reason == 'draw' && b.result == 'draw' && b.drawOffer == null && clockUnchanged())); }
+      allow get, list: if member(resource.data);
+      allow create: if member(request.resource.data) && request.resource.data.white == request.auth.uid && request.resource.data.black != request.auth.uid
+        && request.resource.data.keys().hasOnly(['friendshipId','white','black','whiteLabel','blackLabel','timeControl','whiteMs','blackMs','clockStartedAt','state','moves','turn','version','result','reason','drawOffer','createdAt','updatedAt'])
+        && ((request.resource.data.timeControl == 'untimed' && request.resource.data.whiteMs == null && request.resource.data.blackMs == null && request.resource.data.clockStartedAt == null)
+          || (request.resource.data.timeControl == '10+0' && request.resource.data.whiteMs == 600000 && request.resource.data.blackMs == 600000 && request.resource.data.clockStartedAt == null))
+        && active(request.resource.data)
+        && request.resource.data.whiteLabel == (friendship(request.resource.data.friendshipId).from == request.resource.data.white ? friendship(request.resource.data.friendshipId).fromLabel : friendship(request.resource.data.friendshipId).toLabel)
+        && request.resource.data.blackLabel == (friendship(request.resource.data.friendshipId).from == request.resource.data.black ? friendship(request.resource.data.friendshipId).fromLabel : friendship(request.resource.data.friendshipId).toLabel)
+        && request.resource.data.state == 'pending' && request.resource.data.moves == [] && request.resource.data.turn == 'w'
+        && request.resource.data.version == 0 && request.resource.data.result == null && request.resource.data.reason == null && request.resource.data.drawOffer == null
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if member(resource.data) && active(resource.data) && unchanged() && request.resource.data.updatedAt == request.time
+        && request.resource.data.version == resource.data.version + 1 && (moved() || action());
+    }
+
+    // Mutual opt-in completed-game sharing. Private analysis and notes never live here.
+    function sharedOn(uid) {
+      return exists(/databases/$(database)/documents/sharedLibraries/$(uid))
+        && get(/databases/$(database)/documents/sharedLibraries/$(uid)).data.enabled == true;
+    }
+    function mutualReader(ownerUid) {
+      let link = /databases/$(database)/documents/sharedLibraries/$(ownerUid)/readers/$(request.auth.uid);
+      return verified() && request.auth.uid != ownerUid
+        && sharedOn(ownerUid) && sharedOn(request.auth.uid)
+        && exists(link)
+        && activeFriend(get(link).data.friendshipId)
+        && friendship(get(link).data.friendshipId).from in [ownerUid, request.auth.uid]
+        && friendship(get(link).data.friendshipId).to in [ownerUid, request.auth.uid];
+    }
+    match /sharedLibraries/{uid} {
+      allow get: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasOnly(['enabled','updatedAt'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.updatedAt == request.time;
+      match /games/{gid} {
+        allow get, list: if owner(uid) || mutualReader(uid);
+        allow create, update: if owner(uid) && gid.matches('^[a-z0-9]{1,32}$')
+          && request.resource.data.keys().hasOnly(['pgn','result','date','updatedAt'])
+          && request.resource.data.pgn is string && request.resource.data.pgn.size() <= 32768
+          && request.resource.data.result in ['1-0','0-1','1/2-1/2']
+          && request.resource.data.date is string && request.resource.data.date.size() <= 10
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if owner(uid);
+      }
+      match /readers/{readerUid} {
+        allow get, list: if owner(uid);
+        allow create, update: if owner(uid) && readerUid != uid
+          && request.resource.data.keys().hasOnly(['friendshipId','updatedAt'])
+          && request.resource.data.friendshipId is string
+          && request.resource.data.updatedAt == request.time
+          && activeFriend(request.resource.data.friendshipId)
+          && friendship(request.resource.data.friendshipId).from in [uid, readerUid]
+          && friendship(request.resource.data.friendshipId).to in [uid, readerUid];
+        allow delete: if owner(uid);
+      }
+    }
   }
 }

@@ -10,9 +10,20 @@ const box = document.getElementById('aBody');
 const $ = s => box.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.4-4.6 7.1l7.4 5.8c4.3-4 6.9-9.9 6.9-17.4z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
+const isPopup = /[?&]popup=1/.test(location.search);
 const back = location.hash && location.hash !== '#create' ? location.hash : '#review';
-const go = () => { setS('welcomed', true); location.replace('./' + back); };
-const signedIn = () => { setS('syncOn', true); go(); };
+const pingParent = () => { try { localStorage.setItem('openshark.authPing', String(Date.now())); } catch { /* ignore */ } };
+const go = () => {
+  setS('welcomed', true);
+  if (isPopup) {
+    pingParent();
+    try { window.close(); } catch { /* ignore */ }
+    box.innerHTML = '<h2 id="aT">You’re signed in</h2><p class="msg ok">You can close this tab and return to OpenShark.</p><a class="btn pri" href="./' + back + '">Open OpenShark</a>';
+    return;
+  }
+  location.replace('./' + back);
+};
+const signedIn = () => { setS('syncOn', true); pingParent(); go(); };
 
 // what an error means, in plain words
 function why(e) {

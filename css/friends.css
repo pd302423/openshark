@@ -1,0 +1,64 @@
+.friends { max-width: 1000px; margin-inline: auto; }
+.friends > p { max-width: 66ch; margin: 0 0 18px; line-height: 1.52; }
+.friend-card {
+  background: var(--p1);
+  border: 1px solid var(--line-hi);
+  border-radius: var(--r);
+  padding: 18px;
+  margin: 14px 0;
+  box-shadow: var(--sh-sm);
+}
+.friend-card h2, .friend-card h3 { margin: 0 0 10px; letter-spacing: -.02em; }
+.friend-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.friend-head h2 { margin: 0; }
+.friend-tc { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13.5px; color: var(--mu); font-weight: 600; }
+.friend-tc select { min-height: 44px; min-width: 132px; }
+.friend-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.friend-inline input { flex: 1 1 220px; min-height: 44px; max-width: 100%; }
+.friend-inline button { min-height: 44px; }
+.friend-code {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--p2);
+  border: 1px solid var(--line);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  flex: 1 1 240px;
+}
+.friend-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.friend-who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.friend-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--p3);
+  color: var(--mu);
+  font-size: 12px;
+  font-weight: 700;
+}
+.friend-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.friend-acts button, .friend-dialog button { min-height: 44px; }
+.friend-dialog { padding: 20px; max-height: 75dvh; overflow: auto; background: var(--p1); color: var(--ink); border-radius: var(--r); }
+.friend-dialog h2 { margin: 0 0 12px; }
+.friend-dialog > button { display: block; width: 100%; text-align: left; margin: 8px 0; }
+.friend-top { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-sm); background: var(--p2); border: 1px solid var(--line); color: var(--ink); flex: none; transition: background-color .14s ease, border-color .14s ease; }
+.friend-top:hover { background: var(--p3); border-color: var(--line-hi); }
+.friend-top[aria-current] { background: var(--acc-soft); border-color: var(--acc-ring); color: var(--acc2); }
+.friend-top svg, .snav a[data-v=friends] svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 560px) {
+  .friend-card { padding: 14px; }
+  .friend-acts { width: 100%; }
+  .friend-acts button { flex: 1 1 auto; }
+}

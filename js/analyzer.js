@@ -2,7 +2,7 @@
 // are looking at (higher priority) jumps ahead of a batch, and progress is saved as it goes.
 // That game also gets a quick report first: every position at Quick depth, which takes seconds, then the
 // whole game again at the depth asked for, upgrading the report as it goes (g.refining while it does).
-import { engineFor, PRESETS, EXPLORE } from './engine.js';
+import { engineFor, engineNow, PRESETS, EXPLORE } from './engine.js';
 import { rateK, reviewGame, summary, isDone } from './classify.js';
 import { term } from './chessx.js';
 import { db, pack } from './store.js';
@@ -10,8 +10,30 @@ import { bus } from './util.js';
 import { S, save } from './settings.js';
 
 const jobs = [];
-let running = false, cur = null, held = false;
+let running = false, cur = null, held = false, dragging = false, holdTimer = null, resumeWake = null;
+function applyHold() {
+  const on = dragging || held;
+  const pool = engineNow('analysis');
+  if (pool?.setPaused) pool.setPaused(dragging);
+  if (!on && resumeWake) { const w = resumeWake; resumeWake = null; w(); }
+}
 export const analyzer = {
+  // Yield CPU while the user drags a piece or immediately after dropping/stepping.
+  setDrag(on) {
+    dragging = !!on;
+    if (!dragging) this.hold(350);
+    else applyHold();
+  },
+  hold(ms = 400) {
+    held = true;
+    clearTimeout(holdTimer);
+    applyHold();
+    holdTimer = setTimeout(() => { held = false; holdTimer = null; applyHold(); }, ms);
+  },
+  cancelExplore(keepFens = []) {
+    const pool = engineNow('analysis');
+    if (pool?.cancelExplore) pool.cancelExplore(keepFens);
+  },
   // g: an in-memory game ({ id, fens, moves, an, rec? }); higher prio runs first
   add(g, preset, prio = 0, o = {}) {
     const old = jobs.find(j => j.g.id === g.id);
@@ -100,7 +122,7 @@ async function work() {
     let pool;
     try { pool = await engineFor('analysis'); }
     catch (e) { for (const j of jobs.splice(0)) { restore(j); j.g.err = e.message || 'The engine could not be started.'; bus.emit('analysis', { g: j.g, state: 'error', err: j.g.err }); } break; }
-    while (flight.size < (held ? Math.max(1, pool.size >> 1) : pool.size)) {
+    while (!dragging && flight.size < (held ? Math.max(1, pool.size >> 1) : pool.size)) {
       const pick = nextPos(flight); if (!pick) break;
       const { j, i } = pick, g = j.g, key = g.id + '|' + i, gen = j.gen, depth = j.quick ? 'quick' : j.preset, P = PRESETS[depth] || PRESETS.standard;
       if (term(g.fens[i])) { g.an[i] = null; if (j.redo) j.redo.delete(i); after(j, i); continue; }
@@ -135,6 +157,7 @@ async function work() {
     }
     cur = jobs[0] || null;
     if (flight.size) await Promise.race(flight.values());
+    else if (dragging || held) await new Promise(res => { resumeWake = res; });
     else if (jobs.length && !nextPos(flight)) break;
   }
 }
@@ -174,7 +197,10 @@ export function evx(f) {
   if (term(f)) return Promise.resolve(null);
   const k = S.engine + '|' + f;
   if (!EC.has(k)) {
-    const p = engineFor('analysis').then(e => e.analyse(f, EXPLORE.depth, EXPLORE.ms, 5));
+    const p = engineFor('analysis').then(e => e.analyse(f, EXPLORE.depth, EXPLORE.ms, 5, 'explore')).then(res => {
+      if (res == null && !term(f)) EC.delete(k); // cancelled stale explore job — allow future retry
+      return res;
+    });
     p.catch(() => EC.delete(k));
     EC.set(k, p);
     if (EC.size > 400) EC.delete(EC.keys().next().value);

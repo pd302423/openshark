@@ -4,15 +4,25 @@ import { S, setS } from './settings.js';
 import { engineFor, engineNow } from './engine.js';
 import { pvMoves, scoreStr, stm, moveNo, figSan, term } from './chessx.js';
 
-let fen = null, lines = [], st = {}, err = '', cb = {}, lineFen = null;
+let fen = null, lines = [], st = {}, err = '', cb = {}, lineFen = null, updateT = null;
 const COL = ['#3d8fe6', '#3d8fe6', '#3d8fe6'], OP = [0.85, 0.5, 0.32], W = [16, 12, 10];
 const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n || 0);
 
 export const live = {
   init(o) { cb = o; document.addEventListener('visibilitychange', () => { if (!S.live) return; if (document.hidden) stop(); else start(); }); },
   get on() { return S.live; },
-  async set(v) { setS('live', v); if (v) start(); else { stop(); lines = []; } render(); cb.onArrows && cb.onArrows(); },
-  update(f) { if (f === fen) return; fen = f; lines = []; st = {}; if (S.live) start(); render(); },
+  set(v) { setS('live', v); clearTimeout(updateT); if (v) start(); else { stop(); lines = []; } render(); cb.onArrows && cb.onArrows(); },
+  update(f) {
+    if (f === fen) return;
+    fen = f; lines = []; st = {};
+    clearTimeout(updateT);
+    if (S.live) {
+      stop();
+      // Debounce rapid stepping/moves so Stockfish doesn't restart mid-animation.
+      updateT = setTimeout(() => { updateT = null; if (S.live && fen === f) start(); }, TOUCH ? 320 : 200);
+    }
+    render();
+  },
   restart() { if (S.live) { stop(); start(); } },
   // the deepest score for the position on the board, from the side to move: a raw engine score (cp or '#n')
   score(f) { return S.live && lineFen === f && fen === f && lines[0] ? lines[0].s : undefined; },

@@ -1,4 +1,5 @@
-// Start-up, the three views (#review, #library, #stats) and the settings dialog.
+import { COACH_AVATARS } from './bots.js';
+// Start-up, views (#landing, #review, #library, #stats, #tactics, #coach, #friends, #account), and dialogs.
 import { $, $$, esc, bus, toast, plural } from './util.js';
 import { S, setS } from './settings.js';
 import { review } from './review.js';
@@ -13,29 +14,37 @@ import { THEMES, SETS, pieceUrl } from './board.js';
 import { SOUNDSETS, KINDS, KIND_NAMES, play, loadCustom, unlock } from './sound.js';
 import { sync } from './sync.js';
 import { account } from './account.js';
+import { friends } from './friends.js';
+import { initFriendLibrary } from './friend-library.js';
+import { initAuthModal, promptSignInIfNeeded } from './auth-modal.js';
+import { landing } from './landing.js';
 import { listEngines, resetEngines, PRESETS, perPos, hasLocalServer } from './engine.js';
 import { GL } from './chessx.js';
 import { task } from './load.js';
 import { CRAB_SVG } from './crab.js';
 import { hush } from './voice.js';
 
-const VIEWS = ['review', 'library', 'stats', 'tactics', 'coach', 'account', 'notfound'];
-const NAMES = { review: 'Review', library: 'Library', stats: 'Stats', tactics: 'Tactics', coach: 'Coach', account: 'Account' };
+const VIEWS = ['landing', 'review', 'library', 'stats', 'tactics', 'coach', 'friends', 'account', 'notfound'];
+const NAMES = { review: 'Review', library: 'Library', stats: 'Stats', tactics: 'Tactics', coach: 'Coach', friends: 'Friends', account: 'Account' };
 let updateLatestStrip = () => {};
 let failed = null;   // the page that could not be shown, and why
 function route() {
-  const [v0, sub] = (location.hash.slice(1) || 'review').split('/'), v = v0 || 'review', view = VIEWS.includes(v) ? v : 'notfound';
+  const raw = location.hash.slice(1);
+  const [v0, sub] = (raw || 'landing').split('/'), v = v0 || 'landing', view = VIEWS.includes(v) ? v : 'notfound';
+  document.body.classList.toggle('is-landing', view === 'landing');
+  if (view !== 'landing') landing.hide();
   if (view !== 'review') review.hide();
   if (view !== 'coach') hush();
+  if (view !== 'friends') friends.hide();
   for (const n of VIEWS) $('#v' + n[0].toUpperCase() + n.slice(1)).hidden = n !== view;
   for (const a of $$('.tnav a, .snav a, .bnav a, #sAcct')) a.toggleAttribute('aria-current', a.dataset.v === view);
   if (view === 'notfound') { notFound(v === 'notfound' ? failed : { page: v }); failed = null; return; }
-  document.title = 'OpenShark';
-  const show = { library: () => library.show(), stats: () => stats.show(), account: () => account.show(), tactics: () => tactics.show(sub), coach: () => trainer.show(), review: () => review.show() }[view];
+  document.title = view === 'landing' ? 'OpenShark · Every move explained' : 'OpenShark';
+  const show = { landing: () => landing.show(), library: () => library.show(), stats: () => stats.show(), account: () => account.show(), tactics: () => tactics.show(sub), coach: () => trainer.show(), friends: () => friends.show(), review: () => review.show() }[view];
   // a page that fails to load goes to the error page, which says what went wrong
   Promise.resolve().then(show).catch(e => {
     console.error(e);
-    if ((location.hash.slice(1).split('/')[0] || 'review') !== view) return;   // already somewhere else
+    if ((location.hash.slice(1).split('/')[0] || 'landing') !== view) return;   // already somewhere else
     failed = { view, err: (e && e.message) || String(e) };
     toast(NAMES[view] + ' could not be loaded.');
     location.replace('#notfound');
@@ -45,7 +54,7 @@ function notFound(f) {
   const err = f && f.view, links = Object.entries(NAMES).filter(([k]) => k !== 'account').map(([k, n]) => '<a class="btn' + (k === 'review' && !err ? ' pri' : '') + '" href="#' + k + '">' + n + '</a>').join('');
   const h = err ? NAMES[f.view] + ' could not be loaded' : 'There’s no page here';
   const p = err ? 'Something went wrong while opening it. Reloading usually fixes it; your games are safe.' : f && f.page ? 'OpenShark has no page called “' + esc(f.page.slice(0, 40)) + '”. It may be an old or mistyped link.' : 'This link doesn’t lead anywhere in OpenShark.';
-  $('#nfBody').innerHTML = '<div class="nf"><div class="nf-art" aria-hidden="true"><span class="nf-big">' + (err ? 'Oops' : '404') + '</span><div class="crab m-hmm">' + CRAB_SVG + '</div></div><h1>' + esc(h) + '</h1><p class="mu">' + p + '</p>' +
+  $('#nfBody').innerHTML = '<div class="nf"><div class="nf-art" aria-hidden="true"><span class="nf-big">' + (err ? 'Oops' : '404') + '</span><div class="crab m-hmm">' + CRAB_SVG() + '</div></div><h1>' + esc(h) + '</h1><p class="mu">' + p + '</p>' +
     (err ? '<details class="nf-err"><summary>Details</summary><code>' + esc(f.err) + '</code></details>' : '') +
     '<div class="bt">' + (err ? '<button type="button" class="pri" id="nfReload" data-v="' + f.view + '">Reload ' + NAMES[f.view] + '</button>' : '') + links + '</div></div>';
   const r = $('#nfReload'); if (r) r.onclick = () => { location.replace('#' + r.dataset.v); location.reload(); };
@@ -79,7 +88,10 @@ function syncControls() {
     $('#latestDate').textContent = when ? new Date(when).toLocaleDateString() : '';
   };
   updateLatestStrip = updateLatest;
-  latestOpen.onclick = () => { const r = library.games[0]; if (r) open({ rec:r }); };
+  latestOpen.onclick = () => {
+    const r = library.games[0]; if (!r) return;
+    promptSignInIfNeeded('Sign in to review your latest game and keep analysis synced across devices.', () => open({ rec: r }));
+  };
   bus.on('library-loaded', updateLatest); updateLatest();
   for (const panel of $$('.sync-panel')) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'sync-recover'; b.textContent = 'Recover missing games'; b.hidden = true;
@@ -98,11 +110,13 @@ function syncControls() {
   }
   function chooseSource() {
     if (manualSync.busy || dialog.open) return;
-    const current = selection();
-    $('#syncSource').value = current?.source === 'lichess' ? 'lichess' : 'chess.com';
-    $('#syncUsername').value = current?.username || '';
-    $('#syncSetupError').textContent = '';
-    dialog.showModal();
+    promptSignInIfNeeded('Sign in to link your chess username and sync games across devices.', () => {
+      const current = selection();
+      $('#syncSource').value = current?.source === 'lichess' ? 'lichess' : 'chess.com';
+      $('#syncUsername').value = current?.username || '';
+      $('#syncSetupError').textContent = '';
+      dialog.showModal();
+    });
   }
   function status() {
     const r = manualSync.result, running = manualSync.busy;
@@ -202,7 +216,8 @@ async function openSettings(at) {
     '<div class="swatches" role="radiogroup" aria-label="Pieces">' + Object.entries(SETS).map(([k, n]) => '<button type="button" class="swb" role="radio" aria-checked="' + (k === S.pieces) + '" data-pieces="' + k + '">' + (k === 'symbols' ? '<i class="sym">' + GL.n + '</i>' : '<i style="background-image:url(' + pieceUrl(k, 'wn') + ')"></i>') + n + '</button>').join('') + '</div>' +
     '<div class="fr2"><label>Animation' + sel('setAnim', [['off', 'Off'], ['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']], S.anim) + '</label>' +
     '<label>Move notation' + sel('setNot', [['san', 'Letters (Nf3)'], ['figurine', 'Figurines (♞f3)']], S.notation) + '</label></div>' +
-    '<div class="fr">' + tog('setCo', S.coords, 'Coordinates') + tog('setAr', S.arrows, 'Best-move arrows') + tog('setHl', S.hlLast, 'Highlight last move') + tog('setCrab', S.crab, 'Coach crab') + '</div></section>' +
+    '<div class="fr">' + tog('setCo', S.coords, 'Coordinates') + tog('setAr', S.arrows, 'Best-move arrows') + tog('setHl', S.hlLast, 'Highlight last move') + tog('setCrab', S.crab, 'Coach avatar') + '</div>' +
+    '<div class="co-pick"><span class="mu sm">Coach avatar (' + COACH_AVATARS.length + ' choices)</span><div class="av-grid" id="setCoachAvGrid" role="radiogroup" aria-label="Coach character">' + COACH_AVATARS.map(c => '<button type="button" class="av-sw" role="radio" aria-checked="' + (c.id === S.coachAvatar) + '" data-av="' + esc(c.id) + '" style="--bc:' + c.col + '" aria-label="' + esc(c.name + ' — ' + c.role) + '">' + c.svg + '<span>' + esc(c.name) + '</span></button>').join('') + '</div></div></section>' +
     '<section id="setSound"><h3>Sound</h3><div class="fr2"><label>Sounds' + sel('setSnd', Object.entries(SOUNDSETS), S.sound) + '</label><label>Volume<input type="range" id="setVol" min="0" max="1" step="0.05" value="' + S.volume + '"></label></div>' +
     '<p class="mu sm">Listen:</p><div class="fr">' + KINDS.map(k => '<button type="button" class="sm" data-test="' + k + '">' + KIND_NAMES[k] + '</button>').join('') + '</div>' +
     '<div id="setCustom"' + (S.sound === 'custom' ? '' : ' hidden') + '><p class="mu sm">Choose a sound file for each event. They stay in this browser. You can also put files named move.mp3, capture.mp3, castle.mp3, check.mp3, promote.mp3, end.mp3 and illegal.mp3 in the app’s <code>sounds/custom</code> folder.</p><div class="cs">' +
@@ -221,6 +236,7 @@ async function openSettings(at) {
   $('#setNot').onchange = e => setS('notation', e.target.value);
   $('#setCo').onchange = e => setS('coords', e.target.checked);
   $('#setAr').onchange = e => setS('arrows', e.target.checked);
+  for (const b of $$('[data-av]', B)) b.onclick = () => { setS('coachAvatar', b.dataset.av); for (const x of $$('[data-av]', B)) x.setAttribute('aria-checked', x === b); };
   $('#setCrab').onchange = e => setS('crab', e.target.checked);
   $('#setHl').onchange = e => setS('hlLast', e.target.checked);
   $('#setSnd').onchange = e => chooseSound(e.target.value);
@@ -229,7 +245,11 @@ async function openSettings(at) {
   for (const b of $$('[data-test]', B)) b.onclick = () => { unlock(); play(b.dataset.test); };
   for (const f of $$('[data-snd]', B)) f.onchange = async e => { const file = e.target.files[0]; if (!file) return; if (file.size > 2e6) { toast('Keep sound files under 2 MB.'); return; } await db.setBlob('sound:' + f.dataset.snd, file); await loadCustom(); play(f.dataset.snd); };
   $('#setSndClr').onclick = async () => { for (const k of KINDS) await db.delBlob('sound:' + k); await loadCustom(); toast('Custom sound files removed'); };
-  $('#setMe').onchange = e => setS('me', e.target.value.split(',').map(s => s.trim()).filter(Boolean));
+  $('#setMe').onchange = e => {
+    const val = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
+    if (val.length && !sync.user) promptSignInIfNeeded('Sign in to save your chess username and sync stats across devices.', () => setS('me', val));
+    else setS('me', val);
+  };
   watchControls();
   acctControls();
   d.showModal();
@@ -350,13 +370,12 @@ function analysisBar() {
 
 /* ---------- start ---------- */
 async function boot() {
-  // the first visit starts on the welcome and sign-in page (once; you can carry on without an account)
-  if (/[?&]nowelcome/.test(location.search)) { setS('welcomed', true); history.replaceState(null, '', location.pathname + location.hash); }
-  if (sync.available && !S.syncOn && !S.welcomed) { location.replace('signin.html' + location.hash); return; }
+  // Support legacy ?nowelcome links by jumping directly into the Review workspace.
+  if (/[?&]nowelcome/.test(location.search)) { setS('welcomed', true); history.replaceState(null, '', location.pathname + (location.hash || '#review')); }
   if (typeof Chess === 'undefined') { $('#bootErr').hidden = false; return; }
   const boot = task('Loading OpenShark');
   // Automatic selection applies only to an untouched, default-route startup.
-  let autoLatest = !location.hash || location.hash === '#review', startupReady = false;
+  let autoLatest = !location.hash || location.hash === '#landing' || location.hash === '#review', startupReady = false;
   const stopAuto = e => { if (e.isTrusted) autoLatest = false; };
   document.addEventListener('pointerdown', stopAuto, { capture:true });
   document.addEventListener('keydown', stopAuto, { capture:true });
@@ -368,11 +387,28 @@ async function boot() {
     if (!S.syncOn) autoLatest = false;
   });
   analysisBar();
-  review.init(); library.init(open); stats.init({ games: () => library.games, open });
+  initAuthModal();
+  landing.init({
+    openApp: () => { location.hash = 'review'; },
+    openImport: () => { location.hash = 'review'; importer.open(); },
+    openUser: () => { location.hash = 'review'; openSettings().then(() => { setTimeout(() => $('#setMe')?.focus(), 100); }); },
+    openSample: async () => { location.hash = 'review'; await review.openSample(); },
+  });
+  review.init();
+  library.init(o => {
+    if (o && (o.rec || o.open || o.id)) {
+      promptSignInIfNeeded('Sign in to review your saved games and sync analysis across devices.', () => open(o));
+      return;
+    }
+    return open(o);
+  });
+  stats.init({ games: () => library.games, open });
   tactics.init({ games: () => library.games, open }); trainer.init({ games: () => library.games }); importer.init(open);
-  $('#bImport').onclick = $('#sImport').onclick = () => importer.open();
+  $('#bImport').onclick = $('#sImport').onclick = () => promptSignInIfNeeded('Sign in to import and review your games across devices.', () => importer.open());
   $('#bSettings').onclick = $('#sSettings').onclick = () => openSettings();
   account.init(() => library.games);
+  friends.init({ getGames:() => library.games, open:pgn => { location.hash = 'review'; review.openPractice(pgn); } });
+  initFriendLibrary(() => library.games);
   soundMenu();
   syncControls();
   initInstall();
@@ -386,6 +422,9 @@ async function boot() {
   bus.on('engine-error', e => toast(e.msg));
   window.addEventListener('hashchange', route);
   if (S.sound === 'custom') loadCustom();
+  // Paint the landing hero immediately when opening bare "/" instead of waiting on IndexedDB + sample fetch.
+  const isBareLanding = !location.hash || location.hash === '#landing';
+  if (isBareLanding) { route(); $('#app').classList.add('ready'); }
   // Start the listeners alongside local loading, before opening the last game.
   watch.init(() => library.games);
   sync.init();
@@ -404,7 +443,7 @@ async function boot() {
     await library.load();
     autoLatest = false;
   }).catch(() => { autoLatest = false; });
-  route();
+  if (!isBareLanding) route();
   $('#app').classList.add('ready'); boot.done();
   if (!(await db.ok())) toast('This browser is blocking storage, so games will not be kept after you close the tab.', 6000);
 }

@@ -332,7 +332,7 @@ function draw(quick) {
   if (loading && !all.length) return;
   if (!P) {
     const anyMe = S.me && S.me.length, anyAn = getGames().some(r => r.sum);
-    body('<div class="coach"><div class="crabrow"><div class="crab m-hmm" role="img" aria-label="Coach crab">' + CRAB_SVG + '</div><div class="bubble"><p class="ch-tx">' +
+    body('<div class="coach"><div class="crabrow"><div class="crab m-hmm" role="img" aria-label="Coach avatar">' + CRAB_SVG() + '</div><div class="bubble"><p class="ch-tx">' +
       (!anyMe ? 'Tell me your chess.com or lichess username in Settings, so I know which side you played. Then I can make puzzles from your games.'
         : !anyAn ? 'Puzzles are made from your analysed games. Analyse some in the Library (Batch analysis analyses many at once), then come back.'
           : filt !== 'all' ? 'No puzzles of this kind in your games yet. Pick another kind above.' : 'No puzzles in your analysed games yet. Analyse more games and come back.') + '</p></div></div>' +
@@ -345,6 +345,6 @@ function draw(quick) {
   const btn = P.done
     ? '<button type="button" class="pri" data-tx="next">Next puzzle</button>' + (P.failed || P.shown ? '<button type="button" data-tx="retry">Try it again</button>' : '') + '<button type="button" data-tx="game">Open the game</button>'
     : '<button type="button" data-tx="hint">Hint</button><button type="button" data-tx="solution">Solution</button><button type="button" data-tx="next">Skip</button>';
-  body('<div class="coach">' + kindBadge + turn + '<div class="crabrow"><div class="crab m-' + P.mood + (quick ? '' : ' hop') + '" role="img" aria-label="Coach crab">' + CRAB_SVG + '</div><div class="bubble"><p class="ch-tx">' + esc(P.msg) + '</p></div></div><div class="bt">' + btn + '</div></div>' +
+  body('<div class="coach">' + kindBadge + turn + '<div class="crabrow"><div class="crab m-' + P.mood + (quick ? '' : ' hop') + '" role="img" aria-label="Coach avatar">' + CRAB_SVG() + '</div><div class="bubble"><p class="ch-tx">' + esc(P.msg) + '</p></div></div><div class="bt">' + btn + '</div></div>' +
     '<p class="mu sm tx-src">Puzzle rating about ' + p.rating + ' · ' + esc(p.opp ? 'from your game vs ' + p.opp : '') + (p.date ? ', ' + esc(niceDate(p.date)) : '') + '</p>');
 }

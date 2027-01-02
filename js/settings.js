@@ -9,7 +9,7 @@ export const DEF = {
   hash: 0,              // MB, 0 = automatic
   preset: 'standard',   // analysis depth preset
   lines: 3,             // live engine lines (MultiPV)
-  theme: 'green', pieces: 'cburnett', coords: true, anim: 'normal', arrows: true, hlLast: true, crab: true,
+  theme: 'green', pieces: 'cburnett', coords: true, anim: 'normal', arrows: true, hlLast: true, crab: true, coachAvatar: 'vix',
   sound: 'wood', volume: 0.7, crabVoice: false,  // Review commentary, using a local English voice
   notation: 'san',      // 'san' or 'figurine'
   live: false,          // live engine lines on
@@ -19,7 +19,7 @@ export const DEF = {
   welcomed: false,      // has seen the welcome and sign-in page (signin.html)
   syncOn: false,        // signed in for sync on this device (sync.js)
   tab: 'report',
-  botElo: 0, botElos: {}, botSide: 'r', premove: true, voice: true,   // the Coach view's bots (trainer.js): each bot's rating, 0 = like your opponents; voice: the bots and the crab speak
+  botElo: 0, botElos: {}, botSide: 'r', premove: true, voice: true,   // the Coach view's bots (trainer.js): each bot's rating, 0 = like your opponents; voice: the bots and coach speak
   timing: {},           // measured seconds per position: { 'engineId|preset': [sum, count] }
 };
 export const S = (() => {

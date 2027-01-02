@@ -26,13 +26,13 @@ function hasTrailingMoves(pgn) {
   }
   return false;
 }
-export function parseInput(pgn) {
+export function parseInput(pgn, { maxPlies = MAX_PLIES } = {}) {
   if (typeof pgn !== 'string' || !pgn.trim() || pgn.length > 32768) throw new InputError('Provide one PGN of at most 32,768 characters.');
   if (splitGames(pgn).length !== 1) throw new InputError('Provide exactly one game.');
   if (hasTrailingMoves(pgn)) throw new InputError('Remove moves after the game result.');
   let game;
   try { game = withChess(() => parseGame(pgn)); } catch { throw new InputError('The PGN could not be read. Check the starting position, variant and moves.'); }
-  if (game.moves.length > MAX_PLIES) throw new InputError('Games are limited to 160 plies.');
+  if (game.moves.length > maxPlies) throw new InputError(`Games are limited to ${maxPlies} plies.`);
   return game;
 }
 export const publicMessage = e => e instanceof InputError ? e.message : 'The analysis could not be completed. Try again.';

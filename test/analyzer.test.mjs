@@ -102,3 +102,29 @@ test('Engine.search avoids mixing MultiPV lines from different depths on timeout
   const r = await p;
   assert.deepEqual(r.lines.map(l => [l.depth, l.s]), [[16, 40], [16, 10]]);
 });
+
+test('pool pauses dispatch during drag and drops stale queued explore searches', async () => {
+  const prevPoolAnalyse = pool.analyse;
+  delete pool.analyse;
+  pool.q.length = 0;
+  pool.busy.clear();
+  pool.dead = false;
+  pool.engines.forEach(e => { e.dead = false; });
+  let started = 0;
+  const orig = pool.engines[0].analyse;
+  pool.engines[0].analyse = fen => new Promise(res => {
+    started++;
+    setTimeout(() => res([10, fen]), 15);
+  });
+  pool.setPaused(true);
+  const stale = pool.analyse('fen-stale', 16, 2000, 5, 'explore');
+  const keep = pool.analyse('fen-keep', 16, 2000, 5, 'explore');
+  assert.equal(started, 0);
+  pool.cancelExplore(['fen-keep']);
+  assert.equal(await stale, null);
+  pool.setPaused(false);
+  assert.deepEqual(await keep, [10, 'fen-keep']);
+  assert.equal(started, 1);
+  pool.engines[0].analyse = orig;
+  pool.analyse = prevPoolAnalyse;
+});

@@ -32,7 +32,7 @@ Players use the web app on phones and laptops. They can import games or PGNs, re
 
 ## Brand Commitments
 
-Keep the OpenShark name, the existing crab, and the existing colors. The interface should be independently original.
+Keep the OpenShark name, the selectable pixel-art bot avatars (replacing the retired crab), and the established slate-and-green Obsidian Felt colors. The interface should be independently original.
 
 ## Product Principles
 

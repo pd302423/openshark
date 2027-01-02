@@ -75,13 +75,14 @@ components:
 
 **Creative North Star: "Obsidian Felt"**
 
-OpenShark uses dark slate surfaces, green actions and selection, and colored move grades around a generous chessboard. Figtree and aligned numerical columns keep game information easy to scan. The crab remains the distinctive guide in review.
+OpenShark uses dark slate surfaces, green actions and selection, and colored move grades around a cleanly proportioned chessboard. Figtree and aligned numerical columns keep game information easy to scan. Twenty-four original pixel-art coach avatars (12 playable bot personalities plus 12 bonus chess and animal mascots) replace the old crab mascot across review, 404, and coach views.
 
 **Key Characteristics:**
 - Dark slate surfaces with restrained borders
 - Green actions and selection
 - Aligned, tabular game numbers
-- A generous chessboard and the crab guide
+- A balanced, compact Review chessboard alongside the scorecard
+- Selectable bot-avatar coaches (Vix default) and a dedicated landing page at `/`
 
 ## Colors
 
@@ -115,7 +116,7 @@ Figtree with system sans-serif fallbacks is the interface face. Monospace is use
 
 ## Layout
 
-At 861px and above, a 200px side navigation sits alongside the app. At 1000px and above, the review board and a 370px to 440px report column share the workspace. Below 1000px the report and board occupy separate review modes. At 560px and below, the latest match takes a full row and the scorecard tightens its columns. Review grade controls retain a 44px minimum height and bottom navigation links use 52px minimum height on small screens.
+At 861px and above, a 200px side navigation sits alongside the workspace (hidden on the `#landing` hero page at `/`). At 1000px and above, the Review board is compactly proportioned (`clamp(320px, calc(100dvh - 296px), 460px)`) beside the 380px–460px report column, centered within 1080px so the entire board, player bars, nav dock, and scorecard feel balanced. Below 1000px the report and board occupy separate review modes (`max-width: 340px` on phone widths). At 560px and below, the latest match takes a full row and the scorecard tightens its columns. Interactive controls retain a 44px minimum height and bottom navigation links use 48–52px minimum height on small screens.
 
 ## Elevation & Depth
 
@@ -138,16 +139,17 @@ Rounded corners use 14px for cards, 10px for controls and 7px for smaller elemen
 - **Cards** use a panel surface, 14px corners and 15px by 16px padding. The review scorecard instead uses open rows and dividers for compact comparison.
 - **Navigation** uses a side rail on wider screens and bottom navigation on phones. Current destinations use a raised slate treatment and green indication.
 - **Chips** use rounded pill shapes and compact bold text. Outcome variants combine color with text.
-- **Review scorecard** aligns each grade with two player counts. Colored marks accompany grade names, and counts remain tappable to reach positions. The crab accompanies the insight.
+- **Review scorecard** aligns each grade with two player counts. Colored marks accompany grade names, and counts remain tappable to reach positions. The selected bot coach avatar accompanies the insight.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep the OpenShark crab and the established slate and green palette.
+- **Do** use the selectable bot avatars (Vix default) and the established slate and green palette.
 - **Do** pair grade colors with labels and counts.
 - **Do** keep review controls reachable on phone and laptop.
 - **Do** show game and analysis values from actual data.
+- **Do** open `/` to the landing page and prompt sign-in when users initiate game review or username setup.
 
 ### Don't:
-- **Don't** replace the established Figtree typeface or crab mascot.
+- **Don't** bring back the retired crab mascot or eyebrow kickers above headings.
 - **Don't** fabricate move grades or game information.
